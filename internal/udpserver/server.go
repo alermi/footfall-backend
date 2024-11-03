@@ -31,5 +31,5 @@ func serve(pc net.PacketConn, addr net.Addr, buf []byte) {
 	log.Println("Calling serve")
 	log.Println("Received: ", string(buf))
 	log.Println("Addr: ", addr.String())
-	pc.WriteTo(buf, addr)
+	// pc.WriteTo(buf, addr)
 }

@@ -6,8 +6,11 @@ import (
 	"time"
 )
 
-const testAddress = ":5002"
-const readTimeout = 5 * time.Second
+const (
+	testAddress     = ":5002"
+	readTimeout     = 5 * time.Second
+	emptyDataPacket = "{\"data\":{}}"
+)
 
 func TestUDPServer(t *testing.T) {
 	go StartServer(testAddress)
@@ -19,7 +22,7 @@ func TestUDPServer(t *testing.T) {
 	}
 	defer conn.Close()
 
-	message := []byte("test message")
+	message := []byte(emptyDataPacket)
 	conn.SetReadDeadline(time.Now().Add(readTimeout))
 	_, err = conn.Write(message)
 	if err != nil {
@@ -33,6 +36,6 @@ func TestUDPServer(t *testing.T) {
 	}
 	expected := "Message received"
 	if string(buf[:n]) != string(expected) {
-		t.Fatalf("Unexpected response: got %v, want %v", buf[:n], expected)
+		t.Fatalf("Unexpected response: got %v, want %v", string(buf[:n]), expected)
 	}
 }

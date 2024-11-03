@@ -31,5 +31,18 @@ func serve(pc net.PacketConn, addr net.Addr, buf []byte) {
 	log.Println("Calling serve")
 	log.Println("Received: ", string(buf))
 	log.Println("Addr: ", addr.String())
-	pc.WriteTo(buf, addr)
+
+	// Parse the buffer
+	data, err := ParseBuffer(buf)
+	if err != nil {
+		log.Printf("Error parsing JSON: %v", err)
+		return
+	}
+
+	// Process the parsed data
+	log.Printf("Parsed Data: %+v", data)
+
+	// Respond to the client (optional)
+	response := []byte("Message received")
+	pc.WriteTo(response, addr)
 }

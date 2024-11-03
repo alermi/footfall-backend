@@ -31,7 +31,7 @@ func TestUDPServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to read response: %v", err)
 	}
-	expected := message
+	expected := "Message received"
 	if string(buf[:n]) != string(expected) {
 		t.Fatalf("Unexpected response: got %v, want %v", buf[:n], expected)
 	}

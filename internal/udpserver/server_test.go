@@ -7,6 +7,7 @@ import (
 )
 
 const testAddress = ":5002"
+const readTimeout = 5 * time.Second
 
 func TestUDPServer(t *testing.T) {
 	go StartServer(testAddress)
@@ -19,6 +20,7 @@ func TestUDPServer(t *testing.T) {
 	defer conn.Close()
 
 	message := []byte("test message")
+	conn.SetReadDeadline(time.Now().Add(readTimeout))
 	_, err = conn.Write(message)
 	if err != nil {
 		t.Fatalf("Failed to send message: %v", err)

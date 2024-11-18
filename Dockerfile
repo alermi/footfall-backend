@@ -24,4 +24,4 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /camera_listen ./cmd/camera_listen
 EXPOSE 5001
 
 # Run
-CMD ["/docker-gs-ping"]
+CMD ["/camera_listen"]

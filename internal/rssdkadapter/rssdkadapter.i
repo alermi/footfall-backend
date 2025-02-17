@@ -1,4 +1,4 @@
-%module(directors="1") rssdkwrapper
+%module(directors="1") rssdkadapter
 
 %{
 

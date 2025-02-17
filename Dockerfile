@@ -41,14 +41,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 # RUN ln -s /app/cmd/camera_listen/libjson-c.so.5.1.0 /app/cmd/camera_listen/libjsonc.so
-RUN ln -s /app/internal/rssdkwrapper/bin/libjson-c.so.5.1.0 /app/internal/rssdkwrapper/bin/libjson-c.so.5
+RUN ln -s /app/internal/rssdkadapter/bin/libjson-c.so.5.1.0 /app/internal/rssdkadapter/bin/libjson-c.so.5
 
 # Compile the jsoncpp.cpp file
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/rssdkwrapper/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 
-RUN swig -go -cgo -c++ -intgosize 64 -module rssdkwrapper /app/internal/rssdkwrapper/rssdkwrapper.i
-ENV LD_LIBRARY_PATH=/app/internal/rssdkwrapper/bin
+RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/internal/rssdkadapter/rssdkadapter.i
+ENV LD_LIBRARY_PATH=/app/internal/rssdkadapter/bin
 
 # Debugging
 # RUN go install github.com/go-delve/delve/cmd/dlv@latest

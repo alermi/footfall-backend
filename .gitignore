@@ -1,7 +1,7 @@
 .env
 tmp/
 docker_env_file
-rssdkwrapper.go
-rssdkwrapper_wrap.cxx
+rssdkadapter.go
+rssdkadapter_wrap.cxx
 settings.json
 launch.json

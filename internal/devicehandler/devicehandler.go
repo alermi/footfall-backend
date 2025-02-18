@@ -3,13 +3,69 @@ package devicehandler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"go-listen/internal/rssdkwrapper"
 	"io"
 	"log"
 	"net/http"
+	"time"
 )
 
-func ConnectionCallback(param string, user_param uintptr) {
+var isSDKInitialized bool = false
+
+func Init() error {
+	if isSDKInitialized {
+		return errors.New("SDK is already initialized")
+	}
+	err := rssdkwrapper.InitSDK()
+	if err != nil {
+		return err
+	}
+	isSDKInitialized = true
+	return nil
+}
+
+func Uninit() error {
+	if !isSDKInitialized {
+		return errors.New("SDK is not initialized")
+	}
+	err := rssdkwrapper.UninitSDK()
+	if err != nil {
+		return err
+	}
+	isSDKInitialized = false
+	return nil
+}
+
+// TODO: Make thread safe
+func FetchDeviceData(id string, port int, username string, password string) error {
+	if !isSDKInitialized {
+		return errors.New("SDK is not initialized")
+	}
+	deviceId, err := rssdkwrapper.CreateDevice()
+	if err != nil {
+		return err
+	}
+	// TODO: Find a way to wait till callback is returned to destroy and logout
+	defer rssdkwrapper.DestroyDevice(deviceId)
+	// if err := rssdkwrapper.DeviceLogin(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https"); err != nil {
+	log.Println("Logging in")
+	err = rssdkwrapper.DeviceLogin(deviceId, handleConnectionCallback, id, port, username, password, "", "tutk", "default", "https")
+	if err != nil {
+		return err
+	}
+
+	defer rssdkwrapper.DeviceLogout(deviceId)
+
+	//TODO: Remove
+	time.Sleep(10 * time.Second)
+
+	return nil
+}
+
+func handleConnectionCallback(param string, user_param uintptr) {
+	//TODO: Check if SDK is still initialized and we are still logged in
 	var connectionResponse ConnectionCallbackParam
 	if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 		log.Println("Error parsing main JSON: ", err)
@@ -30,13 +86,14 @@ func ConnectionCallback(param string, user_param uintptr) {
 		log.Println("Connection response status: ", connectionResponse.Status)
 		//TODO: Handle
 	case "success":
-		SendPOSTRequest(connectionResponse.Info)
+		sendPOSTRequest(connectionResponse.Info)
 	default:
 		log.Println("Connection failed with status: ", connectionResponse.Status)
 	}
 }
 
-func SendPOSTRequest(info ConnectionCallbackInfo) {
+func sendPOSTRequest(info ConnectionCallbackInfo) {
+	//TODO: Check if SDK is still initialized and we are still logged in
 	if info.IP == "" || info.Port == 0 || info.Token == "" {
 		log.Println("Invalid ConnectionCallbackInfo")
 		return
@@ -46,7 +103,6 @@ func SendPOSTRequest(info ConnectionCallbackInfo) {
 	extension := "/API/AI/CCStatistics/Set"
 
 	url := fmt.Sprintf("http://%s:%d%s", info.IP, info.Port, extension)
-	log.Println("URL: ", url)
 	//TODO: Build this string dynamically
 	jsonBody := []byte(`{
 		"data": {

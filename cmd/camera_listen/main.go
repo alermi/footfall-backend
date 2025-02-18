@@ -2,15 +2,9 @@ package main
 
 import (
 	"go-listen/internal/devicehandler"
-	"go-listen/internal/rssdkwrapper"
 	"log"
 	"os"
-	"time"
 )
-
-func callback(param string, user_param uintptr) {
-	devicehandler.ConnectionCallback(param, user_param)
-}
 
 func main() {
 	// TODO: Remove
@@ -18,34 +12,17 @@ func main() {
 	username, _ := os.LookupEnv("TEST_USERNAME")
 	password, _ := os.LookupEnv("TEST_PASSWORD")
 
-	if err := rssdkwrapper.InitSDK(); err != nil {
-		log.Fatal("Error on init SDK. Code:", err)
-		return
-	}
-	deviceId, err := rssdkwrapper.CreateDevice()
-	if err != nil {
-		log.Println("Could not create device.")
+	if err := devicehandler.Init(); err != nil {
+		//TODO: Handle this panic
+		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	// errorCode := rssdkadapter.Rs_device_login_wrapper(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https")
-	if err := rssdkwrapper.DeviceLogin(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https"); err != nil {
-		log.Println("Error on login wrapper. Code: ", err)
-		//TODO: Handle
-	}
-	//TODO: Remove
-	time.Sleep(10 * time.Second)
-
-	// TODO: Invalid deviceId caused segfault. Try to find a way to handle this and any other SDK functions
-	if err := rssdkwrapper.DeviceLogout(deviceId); err != nil {
-		log.Println("Error on logout. Code:", err)
+	if err := devicehandler.FetchDeviceData(id, 80, username, password); err != nil {
+		log.Printf("Error on fetch device data. Code: %v, id:%s", err, id)
 	}
 
-	if err := rssdkwrapper.DestroyDevice(deviceId); err != nil {
-		log.Println("Error on destroy device. Code:", err)
-	}
-
-	// TODO: Uninit without init caused segfault. Try to find a way to handle this and any other SDK functions
-	if err := rssdkwrapper.UninitSDK(); err != nil {
-		log.Println("Error on uninit SDK. Code:", err)
+	// TODO: Find out how to defer this until all the fetch calls are complete
+	if err := devicehandler.Uninit(); err != nil {
+		log.Panicf("Error on uninit SDK. Code: %v", err)
 	}
 }

@@ -7,35 +7,7 @@ import (
 	"runtime"
 )
 
-// Error codes for reference:
-// typedef enum {
-//     rs_frame_check_crc_failed = -22,
-//     rs_decode_failed = - 21,
-//     rs_not_support_aac = -20,
-//     rs_not_support = -19,
-//     rs_no_permission = -18,
-//     rs_not_defined = -17,
-//     rs_unknown_mp4_file = -16,
-//     rs_hk_mp4_file = -15,
-//     rs_param_error = -14,
-//     rs_need_login_first = -13,
-//     rs_parse_ptz_param_error = -12,
-//     rs_param_page_not_found = -11,
-//     rs_need_input_password = -10,
-//     rs_file_access_error = -9,
-//     rs_file_not_found = -8,
-//     rs_record_not_found = -7,
-//     rs_buffer_too_small = -6,
-//     rs_session_not_found = -5,
-//     rs_device_not_found = -4,
-//     rs_parse_json_error = -3,
-//     rs_unknown_error = -2,
-//     rs_fail = -1,
-//     rs_success = 0
-// }rs_error_code;
-
 func mapRsErrorToError(rsErrorCode int) error {
-	log.Println("rsErrorCode: ", rsErrorCode)
 	switch rsErrorCode {
 	case -22:
 		return errors.New("rs_frame_check_crc_failed")
@@ -129,16 +101,19 @@ func NewConnectionCallbackGo(callback func(param string, user_param uintptr)) Co
 // }
 
 func InitSDK() error {
+	log.Println("InitSDK called")
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
 	return mapRsErrorToError(err)
 }
 
 func UninitSDK() error {
+	log.Println("UninitSDK called")
 	err := rssdkadapter.Rs_sdk_wrapper_uninit_wrapper("")
 	return mapRsErrorToError(err)
 }
 
 func CreateDevice() (uintptr, error) {
+	log.Println("CreateDevice called")
 	deviceId := rssdkadapter.Rs_create_device()
 	if deviceId == 0 {
 		return 0, errors.New("Could not create device.")
@@ -147,17 +122,20 @@ func CreateDevice() (uintptr, error) {
 }
 
 func DestroyDevice(deviceId uintptr) error {
+	log.Println("DestroyDevice called for deviceId:", deviceId)
 	err := rssdkadapter.Rs_destroy_device(deviceId)
 	return mapRsErrorToError(err)
 }
 
 func DeviceLogin(deviceId uintptr, callback func(param string, user_param uintptr), id string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+	log.Println("DeviceLogin called for deviceId:", deviceId)
 	adapterCallback := NewConnectionCallbackGo(callback)
 	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, id, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
 	return mapRsErrorToError(err)
 }
 
 func DeviceLogout(deviceId uintptr) error {
+	log.Println("DeviceLogout called for deviceId:", deviceId)
 	err := rssdkadapter.Rs_device_logout(deviceId)
 	return mapRsErrorToError(err)
 }

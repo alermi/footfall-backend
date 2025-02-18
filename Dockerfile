@@ -55,7 +55,9 @@ ENV LD_LIBRARY_PATH=/app/internal/rssdkadapter/bin
 # RUN CGO_ENABLED=1 GOOS=linux go build -gcflags "all=-N -l" -o /camera_listen ./cmd/camera_listen
 # CMD ["dlv", "--listen=:4040", "--continue", "--accept-multiclient", "--headless=true", "--api-version=2", "--log", "exec", "/camera_listen" ]
 
+ENV CGO_ENABLED=1
+ENV GOOS=linux
 # Build
-RUN CGO_ENABLED=1 GOOS=linux go build -o /camera_listen ./cmd/camera_listen
-CMD ["/camera_listen"]
+RUN go build -o ./camera_listen ./cmd/camera_listen
+CMD ["./camera_listen"]
 

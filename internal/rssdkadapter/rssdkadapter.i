@@ -27,12 +27,18 @@
 
 
 %{
+    //TODO: Decide if this should be thread_local or not
     static ConnectionCallbackAbstract *handler_ptr = NULL;
     static void handler_helper(const char* param, void* user_param) {
         handler_ptr->handle(param, user_param);
     }
     // TODO: Multi threading task
     // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
+
+    static void RSNET_CALL alarm_callback_fun(const char* alarm_type, const char* param, void* user_param) {
+        //TODO: Implement the alarm callback function if needed
+        return;
+    }
 %}
 
 //TODO: Read the memory nuances in https://www.swig.org/Doc3.0/Go.html#Go_director_classes (23.4.7.7 Memory management with runtime.SetFinalizer)
@@ -63,18 +69,27 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     std::string param = Json::writeString(writer, value);
 
     handler_ptr = connection_callback;
-    rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, NULL, NULL);
+    rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, alarm_callback_fun, NULL);
     connection_callback = NULL;
     return errorCode;
 
 }
 %}
 %inline %{
-    void rs_sdk_wrapper_init_wrapper(const char* param) {
+    rs_error_code rs_sdk_wrapper_init_wrapper(const char* param) {
         if(param != NULL && strlen(param) == 0) {
-            rs_sdk_wrapper_init(NULL);
-            return;
+            return rs_sdk_wrapper_init(NULL);
         }
-        rs_sdk_wrapper_init(param);
+        return rs_sdk_wrapper_init(param);
+    }
+%}
+
+
+%inline %{
+    rs_error_code rs_sdk_wrapper_uninit_wrapper(const char* param) {
+        if(param != NULL && strlen(param) == 0) {
+            return rs_sdk_wrapper_uninit(NULL);
+        }
+        return rs_sdk_wrapper_uninit(param);
     }
 %}

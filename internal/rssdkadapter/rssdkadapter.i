@@ -9,6 +9,8 @@
 
 %}
 
+%apply int { rs_error_code };
+
 %include "std_string.i"
 %include "RSSDKWrapper.h"
 

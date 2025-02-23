@@ -1,6 +1,5 @@
 .env
 tmp/
-docker_env_file
 rssdkadapter.go
 rssdkadapter_wrap.cxx
 settings.json

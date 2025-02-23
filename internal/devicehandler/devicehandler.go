@@ -9,7 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"time"
+	"sync"
 )
 
 var isSDKInitialized bool = false
@@ -39,7 +39,7 @@ func Uninit() error {
 }
 
 // TODO: Make thread safe
-func FetchDeviceData(id string, port int, username string, password string) error {
+func FetchCrossCountingData(id string, port int, username string, password string, dates []Date, detectionType string) error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
@@ -47,106 +47,142 @@ func FetchDeviceData(id string, port int, username string, password string) erro
 	if err != nil {
 		return err
 	}
-	// TODO: Find a way to wait till callback is returned to destroy and logout
 	defer rssdkwrapper.DestroyDevice(deviceId)
 	// if err := rssdkwrapper.DeviceLogin(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https"); err != nil {
-	log.Println("Logging in")
-	err = rssdkwrapper.DeviceLogin(deviceId, handleConnectionCallback, id, port, username, password, "", "tutk", "default", "https")
+
+	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
+	connectionWaitGroup := new(sync.WaitGroup)
+	connectionWaitGroup.Add(1)
+	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(dates, detectionType, connectionWaitGroup)
+	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, id, port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
-
 	defer rssdkwrapper.DeviceLogout(deviceId)
 
-	//TODO: Remove
-	time.Sleep(10 * time.Second)
-
+	//TODO: Set a timeout for if the wg never gets called from the callback
+	connectionWaitGroup.Wait()
 	return nil
 }
 
-func handleConnectionCallback(param string, user_param uintptr) {
-	//TODO: Check if SDK is still initialized and we are still logged in
-	var connectionResponse ConnectionCallbackParam
-	if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-		log.Println("Error parsing main JSON: ", err)
-		log.Println("Failed to parse the param: ", param)
-		return
-	}
-	switch connectionResponse.Status {
-	case "p2p mode":
-		log.Println("Connection response status: ", connectionResponse.Status)
-		//TODO: Handle
-	case "relay mode":
-		log.Println("Connection response status: ", connectionResponse.Status)
-		//TODO: Handle
-	case "lan mode":
-		log.Println("Connection response status: ", connectionResponse.Status)
-		//TODO: Handle
-	case "none mode":
-		log.Println("Connection response status: ", connectionResponse.Status)
-		//TODO: Handle
-	case "success":
-		sendPOSTRequest(connectionResponse.Info)
-	default:
-		log.Println("Connection failed with status: ", connectionResponse.Status)
+func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
+	return func(param string, userParam uintptr) {
+		//TODO: Check if SDK is still initialized and we are still logged in
+		var connectionResponse ConnectionCallbackParam
+		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
+			log.Println("Error parsing main JSON: ", err)
+			log.Println("Failed to parse the param: ", param)
+			return
+		}
+		switch connectionResponse.Status {
+		case "p2p mode":
+			log.Println("Connection response status: ", connectionResponse.Status)
+			//TODO: Handle
+		case "relay mode":
+			log.Println("Connection response status: ", connectionResponse.Status)
+			//TODO: Handle
+		case "lan mode":
+			log.Println("Connection response status: ", connectionResponse.Status)
+			//TODO: Handle
+		case "none mode":
+			log.Println("Connection response status: ", connectionResponse.Status)
+			//TODO: Handle
+		case "success":
+			//TODO: Figure out the channel
+			channel := "CH1"
+
+			getStatsWg := sync.WaitGroup{}
+			//TODO: Make sure this list is a reasonable size
+			numDates := len(dates)
+			getStatsWg.Add(numDates * 2)
+			for _, date := range dates {
+				//TODO: Switch to iota
+				//TODO: Handle Returned errors
+				go getCrossCountingStats(connectionResponse.Info, channel, date, detectionType, "Cross In", &getStatsWg)
+				go getCrossCountingStats(connectionResponse.Info, channel, date, detectionType, "Cross Out", &getStatsWg)
+
+			}
+			getStatsWg.Wait()
+			logOutWg.Done()
+
+		default:
+			log.Println("Connection failed with status: ", connectionResponse.Status)
+		}
 	}
 }
 
-func sendPOSTRequest(info ConnectionCallbackInfo) {
+// TODO: Maybe change channel to int? What are the possibilities?
+// TODO: Dealing with time. Reconsider time zones when done
+// TODO: Make sure these parameters that are passed in make sense
+func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, wg *sync.WaitGroup) error {
 	//TODO: Check if SDK is still initialized and we are still logged in
+	defer wg.Done()
 	if info.IP == "" || info.Port == 0 || info.Token == "" {
+		//TODO: Handle waitgroup, retry
+		//TODO: Remove error log or return
 		log.Println("Invalid ConnectionCallbackInfo")
-		return
+		return errors.New("Invalid ConnectionCallbackInfo")
 	}
-
-	//TODO: Consider https
 	extension := "/API/AI/CCStatistics/Set"
-
+	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", info.IP, info.Port, extension)
-	//TODO: Build this string dynamically
-	jsonBody := []byte(`{
+	body := fmt.Sprintf(`{
 		"data": {
 			"channel_info": {
-				"CH1": {
-					"search_date": "2024-11-28",
-					"ai_cross_count": true,
+				"%s": {
+					"search_date": "%d-%d-%d",
 					"report_type": "Daily report",
-					"detection_type": "Motion",
-					"cross_type": "Cross In"
+					"detection_type": "%s",
+					"cross_type": "%s"
 				}
 			}
 		}
-	}`)
+	}`, channel, date.Year, date.Month, date.Day, detectionType, crossType)
 
+	response, err := sendPOSTRequest(url, body, info.Cookie, info.Token)
+
+	if err != nil {
+		// TODO: Remove error log or return
+		log.Println("Error sending POST request:", err)
+		//TODO: Handle waitgroup, retry
+		return err
+	}
+
+	log.Println("Response status:", response.Status)
+	if response.StatusCode != http.StatusOK {
+		//TODO: Remove error log or return
+		log.Println("Response status not OK. Stopping. Code:", response.StatusCode)
+		//TODO: Handle waitgroup, retry
+		return errors.New("Response status not OK")
+	}
+	defer response.Body.Close()
+	bodyBytes, err := io.ReadAll(response.Body)
+	if err != nil {
+		//TODO: Remove error log or return
+		log.Println(err)
+		return err
+	}
+	bodyString := string(bodyBytes)
+	//TODO: Handle the data
+
+	log.Printf("Response body for date %d-%d-%d: %s", date.Year, date.Month, date.Day, bodyString)
+	return nil
+}
+
+func sendPOSTRequest(url string, body string, cookie string, token string) (*http.Response, error) {
+
+	jsonBody := []byte(body)
+	//TODO: Consider https
 	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 
 	if err != nil {
 		log.Println("Error creating POST request:", err)
-		return
+		return nil, err
 	}
 
-	request.Header.Add("Cookie", info.Cookie)
-	request.Header.Add("X-csrftoken", info.Token)
+	request.Header.Add("Cookie", cookie)
+	request.Header.Add("X-csrftoken", token)
 	request.Header.Add("Content-Type", "application/json")
 
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		log.Println("Error sending POST request:", err)
-		return
-	}
-	defer response.Body.Close()
-
-	log.Println("Response status:", response.Status)
-	if response.StatusCode != http.StatusOK {
-		log.Println("Response status not OK. Stopping. Code:", response.StatusCode)
-		return
-	}
-
-	bodyBytes, err := io.ReadAll(response.Body)
-	if err != nil {
-		log.Fatal(err)
-	}
-	bodyString := string(bodyBytes)
-	//TODO: Handle the data
-	log.Println("Response Body:", bodyString)
+	return http.DefaultClient.Do(request)
 }

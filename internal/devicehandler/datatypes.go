@@ -166,3 +166,9 @@ type ConnectionCallbackParam struct {
 	GID    int                    `json:"gid"`
 	PID    int                    `json:"pid"`
 }
+
+type Date struct {
+	Year  int
+	Month int
+	Day   int
+}

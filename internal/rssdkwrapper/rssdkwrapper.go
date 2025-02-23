@@ -76,9 +76,11 @@ func (cb *connectionCallbackGo) deleteConnectionCallbackAbstract() {
 
 func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
 
+type ConnectionCallbackFunc func(param string, userParam uintptr)
+
 type overwrittenMethodsOnConnectionCallbackAbstract struct {
 	cb       rssdkadapter.ConnectionCallbackAbstract
-	callback func(param string, user_param uintptr)
+	callback ConnectionCallbackFunc
 }
 
 func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
@@ -86,7 +88,7 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 }
 
 // TODO: Decide if the SetFinalizer or Delete function should be used
-func NewConnectionCallbackGo(callback func(param string, user_param uintptr)) ConnectionCallbackGo {
+func NewConnectionCallbackGo(callback ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
@@ -127,10 +129,10 @@ func DestroyDevice(deviceId uintptr) error {
 	return mapRsErrorToError(err)
 }
 
-func DeviceLogin(deviceId uintptr, callback func(param string, user_param uintptr), id string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, id string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
 	log.Println("DeviceLogin called for deviceId:", deviceId)
 	adapterCallback := NewConnectionCallbackGo(callback)
-	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, id, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
+	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, id, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
 	return mapRsErrorToError(err)
 }
 

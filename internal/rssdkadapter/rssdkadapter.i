@@ -55,7 +55,9 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     std::string ddnsIdServerAddr,
                                     std::string p2pType,
                                     std::string oemType,
-                                    std::string protocol) {
+                                    std::string protocol,
+                                    void* user_param) {
+                                        
     Json::Value value;
     value.clear();
     value["ip or id"] = ip;
@@ -71,7 +73,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     std::string param = Json::writeString(writer, value);
 
     handler_ptr = connection_callback;
-    rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, alarm_callback_fun, NULL);
+    rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, alarm_callback_fun, user_param);
     connection_callback = NULL;
     return errorCode;
 

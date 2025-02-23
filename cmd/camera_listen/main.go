@@ -20,11 +20,13 @@ func main() {
 		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	if err := devicehandler.FetchDeviceData(id1, 80, username1, password1); err != nil {
+	dates := []devicehandler.Date{{Year: 2024, Month: 11, Day: 9}, {Year: 2024, Month: 11, Day: 10}, {Year: 2024, Month: 11, Day: 11}}
+
+	if err := devicehandler.FetchCrossCountingData(id1, 80, username1, password1, dates, "Person"); err != nil {
 		log.Printf("Error on fetch device data. Code: %v, id:%s", err, id1)
 	}
 
-	if err := devicehandler.FetchDeviceData(id2, 80, username2, password2); err != nil {
+	if err := devicehandler.FetchCrossCountingData(id2, 80, username2, password2, dates, "Person"); err != nil {
 		log.Printf("Error on fetch device data. Code: %v, id:%s", err, id2)
 	}
 

@@ -129,10 +129,10 @@ func DestroyDevice(deviceId uintptr) error {
 	return mapRsErrorToError(err)
 }
 
-func DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, id string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
+func DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
 	log.Println("DeviceLogin called for deviceId:", deviceId)
 	adapterCallback := NewConnectionCallbackGo(callback)
-	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, id, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
+	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
 	return mapRsErrorToError(err)
 }
 

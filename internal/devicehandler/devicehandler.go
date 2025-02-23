@@ -23,6 +23,7 @@ func Init() error {
 		return err
 	}
 	isSDKInitialized = true
+	//TODO: add rs_init_log call
 	return nil
 }
 
@@ -39,7 +40,7 @@ func Uninit() error {
 }
 
 // TODO: Make thread safe
-func FetchCrossCountingData(id string, port int, username string, password string, dates []Date, detectionType string) error {
+func FetchCrossCountingData(ipOrId string, port int, username string, password string, dates []Date, detectionType string) error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
@@ -54,7 +55,7 @@ func FetchCrossCountingData(id string, port int, username string, password strin
 	connectionWaitGroup := new(sync.WaitGroup)
 	connectionWaitGroup.Add(1)
 	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(dates, detectionType, connectionWaitGroup)
-	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, id, port, username, password, "", "tutk", "default", "https", 0)
+	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, ipOrId, port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
@@ -74,6 +75,7 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 			log.Println("Failed to parse the param: ", param)
 			return
 		}
+		log.Println("Connection response: ", connectionResponse)
 		switch connectionResponse.Status {
 		case "p2p mode":
 			log.Println("Connection response status: ", connectionResponse.Status)
@@ -89,22 +91,42 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 			//TODO: Handle
 		case "success":
 			//TODO: Figure out the channel
-			channel := "CH1"
-
-			getStatsWg := sync.WaitGroup{}
-			//TODO: Make sure this list is a reasonable size
-			numDates := len(dates)
-			getStatsWg.Add(numDates * 2)
-			for _, date := range dates {
-				//TODO: Switch to iota
-				//TODO: Handle Returned errors
-				go getCrossCountingStats(connectionResponse.Info, channel, date, detectionType, "Cross In", &getStatsWg)
-				go getCrossCountingStats(connectionResponse.Info, channel, date, detectionType, "Cross Out", &getStatsWg)
-
+			channelInfo := connectionResponse.Info.ChannelInfo
+			if channelInfo.Data.Param.Type != "array" {
+				//TODO: Handle
+				log.Println("ChannelInfo type is not array")
+				return
 			}
-			getStatsWg.Wait()
-			logOutWg.Done()
 
+			channels := channelInfo.Data.Param.Items
+			if len(channels) == 0 {
+				log.Println("No channels found")
+				return
+			}
+
+			//TODO: Remove
+			if len(channels) > 1 {
+				log.Println("More than one channel found!")
+			}
+
+			//TODO: Are we even supposed to send this to all channels? What even are channels?
+			for _, channel := range channels {
+				channelName := channel.Channel
+
+				getStatsWg := sync.WaitGroup{}
+				//TODO: Make sure this list is a reasonable size
+				numDates := len(dates)
+				getStatsWg.Add(numDates * 2)
+				for _, date := range dates {
+					//TODO: Switch to iota
+					//TODO: Handle Returned errors
+					go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross In", &getStatsWg)
+					go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross Out", &getStatsWg)
+
+				}
+				getStatsWg.Wait()
+				logOutWg.Done()
+			}
 		default:
 			log.Println("Connection failed with status: ", connectionResponse.Status)
 		}

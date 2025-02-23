@@ -48,7 +48,7 @@
 %inline %{
 rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     ConnectionCallbackAbstract* connection_callback,
-                                    std::string ip,
+                                    std::string ipOrId,
                                     int port,
                                     std::string user,
                                     std::string password,
@@ -60,7 +60,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
                                         
     Json::Value value;
     value.clear();
-    value["ip or id"] = ip;
+    value["ip or id"] = ipOrId;
     value["port"] = port;
     value["user"] = user;
     value["password"] = password;

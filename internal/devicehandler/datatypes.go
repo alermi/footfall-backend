@@ -167,6 +167,15 @@ type ConnectionCallbackParam struct {
 	PID    int                    `json:"pid"`
 }
 
+type CCStatsResponse struct {
+	Status string `json:"status"`
+	Data   struct {
+		ChannelInfo map[string]struct {
+			Report []int `json:"report"`
+		} `json:"channel_info"`
+	} `json:"data"`
+}
+
 type Date struct {
 	Year  int
 	Month int

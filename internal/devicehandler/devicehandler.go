@@ -75,7 +75,6 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 			log.Println("Failed to parse the param: ", param)
 			return
 		}
-		log.Println("Connection response: ", connectionResponse)
 		switch connectionResponse.Status {
 		case "p2p mode":
 			log.Println("Connection response status: ", connectionResponse.Status)
@@ -90,6 +89,14 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "success":
+
+			if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
+				//TODO: Handle waitgroup, retry
+				//TODO: Remove error log or return
+				log.Println("Invalid ConnectionCallbackInfo")
+				return
+			}
+
 			//TODO: Figure out the channel
 			channelInfo := connectionResponse.Info.ChannelInfo
 			if channelInfo.Data.Param.Type != "array" {
@@ -139,12 +146,7 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, wg *sync.WaitGroup) error {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	defer wg.Done()
-	if info.IP == "" || info.Port == 0 || info.Token == "" {
-		//TODO: Handle waitgroup, retry
-		//TODO: Remove error log or return
-		log.Println("Invalid ConnectionCallbackInfo")
-		return errors.New("Invalid ConnectionCallbackInfo")
-	}
+
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", info.IP, info.Port, extension)
@@ -177,6 +179,7 @@ func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Dat
 		//TODO: Handle waitgroup, retry
 		return errors.New("Response status not OK")
 	}
+	//TODO: consider if there is a bette way to read this than ReadAll
 	defer response.Body.Close()
 	bodyBytes, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -184,10 +187,29 @@ func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Dat
 		log.Println(err)
 		return err
 	}
-	bodyString := string(bodyBytes)
-	//TODO: Handle the data
 
-	log.Printf("Response body for date %d-%d-%d: %s", date.Year, date.Month, date.Day, bodyString)
+	var ccStatsResponse CCStatsResponse
+	if err := json.Unmarshal(bodyBytes, &ccStatsResponse); err != nil {
+		//TODO: Remove error log or return
+		log.Println("Error parsing CC response JSON: ", err)
+		return err
+	}
+
+	val, ok := ccStatsResponse.Data.ChannelInfo[channel]
+	if !ok {
+		log.Println("Channel not found in response")
+		return errors.New("Channel not found in response")
+	}
+
+	returnedStats := val.Report
+	if len(returnedStats) != 24 {
+		//TODO: Remove error log or return
+		log.Println("Returned stats length is not 24")
+		return errors.New("Returned stats length is not 24")
+	}
+
+	//TODO: Communicate up with channel
+	log.Println("Stats for channel", channel, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", returnedStats)
 	return nil
 }
 

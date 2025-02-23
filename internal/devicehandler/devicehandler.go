@@ -179,18 +179,11 @@ func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Dat
 		//TODO: Handle waitgroup, retry
 		return errors.New("Response status not OK")
 	}
-	//TODO: consider if there is a bette way to read this than ReadAll
 	defer response.Body.Close()
-	bodyBytes, err := io.ReadAll(response.Body)
-	if err != nil {
-		//TODO: Remove error log or return
-		log.Println(err)
-		return err
-	}
-
+	bodyReader := io.Reader(response.Body)
 	var ccStatsResponse CCStatsResponse
-	if err := json.Unmarshal(bodyBytes, &ccStatsResponse); err != nil {
-		//TODO: Remove error log or return
+	decoder := json.NewDecoder(bodyReader)
+	if err = decoder.Decode(&ccStatsResponse); err != nil {
 		log.Println("Error parsing CC response JSON: ", err)
 		return err
 	}

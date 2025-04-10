@@ -8,7 +8,7 @@ copy-swig:
 build:
 	docker build . -t camera-listen
 run:
-	docker run --env-file=.env --name camera-listen --rm camera-listen
+	docker run --env-file=.env --name camera-listen --rm --network host  camera-listen 
 
 all: build copy-swig run 
 

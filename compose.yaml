@@ -1,0 +1,31 @@
+services:
+    alte-listen:
+        build: .
+        env_file:
+            - .env
+        depends_on:
+            alte-infisical:
+                condition: service_healthy
+    # TODO: Move postgres to docker as well
+    alte-redis:
+        #TODO: Set fixed version here and on deployment environment
+        image: redis:latest
+        ports:
+            - "6379:6379"
+    alte-infisical:
+        #TODO: Set fixed version here and on deployment environment
+        image: infisical/infisical:latest-postgres
+        ports:
+            - "8081:8080"
+        env_file:
+            - .env
+        environment:
+            - REDIS_URL=redis://host.docker.internal:6379
+            - SITE_URL=host.docker.internal:80
+        depends_on:
+            - alte-redis
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost:8080"]
+            interval: 5s
+            timeout: 10s
+            retries: 5

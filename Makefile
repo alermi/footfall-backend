@@ -17,3 +17,10 @@ build-no-cache:
 
 all-no-cache: build-no-cache run
 
+compose-up: 
+	docker-compose -f compose.yaml up
+
+compose-build:
+	docker-compose -f compose.yaml build
+
+compose-all: compose-build compose-up

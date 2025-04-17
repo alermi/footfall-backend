@@ -3,10 +3,12 @@ package main
 import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
+	"log"
 	"os"
 )
 
 func main() {
+	log.Println("Seeding database...")
 	db, err := storage.ConnectDB()
 	if err != nil {
 		panic(err)
@@ -21,5 +23,5 @@ func main() {
 	db.Create(&models.Camera{
 		P2pId: id2,
 	})
-
+	log.Println("Database seeded successfully.")
 }

@@ -59,5 +59,15 @@ ENV CGO_ENABLED=1
 ENV GOOS=linux
 # Build
 RUN go build -o ./camera_listen ./cmd/camera_listen
+
+# TODO: Remove seed and auto migrate
+# TODO: Move these steps to another dockerfile
+
+RUN go build -o ./migrate ./cmd/db/migrate
+# CMD ["./migrate"]
+
+RUN go build -o ./seed ./cmd/db/seed
+# CMD ["./seed"]
+
 CMD ["./camera_listen"]
 

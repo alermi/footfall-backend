@@ -1,17 +1,13 @@
 services:
     alte-listen:
         build: .
+        command: sh -c "./migrate && ./seed && ./camera_listen"
         env_file:
             - .env
         depends_on:
             alte-infisical:
                 condition: service_healthy
     # TODO: Move postgres to docker as well
-    alte-redis:
-        #TODO: Set fixed version here and on deployment environment
-        image: redis:latest
-        ports:
-            - "6379:6379"
     alte-infisical:
         #TODO: Set fixed version here and on deployment environment
         image: infisical/infisical:latest-postgres
@@ -21,11 +17,26 @@ services:
             - .env
         environment:
             - REDIS_URL=redis://host.docker.internal:6379
-            - SITE_URL=host.docker.internal:80
+            # - SITE_URL=host.docker.internal:80
         depends_on:
             - alte-redis
+            - alte-postgres
         healthcheck:
             test: ["CMD", "curl", "-f", "http://localhost:8080"]
             interval: 5s
             timeout: 10s
             retries: 5
+    alte-redis:
+        #TODO: Set fixed version here and on deployment environment
+        image: redis:latest
+        ports:
+            - "6379:6379"
+    alte-postgres:
+        image: postgres:16-alpine
+        restart: always
+        ports:
+            - "8082:5432"
+        environment:
+            POSTGRES_PASSWORD: password
+            POSTGRES_USER: postgres
+            # POSTGRES_DB: alte-db-dev

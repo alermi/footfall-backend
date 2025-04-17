@@ -20,6 +20,9 @@ all-no-cache: build-no-cache run
 compose-up: 
 	docker-compose -f compose.yaml up
 
+compose-down:
+	docker-compose -f compose.yaml down
+	
 compose-build:
 	docker-compose -f compose.yaml build
 

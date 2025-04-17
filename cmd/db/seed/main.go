@@ -17,6 +17,8 @@ func main() {
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
 
+	//Delete all cameras and create new ones
+	db.Delete(&models.Camera{}, "deleted_at IS NULL")
 	db.Create(&models.Camera{
 		P2pId: id1,
 	})

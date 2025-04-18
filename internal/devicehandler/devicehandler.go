@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
+	"go-listen/internal/storage"
 	"io"
 	"log"
 	"net/http"
@@ -40,7 +42,7 @@ func Uninit() error {
 }
 
 // TODO: Make thread safe
-func FetchCrossCountingData(ipOrId string, port int, username string, password string, dates []Date, detectionType string) error {
+func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []Date, detectionType string, storage *storage.Storage) error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
@@ -54,8 +56,8 @@ func FetchCrossCountingData(ipOrId string, port int, username string, password s
 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
 	connectionWaitGroup := new(sync.WaitGroup)
 	connectionWaitGroup.Add(1)
-	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(dates, detectionType, connectionWaitGroup)
-	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, ipOrId, port, username, password, "", "tutk", "default", "https", 0)
+	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(camera, dates, detectionType, storage, connectionWaitGroup)
+	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, camera.P2pId, camera.Port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
@@ -66,10 +68,10 @@ func FetchCrossCountingData(ipOrId string, port int, username string, password s
 	return nil
 }
 
-func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
+func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
-		//TODO: Check if SDK is still initialized and we are still logged in
 		var connectionResponse ConnectionCallbackParam
+		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			log.Println("Error parsing main JSON: ", err)
 			log.Println("Failed to parse the param: ", param)
@@ -89,54 +91,54 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "success":
-
-			if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
-				//TODO: Handle waitgroup, retry
-				//TODO: Remove error log or return
-				log.Println("Invalid ConnectionCallbackInfo")
-				return
-			}
-
-			//TODO: Figure out the channel
-			channelInfo := connectionResponse.Info.ChannelInfo
-			if channelInfo.Data.Param.Type != "array" {
-				//TODO: Handle
-				log.Println("ChannelInfo type is not array")
-				return
-			}
-
-			channels := channelInfo.Data.Param.Items
-			if len(channels) == 0 {
-				log.Println("No channels found")
-				return
-			}
-
-			//TODO: Remove
-			if len(channels) > 1 {
-				log.Println("More than one channel found!")
-			}
-
-			//TODO: Are we even supposed to send this to all channels? What even are channels?
-			for _, channel := range channels {
-				channelName := channel.Channel
-
-				getStatsWg := sync.WaitGroup{}
-				//TODO: Make sure this list is a reasonable size
-				numDates := len(dates)
-				getStatsWg.Add(numDates * 2)
-				for _, date := range dates {
-					//TODO: Switch to iota
-					//TODO: Handle Returned errors
-					go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross In", &getStatsWg)
-					go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross Out", &getStatsWg)
-
-				}
-				getStatsWg.Wait()
-				logOutWg.Done()
-			}
+			fetchAndStoreCrossCountingStats(camera, connectionResponse, dates, detectionType, storage, logOutWg)
 		default:
 			log.Println("Connection failed with status: ", connectionResponse.Status)
 		}
+	}
+}
+
+func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
+		//TODO: Handle waitgroup, retry
+		//TODO: Remove error log or return
+		log.Println("Invalid ConnectionCallbackInfo")
+		return
+	}
+
+	//TODO: Figure out the channel
+	channelInfo := connectionResponse.Info.ChannelInfo
+	if channelInfo.Data.Param.Type != "array" {
+		//TODO: Handle
+		log.Println("ChannelInfo type is not array")
+		return
+	}
+	channels := channelInfo.Data.Param.Items
+	if len(channels) == 0 {
+		log.Println("No channels found")
+		return
+	}
+
+	//TODO: Remove
+	if len(channels) > 1 {
+		log.Println("WARNING: More than one channel found!")
+	}
+
+	//TODO: Are we even supposed to send this to all channels? What even are channels?
+	for _, channel := range channels {
+		channelName := channel.Channel
+		getStatsWg := sync.WaitGroup{}
+		//TODO: Make sure this list is a reasonable size
+		numDates := len(dates)
+		getStatsWg.Add(numDates * 2)
+		for _, date := range dates {
+			//TODO: Switch to iota
+			//TODO: Handle Returned errors
+			go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross In", &getStatsWg)
+			go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross Out", &getStatsWg)
+		}
+		getStatsWg.Wait()
+		logOutWg.Done()
 	}
 }
 
@@ -146,7 +148,7 @@ func createCCStatsConnectionCallbackFunc(dates []Date, detectionType string, log
 func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, wg *sync.WaitGroup) error {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	defer wg.Done()
-
+	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", info.IP, info.Port, extension)

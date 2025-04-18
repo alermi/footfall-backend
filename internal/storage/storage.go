@@ -21,6 +21,7 @@ type Storage struct {
 	infisicalProjectId   string
 	infisicalUrl         string
 	infisicalClientId    string
+	infisicalMutex       sync.Mutex
 }
 
 func NewStorage() (*Storage, error) {
@@ -97,7 +98,8 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 //TODO: Find out if we need to close the client
 
 func (s *Storage) setSecret(key, value, path string) error {
-
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
 		SecretKey:   key,
 		SecretValue: value,
@@ -106,6 +108,21 @@ func (s *Storage) setSecret(key, value, path string) error {
 		SecretPath:  path,
 	})
 	return err
+}
+
+func (s *Storage) getSecret(key, path string) (string, error) {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	secret, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
+		SecretKey:   key,
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+		SecretPath:  path,
+	})
+	if err != nil {
+		return "", err
+	}
+	return secret.SecretValue, nil
 }
 
 func (s *Storage) AddCamera(camera *models.Camera) {
@@ -135,23 +152,13 @@ func (s *Storage) StoreCameraCredentials(p2pId, username, password string) {
 }
 
 func (s *Storage) GetCameraCredentials(p2pId string) (string, string, error) {
-	username, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
-		SecretKey:   "username",
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-		SecretPath:  CAMERA_CREDENTIALS_FOLDER_PATH + p2pId,
-	})
+	username, err := s.getSecret("username", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
 	if err != nil {
 		return "", "", err
 	}
-	password, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
-		SecretKey:   "password",
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-		SecretPath:  CAMERA_CREDENTIALS_FOLDER_PATH + p2pId,
-	})
+	password, err := s.getSecret("password", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
 	if err != nil {
 		return "", "", err
 	}
-	return username.SecretValue, password.SecretValue, nil
+	return username, password, nil
 }

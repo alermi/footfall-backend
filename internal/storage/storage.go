@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"sync"
 
 	"go-listen/internal/models"
 
@@ -60,14 +61,14 @@ func connectDB(dsn string) (*gorm.DB, error) {
 func (s *Storage) MigrateDB() error {
 	return s.db.AutoMigrate(
 		&models.Camera{},
-		&models.CameraActivity{},
+		&models.CameraCrossCount{},
 	)
 }
 
 // TODO: Get rid of this clear!
 func (s *Storage) ClearDB() {
 	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
-	s.db.Delete(&models.CameraActivity{}, "deleted_at IS NULL")
+	s.db.Delete(&models.CameraCrossCount{}, "deleted_at IS NULL")
 }
 
 // TODO: Get rid of this clear!

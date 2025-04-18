@@ -5,6 +5,7 @@ import (
 	"go-listen/internal/storage"
 	"log"
 	"os"
+	"strconv"
 )
 
 // TODO: Make sure this never runs on production
@@ -20,18 +21,25 @@ func main() {
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
 	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
+	port1, _ := os.LookupEnv("TEST_PORT_1")
 	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
 	username2, _ := os.LookupEnv("TEST_USERNAME_2")
 	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
+	port2, _ := os.LookupEnv("TEST_PORT_2")
 
 	//Delete all cameras and create new ones
 	storage.ClearDB()
 
+	port1IntValue, _ := strconv.Atoi(port1)
+	port2IntValue, _ := strconv.Atoi(port2)
 	storage.AddCamera(&models.Camera{
 		P2pId: id1,
+		Port:  port1IntValue,
 	})
+
 	storage.AddCamera(&models.Camera{
 		P2pId: id2,
+		Port:  port2IntValue,
 	})
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")

@@ -32,7 +32,7 @@ func main() {
 			log.Printf("Error on get camera credentials. Code: %v, id:%s", err, camera.P2pId)
 			continue
 		}
-		if err := devicehandler.FetchCrossCountingData(camera.P2pId, 80, username, password, dates, "Person"); err != nil {
+		if err := devicehandler.TriggerCrossCountingDataFetch(camera, username, password, dates, "Person", storage); err != nil {
 			log.Printf("Error on fetch device data. Code: %v, id:%s", err, camera.P2pId)
 		}
 	}

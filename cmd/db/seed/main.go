@@ -7,23 +7,38 @@ import (
 	"os"
 )
 
+// TODO: Make sure this never runs on production
+// This is only for testing purposes
 func main() {
 	log.Println("Seeding database...")
-	db, err := storage.ConnectDB()
+
+	storage, err := storage.NewStorage()
 	if err != nil {
 		panic(err)
 	}
 
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
+	username1, _ := os.LookupEnv("TEST_USERNAME_1")
+	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
 	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
+	username2, _ := os.LookupEnv("TEST_USERNAME_2")
+	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
 
 	//Delete all cameras and create new ones
-	db.Delete(&models.Camera{}, "deleted_at IS NULL")
-	db.Create(&models.Camera{
+	storage.ClearDB()
+
+	storage.AddCamera(&models.Camera{
 		P2pId: id1,
 	})
-	db.Create(&models.Camera{
+	storage.AddCamera(&models.Camera{
 		P2pId: id2,
 	})
 	log.Println("Database seeded successfully.")
+	log.Println("Seeding vault...")
+
+	storage.ClearCameraCredentials()
+	storage.StoreCameraCredentials(id1, username1, password1)
+	storage.StoreCameraCredentials(id2, username2, password2)
+
+	log.Println("Vault seeded successfully.")
 }

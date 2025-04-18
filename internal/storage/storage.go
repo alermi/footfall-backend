@@ -1,26 +1,157 @@
 package storage
 
 import (
+	"context"
 	"log"
 	"os"
 
 	"go-listen/internal/models"
 
+	infisical "github.com/infisical/go-sdk"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
-func ConnectDB() (*gorm.DB, error) {
+const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
+
+type Storage struct {
+	db                   *gorm.DB
+	infisicalClient      infisical.InfisicalClientInterface
+	infisicalEnvironment string
+	infisicalProjectId   string
+	infisicalUrl         string
+	infisicalClientId    string
+}
+
+func NewStorage() (*Storage, error) {
+	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
+	machineClientId, _ := os.LookupEnv("INFISICAL_CLIENT_ID")
+	machineClientSecret, _ := os.LookupEnv("INFISICAL_CLIENT_SECRET")
+	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
+	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	//TODO: Delete
 	log.Println("Connecting to database with DSN:", dsn)
+	db, err := connectDB(dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+
+	// TODO: Move to constructor
+
+	return &Storage{
+		db:                   db,
+		infisicalClient:      client,
+		infisicalEnvironment: infisicalEnvironment,
+		infisicalProjectId:   infisicalProjectId,
+		infisicalUrl:         infisicalUrl,
+		infisicalClientId:    machineClientId,
+	}, nil
+}
+
+func connectDB(dsn string) (*gorm.DB, error) {
 	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
 }
 
 // TODO: Get rid of auto migrate
-func MigrateDB(db *gorm.DB) error {
-	return db.AutoMigrate(
+func (s *Storage) MigrateDB() error {
+	return s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraActivity{},
 	)
+}
+
+// TODO: Get rid of this clear!
+func (s *Storage) ClearDB() {
+	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
+	s.db.Delete(&models.CameraActivity{}, "deleted_at IS NULL")
+}
+
+// TODO: Get rid of this clear!
+func (s *Storage) ClearCameraCredentials() {
+	s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
+		FolderName:  "cameraCredentials",
+		ProjectID:   s.infisicalProjectId,
+		Environment: s.infisicalEnvironment,
+		Path:        "/",
+	})
+}
+
+func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {
+	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
+		SiteUrl: siteUrl,
+	})
+
+	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
+
+	if err != nil {
+		log.Printf("Authentication failed: %v", err)
+		os.Exit(1)
+	}
+
+	return client
+}
+
+//TODO: Find out if we need to close the client
+
+func (s *Storage) setSecret(key, value, path string) error {
+
+	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
+		SecretKey:   key,
+		SecretValue: value,
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+		SecretPath:  path,
+	})
+	return err
+}
+
+func (s *Storage) AddCamera(camera *models.Camera) {
+	s.db.Create(camera)
+}
+
+func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
+	var cameras []*models.Camera
+	if err := s.db.Find(&cameras).Error; err != nil {
+		return nil, err
+	}
+	return cameras, nil
+}
+
+func (s *Storage) StoreCameraCredentials(p2pId, username, password string) {
+	//TODO: Check what happens if this already exists
+	s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
+		Name:        p2pId,
+		Path:        CAMERA_CREDENTIALS_FOLDER_PATH,
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+	})
+
+	//TODO: Check what happens if this already exists
+	s.setSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
+	s.setSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
+}
+
+func (s *Storage) GetCameraCredentials(p2pId string) (string, string, error) {
+	username, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
+		SecretKey:   "username",
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+		SecretPath:  CAMERA_CREDENTIALS_FOLDER_PATH + p2pId,
+	})
+	if err != nil {
+		return "", "", err
+	}
+	password, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
+		SecretKey:   "password",
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+		SecretPath:  CAMERA_CREDENTIALS_FOLDER_PATH + p2pId,
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return username.SecretValue, password.SecretValue, nil
 }

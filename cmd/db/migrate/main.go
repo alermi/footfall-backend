@@ -10,13 +10,13 @@ func main() {
 	log.Println("Starting database migration...")
 
 	// Connect to database
-	db, err := storage.ConnectDB()
+	storage, err := storage.NewStorage()
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 
 	// Run migrations
-	if err := storage.MigrateDB(db); err != nil {
+	if err := storage.MigrateDB(); err != nil {
 		log.Fatalf("Failed to migrate database: %v", err)
 	}
 

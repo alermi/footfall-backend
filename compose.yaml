@@ -1,9 +1,15 @@
 services:
     alte-listen:
-        build: .
-        command: sh -c "./migrate && ./seed && ./camera_listen"
+        build:
+            context: .
+            dockerfile: dev.Dockerfile
+        command: sh -c "./migrate && ./seed && air"
         env_file:
             - .env
+        restart: always
+        volumes:
+            - ./cmd:/app/cmd
+            - ./internal:/app/internal
         depends_on:
             alte-infisical:
                 condition: service_healthy
@@ -12,11 +18,12 @@ services:
         #TODO: Set fixed version here and on deployment environment
         image: infisical/infisical:latest-postgres
         ports:
-            - "8081:8080"
+            - "8080:8080"
         env_file:
             - .env
         environment:
             - REDIS_URL=redis://host.docker.internal:6379
+            - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:
             - alte-redis

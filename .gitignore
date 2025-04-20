@@ -2,5 +2,6 @@
 tmp/
 rssdkadapter.go
 rssdkadapter_wrap.cxx
+rssdkadapter_wrap.h
 settings.json
 launch.json

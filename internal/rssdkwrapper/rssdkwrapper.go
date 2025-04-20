@@ -2,7 +2,7 @@ package rssdkwrapper
 
 import (
 	"errors"
-	"go-listen/internal/rssdkadapter"
+	"go-listen/external/rssdkadapter"
 	"log"
 	"runtime"
 )

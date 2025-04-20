@@ -1,8 +1,9 @@
 
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
-	docker cp $(id):/app/internal/rssdkadapter/rssdkadapter.go ./internal/rssdkadapter/
-	docker cp $(id):/app/internal/rssdkadapter/rssdkadapter_wrap.cxx ./internal/rssdkadapter/
+	docker cp $(id):/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
+	docker cp $(id):/app/external/rssdkadapter/rssdkadapter_wrap.cxx ./external/rssdkadapter/
+	docker cp $(id):/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
 	docker rm -v $(id)
 
 build:

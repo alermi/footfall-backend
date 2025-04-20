@@ -33,6 +33,7 @@ WORKDIR /go
 # https://docs.docker.com/reference/dockerfile/#copy
 WORKDIR /app
 
+COPY external/ external/
 COPY internal/ internal/
 COPY cmd/ cmd/
 
@@ -41,14 +42,14 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 # RUN ln -s /app/cmd/camera_listen/libjson-c.so.5.1.0 /app/cmd/camera_listen/libjsonc.so
-RUN ln -s /app/internal/rssdkadapter/bin/libjson-c.so.5.1.0 /app/internal/rssdkadapter/bin/libjson-c.so.5
+RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
 
 # Compile the jsoncpp.cpp file
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/rssdkwrapper/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 
-RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/internal/rssdkadapter/rssdkadapter.i
-ENV LD_LIBRARY_PATH=/app/internal/rssdkadapter/bin
+RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/external/rssdkadapter/rssdkadapter.i
+ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
 
 # Debugging
 # RUN go install github.com/go-delve/delve/cmd/dlv@latest
@@ -63,10 +64,10 @@ RUN go build -o ./camera_listen ./cmd/camera_listen
 # TODO: Remove seed and auto migrate
 # TODO: Move these steps to another dockerfile
 
-RUN go build -o ./migrate ./cmd/db/migrate
+# RUN go build -o ./migrate ./cmd/db/migrate
 # CMD ["./migrate"]
 
-RUN go build -o ./seed ./cmd/db/seed
+# RUN go build -o ./seed ./cmd/db/seed
 # CMD ["./seed"]
 
 CMD ["./camera_listen"]

@@ -114,7 +114,7 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 
 //TODO: Find out if we need to close the client
 
-func (s *Storage) setSecret(key, value, path string) error {
+func (s *Storage) createSecret(key, value, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
@@ -125,6 +125,19 @@ func (s *Storage) setSecret(key, value, path string) error {
 		SecretPath:  path,
 	})
 	return err
+}
+
+func (s *Storage) createSecretFolder(name string, path string) {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+
+	//TODO: Check what happens if this already exists
+	s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
+		Name:        name,
+		Path:        CAMERA_CREDENTIALS_FOLDER_PATH,
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+	})
 }
 
 func (s *Storage) getSecret(key, path string) (string, error) {
@@ -143,17 +156,11 @@ func (s *Storage) getSecret(key, path string) (string, error) {
 }
 
 func (s *Storage) StoreCameraCredentials(p2pId, username, password string) {
-	//TODO: Check what happens if this already exists
-	s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
-		Name:        p2pId,
-		Path:        CAMERA_CREDENTIALS_FOLDER_PATH,
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-	})
+	s.createSecretFolder(p2pId, CAMERA_CREDENTIALS_FOLDER_PATH)
 
 	//TODO: Check what happens if this already exists
-	s.setSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	s.setSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
+	s.createSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
+	s.createSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
 }
 
 func (s *Storage) GetCameraCredentials(p2pId string) (string, string, error) {

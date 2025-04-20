@@ -19,7 +19,8 @@ build-no-cache:
 all-no-cache: build-no-cache run
 
 compose-up: 
-	docker-compose -f compose.yaml up
+	docker-compose -f compose.yaml up -d
+	docker-compose logs -f alte-listen
 
 compose-down:
 	docker-compose -f compose.yaml down

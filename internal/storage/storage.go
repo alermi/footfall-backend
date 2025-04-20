@@ -71,6 +71,22 @@ func (s *Storage) ClearDB() {
 	s.db.Delete(&models.CameraCrossCount{}, "deleted_at IS NULL")
 }
 
+func (s *Storage) InsertCamera(camera *models.Camera) {
+	s.db.Create(camera)
+}
+
+func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
+	var cameras []*models.Camera
+	if err := s.db.Find(&cameras).Error; err != nil {
+		return nil, err
+	}
+	return cameras, nil
+}
+
+func (s *Storage) InsertCameraCrossCounts(crossCounts []*models.CameraCrossCount) {
+	s.db.Create(crossCounts)
+}
+
 // TODO: Get rid of this clear!
 func (s *Storage) ClearCameraCredentials() {
 	s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
@@ -124,18 +140,6 @@ func (s *Storage) getSecret(key, path string) (string, error) {
 		return "", err
 	}
 	return secret.SecretValue, nil
-}
-
-func (s *Storage) AddCamera(camera *models.Camera) {
-	s.db.Create(camera)
-}
-
-func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
-	var cameras []*models.Camera
-	if err := s.db.Find(&cameras).Error; err != nil {
-		return nil, err
-	}
-	return cameras, nil
 }
 
 func (s *Storage) StoreCameraCredentials(p2pId, username, password string) {

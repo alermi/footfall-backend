@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"sync"
+	"time"
 )
 
 var isSDKInitialized bool = false
@@ -99,6 +100,7 @@ func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []Date, de
 }
 
 func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+	//TODO: Make sure the date list is a reasonable size
 	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
 		//TODO: Handle waitgroup, retry
 		//TODO: Remove error log or return
@@ -121,33 +123,115 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 
 	//TODO: Remove
 	if len(channels) > 1 {
-		log.Println("WARNING: More than one channel found!")
+		log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
 	}
 
 	//TODO: Are we even supposed to send this to all channels? What even are channels?
-	for _, channel := range channels {
-		channelName := channel.Channel
-		getStatsWg := sync.WaitGroup{}
-		//TODO: Make sure this list is a reasonable size
-		numDates := len(dates)
-		getStatsWg.Add(numDates * 2)
-		for _, date := range dates {
-			//TODO: Switch to iota
-			//TODO: Handle Returned errors
-			go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross In", &getStatsWg)
-			go getCrossCountingStats(connectionResponse.Info, channelName, date, detectionType, "Cross Out", &getStatsWg)
-		}
-		getStatsWg.Wait()
-		logOutWg.Done()
+	//TODO: Handle if there are more than one channel and if it is not CH1
+	channel := channels[0]
+
+	// for _, channel := range channels {
+	channelName := channel.Channel
+
+	if channelName != "CH1" {
+		log.Println("WARNING: Channel is not CH1: " + channelName)
 	}
+	getStatsWg := sync.WaitGroup{}
+	//TODO: Switch to iota
+	crossTypes := []string{"Cross In", "Cross Out"}
+
+	respch := make(chan CrossCountingResponse, len(dates)*len(crossTypes))
+	for _, date := range dates {
+		for _, crossType := range crossTypes {
+			getStatsWg.Add(1)
+			go func() {
+				defer getStatsWg.Done()
+				getCrossCountingReponse(connectionResponse.Info, channelName, date, detectionType, crossType, respch)
+			}()
+		}
+	}
+
+	go func() {
+		getStatsWg.Wait()
+		close(respch)
+	}()
+
+	for response := range respch {
+		//TODO: Handle Returned errors (maybe retry)
+		if response.err != nil {
+			log.Println("Error getting cross counting response:", response.err)
+			continue
+		}
+		log.Println("Stats for channel", channelName, "on date", response.data.date.Year, response.data.date.Month, response.data.date.Day, "for", response.data.crossType, ":", response.data.values)
+		processCrossCountingResponse(camera.ID, response.data, storage)
+	}
+	logOutWg.Done()
+}
+
+// TODO: Consider multiple channels for a camera(we arent passing channels currently)
+func processCrossCountingResponse(cameraId uint, crossCountingData CrossCountingData, storage *storage.Storage) {
+	//TODO: Validate all the inputs including the array length
+
+	//TODO: Do not assume the timezone of the camera, calculate, or get it from the camera
+	timeZone := time.FixedZone("UTC+3", 0)
+	countObjects := make([]*models.CameraCrossCount, len(crossCountingData.values))
+	for i, value := range crossCountingData.values {
+		hour := i
+		crossCount := &models.CameraCrossCount{
+			CameraId:      cameraId,
+			CrossType:     crossCountingData.crossType,
+			DetectionType: crossCountingData.detectionType,
+			Timestamp:     time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, hour, 0, 0, 00, timeZone),
+			Count:         uint64(value),
+		}
+		countObjects[i] = crossCount
+	}
+	storage.InsertCameraCrossCounts(countObjects)
+
+}
+
+type CrossCountingData struct {
+	values        []int
+	channel       string
+	date          Date
+	detectionType string
+	crossType     string
+}
+
+type CrossCountingResponse struct {
+	data CrossCountingData
+	err  error
+}
+
+// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
+func getCrossCountingReponse(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, respch chan CrossCountingResponse) {
+	val, err := getCrossCountingDailyStats(info, channel, date, detectionType, crossType)
+	if err != nil {
+		respch <- CrossCountingResponse{
+			data: CrossCountingData{},
+			err:  err,
+		}
+		return
+	}
+	response := CrossCountingResponse{
+		data: CrossCountingData{
+			values:        val,
+			channel:       channel,
+			date:          date,
+			detectionType: detectionType,
+			crossType:     crossType,
+		},
+		err: err,
+	}
+	respch <- response
+	return
 }
 
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, wg *sync.WaitGroup) error {
+func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string) ([]int, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
-	defer wg.Done()
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
@@ -168,44 +252,31 @@ func getCrossCountingStats(info ConnectionCallbackInfo, channel string, date Dat
 	response, err := sendPOSTRequest(url, body, info.Cookie, info.Token)
 
 	if err != nil {
-		// TODO: Remove error log or return
-		log.Println("Error sending POST request:", err)
-		//TODO: Handle waitgroup, retry
-		return err
+		return nil, err
 	}
 
-	log.Println("Response status:", response.Status)
 	if response.StatusCode != http.StatusOK {
-		//TODO: Remove error log or return
-		log.Println("Response status not OK. Stopping. Code:", response.StatusCode)
-		//TODO: Handle waitgroup, retry
-		return errors.New("Response status not OK")
+		return nil, errors.New("Response status not OK")
 	}
 	defer response.Body.Close()
 	bodyReader := io.Reader(response.Body)
 	var ccStatsResponse CCStatsResponse
 	decoder := json.NewDecoder(bodyReader)
 	if err = decoder.Decode(&ccStatsResponse); err != nil {
-		log.Println("Error parsing CC response JSON: ", err)
-		return err
+		return nil, err
 	}
 
 	val, ok := ccStatsResponse.Data.ChannelInfo[channel]
 	if !ok {
-		log.Println("Channel not found in response")
-		return errors.New("Channel not found in response")
+		return nil, errors.New("Channel not found in response")
 	}
 
 	returnedStats := val.Report
 	if len(returnedStats) != 24 {
-		//TODO: Remove error log or return
-		log.Println("Returned stats length is not 24")
-		return errors.New("Returned stats length is not 24")
+		return nil, errors.New("Returned stats length is not 24")
 	}
 
-	//TODO: Communicate up with channel
-	log.Println("Stats for channel", channel, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", returnedStats)
-	return nil
+	return returnedStats, nil
 }
 
 func sendPOSTRequest(url string, body string, cookie string, token string) (*http.Response, error) {

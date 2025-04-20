@@ -32,12 +32,12 @@ func main() {
 
 	port1IntValue, _ := strconv.Atoi(port1)
 	port2IntValue, _ := strconv.Atoi(port2)
-	storage.AddCamera(&models.Camera{
+	storage.InsertCamera(&models.Camera{
 		P2pId: id1,
 		Port:  port1IntValue,
 	})
 
-	storage.AddCamera(&models.Camera{
+	storage.InsertCamera(&models.Camera{
 		P2pId: id2,
 		Port:  port2IntValue,
 	})

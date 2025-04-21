@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 var isSDKInitialized bool = false
@@ -173,25 +175,36 @@ func processCrossCountingResponse(cameraId uint, crossCountingData CrossCounting
 	//TODO: Validate all the inputs including the array length
 
 	//TODO: Do not assume the timezone of the camera, calculate, or get it from the camera
+	// timeZone := time.FixedZone("UTC+3", 0)
+	// countObjects := make([]*models.CameraCrossCount, len(crossCountingData.values))
+	// for i, value := range crossCountingData.values {
+	// 	hour := i
+	// 	crossCount := &models.CameraCrossCount{
+	// 		CameraId:      cameraId,
+	// 		CrossType:     crossCountingData.crossType,
+	// 		DetectionType: crossCountingData.detectionType,
+	// 		Timestamp:     time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, hour, 0, 0, 00, timeZone),
+	// 		Count:         uint64(value),
+	// 	}
+	// 	countObjects[i] = crossCount
+	// }
+	// storage.InsertCameraCrossCounts(countObjects)
+
+	//TODO: Consider fixing to UTC? I dont think this timezone matters since we are only storing the day portion
 	timeZone := time.FixedZone("UTC+3", 0)
-	countObjects := make([]*models.CameraCrossCount, len(crossCountingData.values))
-	for i, value := range crossCountingData.values {
-		hour := i
-		crossCount := &models.CameraCrossCount{
-			CameraId:      cameraId,
-			CrossType:     crossCountingData.crossType,
-			DetectionType: crossCountingData.detectionType,
-			Timestamp:     time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, hour, 0, 0, 00, timeZone),
-			Count:         uint64(value),
-		}
-		countObjects[i] = crossCount
+	dbCrossCountModel := models.CameraDailyCrossCount{
+		CameraId:      cameraId,
+		CrossType:     crossCountingData.crossType,
+		DetectionType: crossCountingData.detectionType,
+		Day:           time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, 0, 0, 0, 0, timeZone),
+		HourlyData:    pq.Int32Array(crossCountingData.values),
 	}
-	storage.InsertCameraCrossCounts(countObjects)
+	storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
 
 }
 
 type CrossCountingData struct {
-	values        []int
+	values        []int32
 	channel       string
 	date          Date
 	detectionType string
@@ -230,7 +243,7 @@ func getCrossCountingReponse(info ConnectionCallbackInfo, channel string, date D
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string) ([]int, error) {
+func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"

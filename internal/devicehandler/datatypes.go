@@ -171,7 +171,7 @@ type CCStatsResponse struct {
 	Status string `json:"status"`
 	Data   struct {
 		ChannelInfo map[string]struct {
-			Report []int `json:"report"`
+			Report []int32 `json:"report"`
 		} `json:"channel_info"`
 	} `json:"data"`
 }

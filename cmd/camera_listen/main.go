@@ -2,15 +2,22 @@ package main
 
 import (
 	"go-listen/internal/devicehandler"
+	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
 	"log"
 )
 
 func main() {
+
 	storage, err := storage.NewStorage()
 	if err != nil {
 		log.Panicf("Error on connect to DB. Code: %v", err)
 	}
+
+	//TODO: Remove
+	storage.MigrateDB()
+	//TODO:Remove
+	devutils.Seed(storage)
 
 	if err := devicehandler.Init(); err != nil {
 		//TODO: Handle this panic

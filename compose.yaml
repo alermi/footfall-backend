@@ -3,7 +3,7 @@ services:
         build:
             context: .
             dockerfile: dev.Dockerfile
-        command: sh -c "./migrate && ./seed && air"
+        command: air
         env_file:
             - .env
         restart: always

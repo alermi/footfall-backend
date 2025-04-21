@@ -58,17 +58,24 @@ func connectDB(dsn string) (*gorm.DB, error) {
 }
 
 // TODO: Get rid of auto migrate
-func (s *Storage) MigrateDB() error {
-	return s.db.AutoMigrate(
+func (s *Storage) MigrateDB() {
+	log.Println("Migrating database...")
+	err := s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraCrossCount{},
+		&models.CameraDailyCrossCount{},
 	)
+	if err != nil {
+		log.Panic("Error on migrate DB. Code: %v", err)
+	}
+	log.Println("Database migrated successfully.")
 }
 
 // TODO: Get rid of this clear!
 func (s *Storage) ClearDB() {
 	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
 	s.db.Delete(&models.CameraCrossCount{}, "deleted_at IS NULL")
+	s.db.Delete(&models.CameraDailyCrossCount{}, "deleted_at IS NULL")
 }
 
 func (s *Storage) InsertCamera(camera *models.Camera) {
@@ -85,6 +92,10 @@ func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
 
 func (s *Storage) InsertCameraCrossCounts(crossCounts []*models.CameraCrossCount) {
 	s.db.Create(crossCounts)
+}
+
+func (s *Storage) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount) {
+	s.db.Create(data)
 }
 
 // TODO: Get rid of this clear!

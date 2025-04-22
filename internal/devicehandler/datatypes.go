@@ -175,9 +175,3 @@ type CCStatsResponse struct {
 		} `json:"channel_info"`
 	} `json:"data"`
 }
-
-type Date struct {
-	Year  int
-	Month int
-	Day   int
-}

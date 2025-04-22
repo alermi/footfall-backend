@@ -45,7 +45,7 @@ func Uninit() error {
 }
 
 // TODO: Make thread safe
-func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []Date, detectionType string, storage *storage.Storage) error {
+func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []models.Date, detectionType string, storage *storage.Storage) error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
@@ -71,7 +71,7 @@ func TriggerCrossCountingDataFetch(camera *models.Camera, username string, passw
 	return nil
 }
 
-func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
+func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []models.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
@@ -101,7 +101,7 @@ func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []Date, de
 	}
 }
 
-func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []models.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
 	//TODO: Make sure the date list is a reasonable size
 	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
 		//TODO: Handle waitgroup, retry
@@ -142,109 +142,55 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 	//TODO: Switch to iota
 	crossTypes := []string{"Cross In", "Cross Out"}
 
-	respch := make(chan CrossCountingResponse, len(dates)*len(crossTypes))
 	for _, date := range dates {
 		for _, crossType := range crossTypes {
 			getStatsWg.Add(1)
+			// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
+
 			go func() {
 				defer getStatsWg.Done()
-				getCrossCountingReponse(connectionResponse.Info, channelName, date, detectionType, crossType, respch)
+				//TODO: Maybe wait for all the responses and save all at once for performance reasons in the future
+				vals, err := getCrossCountingDailyStats(connectionResponse.Info, channelName, date, detectionType, crossType)
+				if err != nil {
+					log.Println("Error encountered while fetching cross counting daily stats: ", err)
+					return
+				}
+				processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
+				log.Println("Saved stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals)
+
 			}()
 		}
 	}
-
-	go func() {
-		getStatsWg.Wait()
-		close(respch)
-	}()
-
-	for response := range respch {
-		//TODO: Handle Returned errors (maybe retry)
-		if response.err != nil {
-			log.Println("Error getting cross counting response:", response.err)
-			continue
-		}
-		log.Println("Stats for channel", channelName, "on date", response.data.date.Year, response.data.date.Month, response.data.date.Day, "for", response.data.crossType, ":", response.data.values)
-		processCrossCountingResponse(camera.ID, response.data, storage)
-	}
+	getStatsWg.Wait()
 	logOutWg.Done()
 }
 
 // TODO: Consider multiple channels for a camera(we arent passing channels currently)
-func processCrossCountingResponse(cameraId uint, crossCountingData CrossCountingData, storage *storage.Storage) {
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date models.Date, crossCountingDailyData []int32, storage *storage.Storage) {
 	//TODO: Validate all the inputs including the array length
-
-	//TODO: Do not assume the timezone of the camera, calculate, or get it from the camera
-	// timeZone := time.FixedZone("UTC+3", 0)
-	// countObjects := make([]*models.CameraCrossCount, len(crossCountingData.values))
-	// for i, value := range crossCountingData.values {
-	// 	hour := i
-	// 	crossCount := &models.CameraCrossCount{
-	// 		CameraId:      cameraId,
-	// 		CrossType:     crossCountingData.crossType,
-	// 		DetectionType: crossCountingData.detectionType,
-	// 		Timestamp:     time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, hour, 0, 0, 00, timeZone),
-	// 		Count:         uint64(value),
-	// 	}
-	// 	countObjects[i] = crossCount
-	// }
-	// storage.InsertCameraCrossCounts(countObjects)
 
 	//TODO: Consider fixing to UTC? I dont think this timezone matters since we are only storing the day portion
 	timeZone := time.FixedZone("UTC+3", 0)
 	dbCrossCountModel := models.CameraDailyCrossCount{
 		CameraId:      cameraId,
-		CrossType:     crossCountingData.crossType,
-		DetectionType: crossCountingData.detectionType,
-		Day:           time.Date(crossCountingData.date.Year, time.Month(crossCountingData.date.Month), crossCountingData.date.Day, 0, 0, 0, 0, timeZone),
-		HourlyData:    pq.Int32Array(crossCountingData.values),
+		CrossType:     crossType,
+		DetectionType: detectionType,
+		Day:           time.Date(date.Year, time.Month(date.Month), date.Day, 0, 0, 0, 0, timeZone),
+		HourlyData:    pq.Int32Array(crossCountingDailyData),
 	}
 	storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
 
 }
 
-type CrossCountingData struct {
-	values        []int32
-	channel       string
-	date          Date
-	detectionType string
-	crossType     string
-}
-
 type CrossCountingResponse struct {
-	data CrossCountingData
-	err  error
-}
-
-// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
-func getCrossCountingReponse(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string, respch chan CrossCountingResponse) {
-	val, err := getCrossCountingDailyStats(info, channel, date, detectionType, crossType)
-	if err != nil {
-		respch <- CrossCountingResponse{
-			data: CrossCountingData{},
-			err:  err,
-		}
-		return
-	}
-	response := CrossCountingResponse{
-		data: CrossCountingData{
-			values:        val,
-			channel:       channel,
-			date:          date,
-			detectionType: detectionType,
-			crossType:     crossType,
-		},
-		err: err,
-	}
-	respch <- response
-	return
+	values []int32
+	err    error
 }
 
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date Date, detectionType string, crossType string) ([]int32, error) {
-	//TODO: Check if SDK is still initialized and we are still logged in
+func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date models.Date, detectionType string, crossType string) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https

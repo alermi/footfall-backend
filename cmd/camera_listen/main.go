@@ -3,6 +3,7 @@ package main
 import (
 	"go-listen/internal/devicehandler"
 	"go-listen/internal/devutils"
+	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log"
 )
@@ -24,7 +25,7 @@ func main() {
 		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	dates := []devicehandler.Date{{Year: 2024, Month: 11, Day: 9}, {Year: 2024, Month: 11, Day: 10}, {Year: 2024, Month: 11, Day: 11}}
+	dates := []models.Date{{Year: 2024, Month: 11, Day: 9}, {Year: 2024, Month: 11, Day: 10}, {Year: 2024, Month: 11, Day: 11}}
 
 	cameras, err := storage.GetAllCameras()
 	if err != nil {

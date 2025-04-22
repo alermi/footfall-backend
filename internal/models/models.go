@@ -35,3 +35,9 @@ type CameraDailyCrossCount struct {
 	DetectionType string        `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
 }
+
+type Date struct {
+	Year  int
+	Month int
+	Day   int
+}

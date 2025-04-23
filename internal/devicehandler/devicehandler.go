@@ -12,8 +12,8 @@ import (
 	"log"
 	"net/http"
 	"sync"
-	"time"
 
+	"cloud.google.com/go/civil"
 	"github.com/lib/pq"
 )
 
@@ -45,7 +45,7 @@ func Uninit() error {
 }
 
 // TODO: Make thread safe
-func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []models.Date, detectionType string, storage *storage.Storage) error {
+func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []civil.Date, detectionType string, storage *storage.Storage) error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
@@ -71,7 +71,7 @@ func TriggerCrossCountingDataFetch(camera *models.Camera, username string, passw
 	return nil
 }
 
-func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []models.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
+func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
@@ -101,7 +101,7 @@ func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []models.D
 	}
 }
 
-func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []models.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []civil.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
 	//TODO: Make sure the date list is a reasonable size
 	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
 		//TODO: Handle waitgroup, retry
@@ -166,16 +166,16 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 }
 
 // TODO: Consider multiple channels for a camera(we arent passing channels currently)
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date models.Date, crossCountingDailyData []int32, storage *storage.Storage) {
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) {
 	//TODO: Validate all the inputs including the array length
 
 	//TODO: Consider fixing to UTC? I dont think this timezone matters since we are only storing the day portion
-	timeZone := time.FixedZone("UTC+3", 0)
+	// timeZone := time.FixedZone("UTC+3", 0)
 	dbCrossCountModel := models.CameraDailyCrossCount{
 		CameraId:      cameraId,
 		CrossType:     crossType,
 		DetectionType: detectionType,
-		Day:           time.Date(date.Year, time.Month(date.Month), date.Day, 0, 0, 0, 0, timeZone),
+		Date:          date,
 		HourlyData:    pq.Int32Array(crossCountingDailyData),
 	}
 	storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
@@ -190,7 +190,7 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date models.Date, detectionType string, crossType string) ([]int32, error) {
+func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date civil.Date, detectionType string, crossType string) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https

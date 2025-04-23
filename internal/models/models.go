@@ -3,6 +3,7 @@ package models
 import (
 	"time"
 
+	"cloud.google.com/go/civil"
 	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
@@ -30,14 +31,8 @@ type CameraDailyCrossCount struct {
 	gorm.Model
 	CameraId      uint          `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	Camera        *Camera       `gorm:"not null;foreignKey:CameraId"`
-	Day           time.Time     `gorm:"type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	Date          civil.Date    `gorm:"type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	CrossType     string        `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	DetectionType string        `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
-}
-
-type Date struct {
-	Year  int
-	Month int
-	Day   int
 }

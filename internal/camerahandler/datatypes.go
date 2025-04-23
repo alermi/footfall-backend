@@ -1,4 +1,4 @@
-package devicehandler
+package camerahandler
 
 import (
 	"encoding/json"

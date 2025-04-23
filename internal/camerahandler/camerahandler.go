@@ -1,4 +1,4 @@
-package devicehandler
+package camerahandler
 
 import (
 	"bytes"
@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"io"
 	"log"
@@ -17,61 +16,55 @@ import (
 	"github.com/lib/pq"
 )
 
-var isSDKInitialized bool = false
+type ConnectionCallbackFunc func(param string, userParam uintptr)
 
-func Init() error {
-	if isSDKInitialized {
-		return errors.New("SDK is already initialized")
-	}
-	err := rssdkwrapper.InitSDK()
-	if err != nil {
-		return err
-	}
-	isSDKInitialized = true
-	//TODO: add rs_init_log call
-	return nil
+type DeviceCommunicator interface {
+	Init() error
+	Uninit() error
+	IsInitialized() bool
+	CreateDevice() (uintptr, error)
+	DestroyDevice(deviceId uintptr) error
+	DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error
+	DeviceLogout(deviceId uintptr) error
 }
 
-func Uninit() error {
-	if !isSDKInitialized {
-		return errors.New("SDK is not initialized")
-	}
-	err := rssdkwrapper.UninitSDK()
-	if err != nil {
-		return err
-	}
-	isSDKInitialized = false
-	return nil
+type CameraHandler struct {
+	Camera       *models.Camera
+	Communicator DeviceCommunicator
+}
+
+func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+	// if communicator == nil || !communicator.IsInitialized() {
+	// 	return nil
+	// }
+	return &CameraHandler{Camera: camera, Communicator: communicator}
 }
 
 // TODO: Make thread safe
-func TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []civil.Date, detectionType string, storage *storage.Storage) error {
-	if !isSDKInitialized {
-		return errors.New("SDK is not initialized")
-	}
-	deviceId, err := rssdkwrapper.CreateDevice()
+func (ch *CameraHandler) TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage) error {
+	deviceId, err := ch.Communicator.CreateDevice()
 	if err != nil {
 		return err
 	}
-	defer rssdkwrapper.DestroyDevice(deviceId)
+	defer ch.Communicator.DestroyDevice(deviceId)
 	// if err := rssdkwrapper.DeviceLogin(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https"); err != nil {
 
 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
 	connectionWaitGroup := new(sync.WaitGroup)
 	connectionWaitGroup.Add(1)
-	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(camera, dates, detectionType, storage, connectionWaitGroup)
-	err = rssdkwrapper.DeviceLogin(deviceId, connectionCallbackFunc, camera.P2pId, camera.Port, username, password, "", "tutk", "default", "https", 0)
+	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(camera, dates, detectionType, crossType, storage, connectionWaitGroup)
+	err = ch.Communicator.DeviceLogin(deviceId, connectionCallbackFunc, camera.P2pId, camera.Port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
-	defer rssdkwrapper.DeviceLogout(deviceId)
+	defer ch.Communicator.DeviceLogout(deviceId)
 
 	//TODO: Set a timeout for if the wg never gets called from the callback
 	connectionWaitGroup.Wait()
 	return nil
 }
 
-func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) rssdkwrapper.ConnectionCallbackFunc {
+func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, logOutWg *sync.WaitGroup) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
@@ -94,14 +87,14 @@ func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Da
 			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "success":
-			fetchAndStoreCrossCountingStats(camera, connectionResponse, dates, detectionType, storage, logOutWg)
+			fetchAndStoreCrossCountingStats(camera, connectionResponse, dates, detectionType, crossType, storage, logOutWg)
 		default:
 			log.Println("Connection failed with status: ", connectionResponse.Status)
 		}
 	}
 }
 
-func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []civil.Date, detectionType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
 	//TODO: Make sure the date list is a reasonable size
 	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
 		//TODO: Handle waitgroup, retry
@@ -140,26 +133,26 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 	}
 	getStatsWg := sync.WaitGroup{}
 	//TODO: Switch to iota
-	crossTypes := []string{"Cross In", "Cross Out"}
+	// crossTypes := []string{"Cross In", "Cross Out"}
 
 	for _, date := range dates {
-		for _, crossType := range crossTypes {
-			getStatsWg.Add(1)
-			// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
+		// for _, crossType := range crossTypes {
+		getStatsWg.Add(1)
+		// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
 
-			go func() {
-				defer getStatsWg.Done()
-				//TODO: Maybe wait for all the responses and save all at once for performance reasons in the future
-				vals, err := getCrossCountingDailyStats(connectionResponse.Info, channelName, date, detectionType, crossType)
-				if err != nil {
-					log.Println("Error encountered while fetching cross counting daily stats: ", err)
-					return
-				}
-				processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
-				log.Println("Saved stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals)
+		go func() {
+			defer getStatsWg.Done()
+			//TODO: Maybe wait for all the responses and save all at once for performance reasons in the future
+			vals, err := getCrossCountingDailyStats(connectionResponse.Info, channelName, date, detectionType, crossType)
+			if err != nil {
+				log.Println("Error encountered while fetching cross counting daily stats: ", err)
+				return
+			}
+			processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
+			log.Println("Saved stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals)
 
-			}()
-		}
+		}()
+		// }
 	}
 	getStatsWg.Wait()
 	logOutWg.Done()

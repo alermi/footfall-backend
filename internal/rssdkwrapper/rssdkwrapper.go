@@ -3,9 +3,14 @@ package rssdkwrapper
 import (
 	"errors"
 	"go-listen/external/rssdkadapter"
+	"go-listen/internal/camerahandler"
 	"log"
 	"runtime"
+	"sync"
 )
+
+var sdkMutex sync.Mutex
+var isSDKInitialized bool = false
 
 func mapRsErrorToError(rsErrorCode int) error {
 	switch rsErrorCode {
@@ -76,11 +81,9 @@ func (cb *connectionCallbackGo) deleteConnectionCallbackAbstract() {
 
 func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
 
-type ConnectionCallbackFunc func(param string, userParam uintptr)
-
 type overwrittenMethodsOnConnectionCallbackAbstract struct {
 	cb       rssdkadapter.ConnectionCallbackAbstract
-	callback ConnectionCallbackFunc
+	callback camerahandler.ConnectionCallbackFunc
 }
 
 func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
@@ -88,7 +91,7 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 }
 
 // TODO: Decide if the SetFinalizer or Delete function should be used
-func NewConnectionCallbackGo(callback ConnectionCallbackFunc) ConnectionCallbackGo {
+func NewConnectionCallbackGo(callback camerahandler.ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
@@ -98,23 +101,49 @@ func NewConnectionCallbackGo(callback ConnectionCallbackFunc) ConnectionCallback
 	return newObj
 }
 
-// func DeleteConnectionCallbackGo(cb ConnectionCallbackGo) {
-// 	cb.deleteConnectionCallbackAbstract()
-// }
+//	func DeleteConnectionCallbackGo(cb ConnectionCallbackGo) {
+//		cb.deleteConnectionCallbackAbstract()
+//	}
 
-func InitSDK() error {
+type SDKWrapper struct{}
+
+func (_ *SDKWrapper) IsInitialized() bool {
+	return isSDKInitialized
+}
+
+func (_ *SDKWrapper) Init() error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("InitSDK called")
+	if isSDKInitialized {
+		return errors.New("SDK already initialized")
+	}
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
-	return mapRsErrorToError(err)
+	mappedError := mapRsErrorToError(err)
+	if mappedError == nil {
+		isSDKInitialized = true
+	}
+	return mappedError
 }
 
-func UninitSDK() error {
+func (_ *SDKWrapper) Uninit() error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("UninitSDK called")
+	if !isSDKInitialized {
+		return errors.New("SDK is not initialized")
+	}
 	err := rssdkadapter.Rs_sdk_wrapper_uninit_wrapper("")
-	return mapRsErrorToError(err)
+	mappedError := mapRsErrorToError(err)
+	if mappedError == nil {
+		isSDKInitialized = false
+	}
+	return mappedError
 }
 
-func CreateDevice() (uintptr, error) {
+func (_ *SDKWrapper) CreateDevice() (uintptr, error) {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("CreateDevice called")
 	deviceId := rssdkadapter.Rs_create_device()
 	if deviceId == 0 {
@@ -123,20 +152,26 @@ func CreateDevice() (uintptr, error) {
 	return deviceId, nil
 }
 
-func DestroyDevice(deviceId uintptr) error {
+func (_ *SDKWrapper) DestroyDevice(deviceId uintptr) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("DestroyDevice called for deviceId:", deviceId)
 	err := rssdkadapter.Rs_destroy_device(deviceId)
 	return mapRsErrorToError(err)
 }
 
-func DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
+func (_ *SDKWrapper) DeviceLogin(deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)
 	adapterCallback := NewConnectionCallbackGo(callback)
 	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
 	return mapRsErrorToError(err)
 }
 
-func DeviceLogout(deviceId uintptr) error {
+func (_ *SDKWrapper) DeviceLogout(deviceId uintptr) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
 	log.Println("DeviceLogout called for deviceId:", deviceId)
 	err := rssdkadapter.Rs_device_logout(deviceId)
 	return mapRsErrorToError(err)

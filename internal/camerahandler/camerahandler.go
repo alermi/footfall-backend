@@ -29,42 +29,50 @@ type DeviceCommunicator interface {
 }
 
 type CameraHandler struct {
-	Camera       *models.Camera
-	Communicator DeviceCommunicator
+	camera         *models.Camera
+	communicator   DeviceCommunicator
+	deviceId       uintptr
+	connectionInfo *ConnectionCallbackInfo
 }
 
 func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }
-	return &CameraHandler{Camera: camera, Communicator: communicator}
+	deviceId, err := communicator.CreateDevice()
+	if err != nil {
+		log.Println("Error on CreateDevice: ", err)
+	}
+	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId}
 }
 
-// TODO: Make thread safe
-func (ch *CameraHandler) TriggerCrossCountingDataFetch(camera *models.Camera, username string, password string, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage) error {
-	deviceId, err := ch.Communicator.CreateDevice()
+func (ch *CameraHandler) GetCameraModel() models.Camera {
+	return *ch.camera
+}
+
+// TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
+func (ch *CameraHandler) Connect(username string, password string) error {
+	loginChannel := make(chan LoginResponse)
+	connectionCallbackFunc := createConnectionCallbackFunc(ch.camera, loginChannel)
+	err := ch.communicator.DeviceLogin(ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
-	defer ch.Communicator.DestroyDevice(deviceId)
-	// if err := rssdkwrapper.DeviceLogin(deviceId, callback, id, 80, username, password, "", "tutk", "default", "https"); err != nil {
-
-	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
-	connectionWaitGroup := new(sync.WaitGroup)
-	connectionWaitGroup.Add(1)
-	connectionCallbackFunc := createCCStatsConnectionCallbackFunc(camera, dates, detectionType, crossType, storage, connectionWaitGroup)
-	err = ch.Communicator.DeviceLogin(deviceId, connectionCallbackFunc, camera.P2pId, camera.Port, username, password, "", "tutk", "default", "https", 0)
-	if err != nil {
+	loginResponse := <-loginChannel
+	if loginResponse.err != nil {
 		return err
 	}
-	defer ch.Communicator.DeviceLogout(deviceId)
-
-	//TODO: Set a timeout for if the wg never gets called from the callback
-	connectionWaitGroup.Wait()
+	ch.connectionInfo = &loginResponse.connectionInfo
 	return nil
 }
 
-func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, logOutWg *sync.WaitGroup) ConnectionCallbackFunc {
+type LoginResponse struct {
+	connectionInfo ConnectionCallbackInfo
+	err            error
+}
+
+// TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
+func createConnectionCallbackFunc(camera *models.Camera, loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
@@ -87,16 +95,39 @@ func createCCStatsConnectionCallbackFunc(camera *models.Camera, dates []civil.Da
 			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "success":
-			fetchAndStoreCrossCountingStats(camera, connectionResponse, dates, detectionType, crossType, storage, logOutWg)
+			// 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
+			loginChannel <- LoginResponse{
+				connectionInfo: connectionResponse.Info,
+				err:            nil,
+			}
 		default:
-			log.Println("Connection failed with status: ", connectionResponse.Status)
+			loginChannel <- LoginResponse{
+				connectionInfo: connectionResponse.Info,
+				err:            errors.New("Connection failed with status: " + connectionResponse.Status),
+			}
 		}
 	}
 }
 
-func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse ConnectionCallbackParam, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, logOutWg *sync.WaitGroup) {
+func (ch *CameraHandler) Disconnect() error {
+	return ch.communicator.DestroyDevice(ch.deviceId)
+}
+
+func (ch *CameraHandler) FetchAndStoreCCData(dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, wg *sync.WaitGroup) error {
+	defer wg.Done()
+	//TODO: Remove
+	log.Println("FetchAndStoreCCData called")
+	//TODO: Perhaps check that the connection is actually valid instead of just checking if the data is there
+	if ch.connectionInfo == nil {
+		return errors.New("Connection info is not available")
+	}
+	fetchAndStoreCrossCountingStats(ch.camera, *ch.connectionInfo, dates, detectionType, crossType, storage)
+	return nil
+}
+
+func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionInfo ConnectionCallbackInfo, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage) {
 	//TODO: Make sure the date list is a reasonable size
-	if connectionResponse.Info.IP == "" || connectionResponse.Info.Port == 0 || connectionResponse.Info.Token == "" {
+	if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
 		//TODO: Handle waitgroup, retry
 		//TODO: Remove error log or return
 		log.Println("Invalid ConnectionCallbackInfo")
@@ -104,7 +135,7 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 	}
 
 	//TODO: Figure out the channel
-	channelInfo := connectionResponse.Info.ChannelInfo
+	channelInfo := connectionInfo.ChannelInfo
 	if channelInfo.Data.Param.Type != "array" {
 		//TODO: Handle
 		log.Println("ChannelInfo type is not array")
@@ -143,27 +174,28 @@ func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionResponse C
 		go func() {
 			defer getStatsWg.Done()
 			//TODO: Maybe wait for all the responses and save all at once for performance reasons in the future
-			vals, err := getCrossCountingDailyStats(connectionResponse.Info, channelName, date, detectionType, crossType)
+			vals, err := getCrossCountingDailyStats(connectionInfo, channelName, date, detectionType, crossType)
 			if err != nil {
+				//TODO: Handle
 				log.Println("Error encountered while fetching cross counting daily stats: ", err)
 				return
 			}
-			processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
+			err = processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
+			if err != nil {
+				//TODO: Handle
+				log.Println("Could not save stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals, ". Error: ", err)
+			}
 			log.Println("Saved stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals)
 
 		}()
 		// }
 	}
 	getStatsWg.Wait()
-	logOutWg.Done()
 }
 
 // TODO: Consider multiple channels for a camera(we arent passing channels currently)
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) {
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) error {
 	//TODO: Validate all the inputs including the array length
-
-	//TODO: Consider fixing to UTC? I dont think this timezone matters since we are only storing the day portion
-	// timeZone := time.FixedZone("UTC+3", 0)
 	dbCrossCountModel := models.CameraDailyCrossCount{
 		CameraId:      cameraId,
 		CrossType:     crossType,
@@ -171,7 +203,7 @@ func processCrossCountingDailyResponse(cameraId uint, crossType string, detectio
 		Date:          date,
 		HourlyData:    pq.Int32Array(crossCountingDailyData),
 	}
-	storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
+	return storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
 
 }
 

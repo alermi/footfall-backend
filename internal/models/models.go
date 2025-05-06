@@ -1,8 +1,6 @@
 package models
 
 import (
-	"time"
-
 	"cloud.google.com/go/civil"
 	"github.com/lib/pq"
 	"gorm.io/gorm"
@@ -15,16 +13,6 @@ type Camera struct {
 	//TODO: Consider uint16 port
 	Port int `gorm:"not null"`
 	//TODO: Add detect type?
-}
-
-type CameraCrossCount struct {
-	gorm.Model
-	CameraId      uint      `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	Camera        *Camera   `gorm:"not null;foreignKey:CameraId"`
-	Timestamp     time.Time `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	CrossType     string    `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	DetectionType string    `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	Count         uint64    `gorm:"not null"`
 }
 
 type CameraDailyCrossCount struct {

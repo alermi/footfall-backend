@@ -8,6 +8,7 @@ import (
 
 	"go-listen/internal/models"
 
+	"cloud.google.com/go/civil"
 	infisical "github.com/infisical/go-sdk"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -15,6 +16,7 @@ import (
 
 const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
 
+// TODO: Probably add context and timeout to all these functions that call the db or infisical
 type Storage struct {
 	db                   *gorm.DB
 	infisicalClient      infisical.InfisicalClientInterface
@@ -62,7 +64,6 @@ func (s *Storage) MigrateDB() {
 	log.Println("Migrating database...")
 	err := s.db.AutoMigrate(
 		&models.Camera{},
-		&models.CameraCrossCount{},
 		&models.CameraDailyCrossCount{},
 	)
 	if err != nil {
@@ -74,12 +75,11 @@ func (s *Storage) MigrateDB() {
 // TODO: Get rid of this clear!
 func (s *Storage) ClearDB() {
 	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
-	s.db.Delete(&models.CameraCrossCount{}, "deleted_at IS NULL")
 	s.db.Delete(&models.CameraDailyCrossCount{}, "deleted_at IS NULL")
 }
 
-func (s *Storage) InsertCamera(camera *models.Camera) {
-	s.db.Create(camera)
+func (s *Storage) InsertCamera(camera *models.Camera) error {
+	return s.db.Create(camera).Error
 }
 
 func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
@@ -90,12 +90,26 @@ func (s *Storage) GetAllCameras() ([]*models.Camera, error) {
 	return cameras, nil
 }
 
-func (s *Storage) InsertCameraCrossCounts(crossCounts []*models.CameraCrossCount) {
-	s.db.Create(crossCounts)
+func (s *Storage) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount) error {
+	return s.db.Create(data).Error
+
 }
 
-func (s *Storage) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount) {
-	s.db.Create(data)
+// End date exclusive, start date inclusive
+func (s *Storage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]models.CameraDailyCrossCount, error) {
+	foundActivities := []models.CameraDailyCrossCount{}
+	result := s.db.Where(&models.CameraDailyCrossCount{
+		CameraId: camera.ID,
+		// Date:          date,
+		CrossType:     crossType,
+		DetectionType: detectionType,
+	}).Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	//TODO: Delete
+	log.Println(foundActivities)
+	return foundActivities, nil
 }
 
 // TODO: Get rid of this clear!

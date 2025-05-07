@@ -29,8 +29,8 @@ type Storage struct {
 
 func NewStorage() (*Storage, error) {
 	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
-	machineClientId, _ := os.LookupEnv("INFISICAL_CLIENT_ID")
-	machineClientSecret, _ := os.LookupEnv("INFISICAL_CLIENT_SECRET")
+	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
+	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
@@ -38,9 +38,10 @@ func NewStorage() (*Storage, error) {
 	log.Println("Connecting to database with DSN:", dsn)
 	db, err := connectDB(dsn)
 	if err != nil {
+log.Println("Failed to connect to the database")
 		return nil, err
 	}
-
+log.Println("Connected to database successfully")
 	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
 
 	// TODO: Move to constructor
@@ -113,13 +114,14 @@ func (s *Storage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startD
 }
 
 // TODO: Get rid of this clear!
-func (s *Storage) ClearCameraCredentials() {
-	s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
+func (s *Storage) ClearCameraCredentials() error {
+	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
 		FolderName:  "cameraCredentials",
 		ProjectID:   s.infisicalProjectId,
 		Environment: s.infisicalEnvironment,
 		Path:        "/",
 	})
+return err
 }
 
 func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {
@@ -180,12 +182,17 @@ func (s *Storage) getSecret(key, path string) (string, error) {
 	return secret.SecretValue, nil
 }
 
-func (s *Storage) StoreCameraCredentials(p2pId, username, password string) {
+func (s *Storage) StoreCameraCredentials(p2pId, username, password string) error {
 	s.createSecretFolder(p2pId, CAMERA_CREDENTIALS_FOLDER_PATH)
 
 	//TODO: Check what happens if this already exists
-	s.createSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	s.createSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
+	if err := s.createSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
+		return err
+	}
+	if err := s.createSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Storage) GetCameraCredentials(p2pId string) (string, string, error) {

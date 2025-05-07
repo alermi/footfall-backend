@@ -37,9 +37,15 @@ func Seed(storage *storage.Storage) {
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")
 
-	storage.ClearCameraCredentials()
-	storage.StoreCameraCredentials(id1, username1, password1)
-	storage.StoreCameraCredentials(id2, username2, password2)
+if err := storage.ClearCameraCredentials(); err != nil {
+		log.Println("Error while clearing vault:", err)
+	}
+	if err := storage.StoreCameraCredentials(id1, username1, password1); err != nil {
+		log.Println("Error while seeding vault:", err)
+	}
+	if err := storage.StoreCameraCredentials(id2, username2, password2); err != nil {
+		log.Println("Error while seeding vault:", err)
+	}
 
 	log.Println("Vault seeded successfully.")
 }

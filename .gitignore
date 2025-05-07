@@ -5,3 +5,5 @@ rssdkadapter_wrap.cxx
 rssdkadapter_wrap.h
 settings.json
 launch.json
+postgres-data
+postgres-infisical-data

@@ -25,19 +25,45 @@ func Seed(storage *storage.Storage) {
 
 	port1IntValue, _ := strconv.Atoi(port1)
 	port2IntValue, _ := strconv.Atoi(port2)
+
+	org1 := &models.Organization{
+		Name: "Test Organization 1",
+	}
+	org2 := &models.Organization{
+		Name: "Test Organization 2",
+	}
+	storage.InsertOrganization(org1)
+
+	storage.InsertOrganization(org2)
+
+	org1Building1 := &models.Building{
+		Name:           "Org 1 Building 1",
+		OrganizationId: org1.ID,
+	}
+	org2Building1 := &models.Building{
+		Name:           "Org 2 Building 1",
+		OrganizationId: org2.ID,
+	}
+
+	storage.InsertBuilding(org1Building1)
+
+	storage.InsertBuilding(org2Building1)
+
 	storage.InsertCamera(&models.Camera{
-		P2pId: id1,
-		Port:  port1IntValue,
+		P2pId:      id1,
+		Port:       port1IntValue,
+		BuildingId: org1Building1.ID,
 	})
 
 	storage.InsertCamera(&models.Camera{
-		P2pId: id2,
-		Port:  port2IntValue,
+		P2pId:      id2,
+		Port:       port2IntValue,
+		BuildingId: org2Building1.ID,
 	})
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")
 
-if err := storage.ClearCameraCredentials(); err != nil {
+	if err := storage.ClearCameraCredentials(); err != nil {
 		log.Println("Error while clearing vault:", err)
 	}
 	if err := storage.StoreCameraCredentials(id1, username1, password1); err != nil {

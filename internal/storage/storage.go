@@ -38,10 +38,10 @@ func NewStorage() (*Storage, error) {
 	log.Println("Connecting to database with DSN:", dsn)
 	db, err := connectDB(dsn)
 	if err != nil {
-log.Println("Failed to connect to the database")
+		log.Println("Failed to connect to the database")
 		return nil, err
 	}
-log.Println("Connected to database successfully")
+	log.Println("Connected to database successfully")
 	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
 
 	// TODO: Move to constructor
@@ -66,6 +66,8 @@ func (s *Storage) MigrateDB() {
 	err := s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
+		&models.Building{},
+		&models.Organization{},
 	)
 	if err != nil {
 		log.Panic("Error on migrate DB. Code: %v", err)
@@ -77,6 +79,15 @@ func (s *Storage) MigrateDB() {
 func (s *Storage) ClearDB() {
 	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
 	s.db.Delete(&models.CameraDailyCrossCount{}, "deleted_at IS NULL")
+	s.db.Delete(&models.Building{}, "deleted_at IS NULL")
+	s.db.Delete(&models.Organization{}, "deleted_at IS NULL")
+}
+func (s *Storage) InsertOrganization(organization *models.Organization) error {
+	return s.db.Create(organization).Error
+}
+
+func (s *Storage) InsertBuilding(building *models.Building) error {
+	return s.db.Create(building).Error
 }
 
 func (s *Storage) InsertCamera(camera *models.Camera) error {
@@ -121,7 +132,7 @@ func (s *Storage) ClearCameraCredentials() error {
 		Environment: s.infisicalEnvironment,
 		Path:        "/",
 	})
-return err
+	return err
 }
 
 func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {

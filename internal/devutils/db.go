@@ -20,45 +20,38 @@ func Seed(storage *storage.Storage) {
 	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
 	port2, _ := os.LookupEnv("TEST_PORT_2")
 
+	org1Id, _ := os.LookupEnv("CLERK_ORG_1_ID")
+	org2Id, _ := os.LookupEnv("CLERK_ORG_2_ID")
+
 	//Delete all cameras and create new ones
 	storage.ClearDB()
 
 	port1IntValue, _ := strconv.Atoi(port1)
 	port2IntValue, _ := strconv.Atoi(port2)
 
-	org1 := &models.Organization{
-		Name: "Test Organization 1",
+	org1Grouping1 := &models.CameraGrouping{
+		Name:                "Org 1 Building 1",
+		ClerkOrganizationId: org1Id,
 	}
-	org2 := &models.Organization{
-		Name: "Test Organization 2",
-	}
-	storage.InsertOrganization(org1)
-
-	storage.InsertOrganization(org2)
-
-	org1Building1 := &models.Building{
-		Name:           "Org 1 Building 1",
-		OrganizationId: org1.ID,
-	}
-	org2Building1 := &models.Building{
-		Name:           "Org 2 Building 1",
-		OrganizationId: org2.ID,
+	org2Grouping1 := &models.CameraGrouping{
+		Name:                "Org 2 Building 1",
+		ClerkOrganizationId: org2Id,
 	}
 
-	storage.InsertBuilding(org1Building1)
+	storage.InsertCameraGrouping(org1Grouping1)
 
-	storage.InsertBuilding(org2Building1)
+	storage.InsertCameraGrouping(org2Grouping1)
 
 	storage.InsertCamera(&models.Camera{
-		P2pId:      id1,
-		Port:       port1IntValue,
-		BuildingId: org1Building1.ID,
+		P2pId:            id1,
+		Port:             port1IntValue,
+		CameraGroupingId: org1Grouping1.ID,
 	})
 
 	storage.InsertCamera(&models.Camera{
-		P2pId:      id2,
-		Port:       port2IntValue,
-		BuildingId: org2Building1.ID,
+		P2pId:            id2,
+		Port:             port2IntValue,
+		CameraGroupingId: org2Grouping1.ID,
 	})
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")

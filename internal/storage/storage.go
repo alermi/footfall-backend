@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"sync"
@@ -66,8 +67,7 @@ func (s *Storage) MigrateDB() {
 	err := s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
-		&models.Building{},
-		&models.Organization{},
+		&models.CameraGrouping{},
 	)
 	if err != nil {
 		log.Panic("Error on migrate DB. Code: %v", err)
@@ -79,15 +79,11 @@ func (s *Storage) MigrateDB() {
 func (s *Storage) ClearDB() {
 	s.db.Delete(&models.Camera{}, "deleted_at IS NULL")
 	s.db.Delete(&models.CameraDailyCrossCount{}, "deleted_at IS NULL")
-	s.db.Delete(&models.Building{}, "deleted_at IS NULL")
-	s.db.Delete(&models.Organization{}, "deleted_at IS NULL")
-}
-func (s *Storage) InsertOrganization(organization *models.Organization) error {
-	return s.db.Create(organization).Error
+	s.db.Delete(&models.CameraGrouping{}, "deleted_at IS NULL")
 }
 
-func (s *Storage) InsertBuilding(building *models.Building) error {
-	return s.db.Create(building).Error
+func (s *Storage) InsertCameraGrouping(cameraGrouping *models.CameraGrouping) error {
+	return s.db.Create(cameraGrouping).Error
 }
 
 func (s *Storage) InsertCamera(camera *models.Camera) error {
@@ -121,6 +117,28 @@ func (s *Storage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startD
 	}
 	//TODO: Delete
 	log.Println(foundActivities)
+	return foundActivities, nil
+}
+
+func (s *Storage) GetOrgCameraDailyCrossCounts(orgId string) ([]models.CameraDailyCrossCount, error) {
+	if orgId == "" {
+		log.Println("OrgId is empty")
+		return nil, errors.New("Tried getting activities with empty orgId")
+	}
+	foundActivities := []models.CameraDailyCrossCount{}
+
+	//TODO: Select for only the columns we need
+	result := s.db.
+		Preload("Camera").
+		Preload("Camera.CameraGrouping").
+		Joins("JOIN cameras ON camera_daily_cross_counts.camera_id = cameras.id").
+		Joins("JOIN camera_groupings ON cameras.camera_grouping_id = camera_groupings.id").
+		Where("camera_groupings.clerk_organization_id = ?", orgId).
+		Find(&foundActivities)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+
 	return foundActivities, nil
 }
 

@@ -13,8 +13,8 @@ type Camera struct {
 	//TODO: Consider uint16 port
 	Port int `gorm:"not null"`
 	//TODO: Add detect type?
-	BuildingId uint      `gorm:"not null"`
-	Building   *Building `gorm:"not null"`
+	CameraGroupingId uint            `gorm:"not null"`
+	CameraGrouping   *CameraGrouping `gorm:"not null"`
 }
 
 type CameraDailyCrossCount struct {
@@ -27,16 +27,9 @@ type CameraDailyCrossCount struct {
 	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
 }
 
-type Building struct {
+type CameraGrouping struct {
 	gorm.Model
-	Name           string        `gorm:"not null"`
-	OrganizationId uint          `gorm:"not null"`
-	Organization   *Organization `gorm:"not null"`
-	Cameras        []Camera
-}
-
-type Organization struct {
-	gorm.Model
-	Name      string `gorm:"not null;unique,WHERE:deleted_at IS NULL"`
-	Buildings []Building
+	Name                string `gorm:"not null"`
+	ClerkOrganizationId string `gorm:"not null"`
+	Cameras             []Camera
 }

@@ -212,6 +212,7 @@ type CrossCountingResponse struct {
 	err    error
 }
 
+// TODO: Move this to the device communicator
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense

@@ -120,7 +120,7 @@ func (s *Storage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startD
 	return foundActivities, nil
 }
 
-func (s *Storage) GetOrgCameraDailyCrossCounts(orgId string) ([]models.CameraDailyCrossCount, error) {
+func (s *Storage) GetOrgCameraDailyCrossCountsInRange(orgId string, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	if orgId == "" {
 		log.Println("OrgId is empty")
 		return nil, errors.New("Tried getting activities with empty orgId")
@@ -134,6 +134,7 @@ func (s *Storage) GetOrgCameraDailyCrossCounts(orgId string) ([]models.CameraDai
 		Joins("JOIN cameras ON camera_daily_cross_counts.camera_id = cameras.id").
 		Joins("JOIN camera_groupings ON cameras.camera_grouping_id = camera_groupings.id").
 		Where("camera_groupings.clerk_organization_id = ?", orgId).
+		Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities).
 		Find(&foundActivities)
 	if result.Error != nil {
 		return nil, result.Error

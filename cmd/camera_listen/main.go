@@ -106,15 +106,33 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		orgMembership := orgMemberships.OrganizationMemberships[0]
+startDateStr := r.URL.Query().Get("start_date")
+		endDateStr := r.URL.Query().Get("end_date")
 
-		dailyCrossCounts, err := storage.GetOrgCameraDailyCrossCounts(orgMembership.Organization.ID)
+		queryStartDate, err := civil.ParseDate(startDateStr)
+		if err != nil {
+			http.Error(w, "Invalid start_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			return
+		}
+
+		queryEndDate, err := civil.ParseDate(endDateStr)
+		if err != nil {
+			http.Error(w, "Invalid end_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			return
+		}
+		//TODO: Set a reasonable limit on the date range
+
+		dailyCrossCounts, err := storage.GetOrgCameraDailyCrossCountsInRange(orgMembership.Organization.ID, queryStartDate, queryEndDate)
 		if err != nil {
 			//TODO: Throw generic error
 		}
+
 		type SimpleActivity struct {
 			Date              civil.Date `json:"date"`
 			DailyCrossCountId uint       `json:"activity_id"`
 			HourlyData        []int32    `json:"hourly_data"`
+			CrossType         string     `json:"cross_type"`
+			DetectionType     string     `json:"detection_type"`
 			CameraId          uint       `json:"camera_id"`
 			CameraGroupingId  uint       `json:"camera_grouping_id"`
 		}
@@ -128,6 +146,8 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 				DailyCrossCountId: dailyCrossCount.ID,
 				CameraId:          dailyCrossCount.CameraId,
 				CameraGroupingId:  dailyCrossCount.Camera.CameraGroupingId,
+				CrossType:         dailyCrossCount.CrossType,
+				DetectionType:     dailyCrossCount.DetectionType,
 			}
 		}
 		log.Println("Found daily counts: ", simplifiedDailyCrossCounts)

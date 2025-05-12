@@ -64,11 +64,11 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 
 func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string) error {
 	camera := cameraHandler.GetCameraModel()
-	crossInMissingDates, err := am.findMissingDates(&camera, civil.Date{Year: 2024, Month: 11, Day: 9}, civil.Date{Year: 2024, Month: 11, Day: 11}, "Cross In", detectionType)
+	crossInMissingDates, err := am.findMissingDates(&camera, startDate, endDate, "Cross In", detectionType)
 	if err != nil {
 		return err
 	}
-	crossOutMissingDates, err := am.findMissingDates(&camera, civil.Date{Year: 2024, Month: 11, Day: 9}, civil.Date{Year: 2024, Month: 11, Day: 11}, "Cross In", detectionType)
+	crossOutMissingDates, err := am.findMissingDates(&camera, startDate, endDate, "Cross In", detectionType)
 	if err != nil {
 		return err
 	}

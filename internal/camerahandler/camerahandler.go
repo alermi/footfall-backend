@@ -110,7 +110,16 @@ func createConnectionCallbackFunc(camera *models.Camera, loginChannel chan Login
 }
 
 func (ch *CameraHandler) Disconnect() error {
-	return ch.communicator.DestroyDevice(ch.deviceId)
+	logOutErr := ch.communicator.DeviceLogout(ch.deviceId)
+	destroyDeviceErr := ch.communicator.DestroyDevice(ch.deviceId)
+	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
+	if logOutErr != nil {
+		return logOutErr
+	}
+	if destroyDeviceErr != nil {
+		return destroyDeviceErr
+	}
+	return nil
 }
 
 func (ch *CameraHandler) FetchAndStoreCCData(dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, wg *sync.WaitGroup) error {

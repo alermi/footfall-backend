@@ -19,8 +19,10 @@ import (
 )
 
 // TODO: Remove
-var StartDate = civil.Date{Year: 2024, Month: 11, Day: 9}
-var EndDate = civil.Date{Year: 2024, Month: 11, Day: 11}
+var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
+
+// var EndDate = civil.Date{Year: 2024, Month: 11, Day: 11}
+var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
 
@@ -53,7 +55,6 @@ func main() {
 		activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
 	}
 
-	// TODO: Find out how to defer this until all the fetch calls are complete
 	if err := deviceCommunicator.Uninit(); err != nil {
 		log.Panicf("Error on uninit SDK. Code: %v", err)
 	}
@@ -106,7 +107,7 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		orgMembership := orgMemberships.OrganizationMemberships[0]
-startDateStr := r.URL.Query().Get("start_date")
+		startDateStr := r.URL.Query().Get("start_date")
 		endDateStr := r.URL.Query().Get("end_date")
 
 		queryStartDate, err := civil.ParseDate(startDateStr)

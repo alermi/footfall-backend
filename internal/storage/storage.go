@@ -118,6 +118,11 @@ func (s *Storage) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount
 
 }
 
+// TODO: Reconsider the batch size. Is it even necessary?
+func (s *Storage) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
+	return s.db.CreateInBatches(data, 100).Error
+}
+
 // End date exclusive, start date inclusive
 func (s *Storage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}

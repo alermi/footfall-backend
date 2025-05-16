@@ -1,13 +1,16 @@
 package activitymanager
 
 import (
+	"context"
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log"
 	"sync"
+	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/lib/pq"
 )
 
 type ActivityManager struct {
@@ -64,14 +67,6 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 
 func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string) error {
 	camera := cameraHandler.GetCameraModel()
-	crossInMissingDates, err := am.findMissingDates(&camera, startDate, endDate, "Cross In", detectionType)
-	if err != nil {
-		return err
-	}
-	crossOutMissingDates, err := am.findMissingDates(&camera, startDate, endDate, "Cross In", detectionType)
-	if err != nil {
-		return err
-	}
 
 	username, password, err := am.storage.GetCameraCredentials(camera.P2pId)
 	if err != nil {
@@ -81,13 +76,124 @@ func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.Ca
 		log.Printf("Error on camera connect: %v", err)
 	}
 	defer cameraHandler.Disconnect()
-	wg := new(sync.WaitGroup)
-	wg.Add(2)
-
+	am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross In")
+	am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross Out")
 	//TODO: Handle error
-	go cameraHandler.FetchAndStoreCCData(crossInMissingDates, detectionType, "Cross In", am.storage, wg)
-	go cameraHandler.FetchAndStoreCCData(crossOutMissingDates, detectionType, "Cross Out", am.storage, wg)
-
-	wg.Wait()
+	// wg.Wait()
 	return nil
+}
+
+// TODO: Clean up this function. It is too long and has too many responsibilities
+func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string, crossType string) error {
+	camera := cameraHandler.GetCameraModel()
+
+	missingDates, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
+	if err != nil {
+		return err
+	}
+	startTime := time.Now()
+	numRetries := 3
+	ctx := context.Background()
+	batchSize := 100
+
+	for i := 0; i < numRetries; i++ {
+		if len(missingDates) == 0 {
+			log.Printf("No missing dates for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
+			break
+		}
+
+		log.Printf("Fetching %v missing dates for camera %v, crossType %v, detectionType %v (Try %v)", len(missingDates), camera.ID, crossType, detectionType, i+1)
+
+		// Track failed dates for this retry iteration
+		var errorDates []civil.Date
+		var errorDatesMutex sync.Mutex
+		var crossCountCollectorMutex sync.Mutex
+
+		k := 0
+		for j := 0; j < len(missingDates); j += batchSize {
+			log.Println("Batch:", k)
+			k++
+			end := j + batchSize
+			if end > len(missingDates) {
+				end = len(missingDates)
+			}
+			collectedCrossCounts := make([]*models.CameraDailyCrossCount, 0, end-j)
+			wg := new(sync.WaitGroup)
+			for l, date := range missingDates[j:end] {
+				wg.Add(1)
+				go func(date civil.Date, index int, cameraId uint) {
+					defer wg.Done()
+					data, err := cameraHandler.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, 30*time.Second, 0)
+					if err != nil {
+						log.Printf("Warning: Error on fetch data for date %v: %v", date, err)
+
+						// Add this date to error dates for next retry
+						errorDatesMutex.Lock()
+						errorDates = append(errorDates, date)
+						//TODO: Validate the inputs including the array length
+						// collectedCrossCounts
+
+						errorDatesMutex.Unlock()
+						return
+					}
+					crossCountCollectorMutex.Lock()
+					collectedCrossCounts = append(collectedCrossCounts, &models.CameraDailyCrossCount{
+						CameraId:      cameraId,
+						CrossType:     crossType,
+						DetectionType: detectionType,
+						Date:          date,
+						HourlyData:    data,
+					})
+					crossCountCollectorMutex.Unlock()
+
+				}(date, l, camera.ID)
+			}
+			wg.Wait()
+
+			log.Println("collectedCrossCounts", collectedCrossCounts)
+			log.Println("Inserting for dates: ", missingDates[j:end])
+			//TODO: Dont make the rest of the flow to wait for this to finish
+			//Be careful. There might be null values in the slice, for those dates that were not fetched successfully
+			if err := am.storage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
+				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
+				//TODO: Handle this error better
+			}
+
+		}
+
+		// Update missingDates to only contain dates that failed this iteration
+		missingDates = errorDates
+	}
+
+	endTime := time.Now()
+	log.Println("Time taken to fetch data in seconds:", endTime.Sub(startTime).Seconds())
+	if len(missingDates) > 0 {
+		log.Printf("Warning: After %v retries, %v dates still failed to fetch for camera %v, crossType %v, detectionType %v",
+			numRetries, len(missingDates), camera.ID, crossType, detectionType)
+	}
+
+	//TODO: Delete
+	missingDatesAfterFetch, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
+	if err != nil {
+		log.Printf("Error on find missing dates after fetch: %v", err)
+		return err
+	}
+	log.Printf("After fetch, %v missing dates remain for camera %v, crossType %v, detectionType %v in the storage",
+		len(missingDatesAfterFetch), camera.ID, crossType, detectionType)
+
+	return nil
+}
+
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) error {
+	//TODO: Validate all the inputs including the array length
+	// return nil
+	dbCrossCountModel := models.CameraDailyCrossCount{
+		CameraId:      cameraId,
+		CrossType:     crossType,
+		DetectionType: detectionType,
+		Date:          date,
+		HourlyData:    pq.Int32Array(crossCountingDailyData),
+	}
+	return storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
+
 }

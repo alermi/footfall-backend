@@ -2,18 +2,17 @@ package camerahandler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"go-listen/internal/models"
-	"go-listen/internal/storage"
 	"io"
 	"log"
 	"net/http"
-	"sync"
+	"time"
 
 	"cloud.google.com/go/civil"
-	"github.com/lib/pq"
 )
 
 type ConnectionCallbackFunc func(param string, userParam uintptr)
@@ -22,10 +21,10 @@ type DeviceCommunicator interface {
 	Init() error
 	Uninit() error
 	IsInitialized() bool
-	CreateDevice() (uintptr, error)
-	DestroyDevice(deviceId uintptr) error
-	DeviceLogin(deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error
-	DeviceLogout(deviceId uintptr) error
+	CreateDevice(ctx context.Context) (uintptr, error)
+	DestroyDevice(ctx context.Context, deviceId uintptr) error
+	DeviceLogin(ctx context.Context, deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error
+	DeviceLogout(ctx context.Context, deviceId uintptr) error
 }
 
 type CameraHandler struct {
@@ -33,17 +32,19 @@ type CameraHandler struct {
 	communicator   DeviceCommunicator
 	deviceId       uintptr
 	connectionInfo *ConnectionCallbackInfo
+	channelName    string
 }
 
 func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }
-	deviceId, err := communicator.CreateDevice()
+	//TODO: Reconsider initializing the context here
+	deviceId, err := communicator.CreateDevice(context.Background())
 	if err != nil {
 		log.Println("Error on CreateDevice: ", err)
 	}
-	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId}
+	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
 func (ch *CameraHandler) GetCameraModel() models.Camera {
@@ -54,7 +55,8 @@ func (ch *CameraHandler) GetCameraModel() models.Camera {
 func (ch *CameraHandler) Connect(username string, password string) error {
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(ch.camera, loginChannel)
-	err := ch.communicator.DeviceLogin(ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, "", "tutk", "default", "https", 0)
+	//TODO: Reconsider initializing the context here
+	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, "", "tutk", "default", "https", 0)
 	if err != nil {
 		return err
 	}
@@ -62,7 +64,39 @@ func (ch *CameraHandler) Connect(username string, password string) error {
 	if loginResponse.err != nil {
 		return err
 	}
+	connectionInfo := loginResponse.connectionInfo
+	if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
+		return errors.New("Invalid ConnectionCallbackInfo")
+	}
+	channelInfo := connectionInfo.ChannelInfo
+	if channelInfo.Data.Param.Type != "array" {
+		return errors.New("ChannelInfo type is not array")
+	}
+	channels := channelInfo.Data.Param.Items
+	if len(channels) == 0 {
+		return errors.New("No channels found")
+	}
+
+	//TODO: Figure out the channel
+
+	//TODO: Remove
+	if len(channels) > 1 {
+		// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
+		return errors.New("More than one channel found")
+	}
+
+	//TODO: Are we even supposed to send this to all channels? What even are channels?
+	//TODO: Handle if there are more than one channel and if it is not CH1
+	channel := channels[0]
+
+	// for _, channel := range channels {
+	ch.channelName = channel.Channel
+
+	if ch.channelName != "CH1" {
+		log.Println("WARNING: Channel is not CH1: " + ch.channelName)
+	}
 	ch.connectionInfo = &loginResponse.connectionInfo
+
 	return nil
 }
 
@@ -110,110 +144,77 @@ func createConnectionCallbackFunc(camera *models.Camera, loginChannel chan Login
 }
 
 func (ch *CameraHandler) Disconnect() error {
-	logOutErr := ch.communicator.DeviceLogout(ch.deviceId)
-	destroyDeviceErr := ch.communicator.DestroyDevice(ch.deviceId)
+	//TODO: Reconsider initializing the context here
+	logOutErr := ch.communicator.DeviceLogout(context.Background(), ch.deviceId)
 	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
+
 	if logOutErr != nil {
+		log.Println("Error on DeviceLogout: ", logOutErr)
 		return logOutErr
 	}
+	//TODO: Reconsider initializing the context here
+	destroyDeviceErr := ch.communicator.DestroyDevice(context.Background(), ch.deviceId)
+
 	if destroyDeviceErr != nil {
+		log.Println("Error on DestroyDevice: ", destroyDeviceErr)
 		return destroyDeviceErr
 	}
 	return nil
 }
 
-func (ch *CameraHandler) FetchAndStoreCCData(dates []civil.Date, detectionType string, crossType string, storage *storage.Storage, wg *sync.WaitGroup) error {
-	defer wg.Done()
-	//TODO: Remove
-	log.Println("FetchAndStoreCCData called")
-	//TODO: Perhaps check that the connection is actually valid instead of just checking if the data is there
-	if ch.connectionInfo == nil {
-		return errors.New("Connection info is not available")
-	}
-	fetchAndStoreCrossCountingStats(ch.camera, *ch.connectionInfo, dates, detectionType, crossType, storage)
-	return nil
+type FetchResponse struct {
+	val []int32
+	err error
 }
 
-func fetchAndStoreCrossCountingStats(camera *models.Camera, connectionInfo ConnectionCallbackInfo, dates []civil.Date, detectionType string, crossType string, storage *storage.Storage) {
-	//TODO: Make sure the date list is a reasonable size
-	if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
-		//TODO: Handle waitgroup, retry
-		//TODO: Remove error log or return
-		log.Println("Invalid ConnectionCallbackInfo")
-		return
-	}
+func (ch *CameraHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType string, crossType string, timeout time.Duration, retryCount int) ([]int32, error) {
+	// defer wg.Done()
 
-	//TODO: Figure out the channel
-	channelInfo := connectionInfo.ChannelInfo
-	if channelInfo.Data.Param.Type != "array" {
-		//TODO: Handle
-		log.Println("ChannelInfo type is not array")
-		return
-	}
-	channels := channelInfo.Data.Param.Items
-	if len(channels) == 0 {
-		log.Println("No channels found")
-		return
-	}
+	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	respch := make(chan FetchResponse)
 
-	//TODO: Remove
-	if len(channels) > 1 {
-		log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
-	}
+	go func() {
+		vals, err := ch.getCrossCountingDailyStats(date, detectionType, crossType)
 
-	//TODO: Are we even supposed to send this to all channels? What even are channels?
-	//TODO: Handle if there are more than one channel and if it is not CH1
-	channel := channels[0]
+		respch <- FetchResponse{
+			val: vals,
+			err: err,
+		}
 
-	// for _, channel := range channels {
-	channelName := channel.Channel
-
-	if channelName != "CH1" {
-		log.Println("WARNING: Channel is not CH1: " + channelName)
-	}
-	getStatsWg := sync.WaitGroup{}
-	//TODO: Switch to iota
-	// crossTypes := []string{"Cross In", "Cross Out"}
-
-	for _, date := range dates {
-		// for _, crossType := range crossTypes {
-		getStatsWg.Add(1)
-		// TODO: Add context and timout if it takes too long: https://www.youtube.com/watch?v=kaZOXRqFPCw
-
-		go func() {
-			defer getStatsWg.Done()
-			//TODO: Maybe wait for all the responses and save all at once for performance reasons in the future
-			vals, err := getCrossCountingDailyStats(connectionInfo, channelName, date, detectionType, crossType)
-			if err != nil {
-				//TODO: Handle
-				log.Println("Error encountered while fetching cross counting daily stats: ", err)
-				return
+	}()
+	//TODO: Maybe remove the retry here
+	for {
+		select {
+		case <-timeoutContext.Done():
+			log.Println("Context timed out for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
+			//TODO: Handle timeout. Retry?
+			if retryCount > 0 {
+				log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
+				val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
+				if err == nil {
+					log.Println("Fetch succeeded after retry")
+				}
+				return val, err
 			}
-			err = processCrossCountingDailyResponse(camera.ID, crossType, detectionType, date, vals, storage)
-			if err != nil {
-				//TODO: Handle
-				log.Println("Could not save stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals, ". Error: ", err)
+			return nil, errors.New("Fetch timed out")
+		case resp := <-respch:
+			if resp.err != nil {
+				log.Println("Error encountered while fetching cross counting daily stats: ", resp.err)
+				//TODO: Handle error. Retry?
+				if retryCount > 0 {
+					log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
+					val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
+					if err == nil {
+						log.Println("Fetch succeeded after retry")
+					}
+					return val, err
+				}
+				return nil, resp.err
 			}
-			log.Println("Saved stats for channel", channelName, "on date", date.Year, date.Month, date.Day, "for", crossType, ":", vals)
-
-		}()
-		// }
+			return resp.val, nil
+		}
 	}
-	getStatsWg.Wait()
-}
-
-// TODO: Consider multiple channels for a camera(we arent passing channels currently)
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) error {
-	//TODO: Validate all the inputs including the array length
-	dbCrossCountModel := models.CameraDailyCrossCount{
-		CameraId:      cameraId,
-		CrossType:     crossType,
-		DetectionType: detectionType,
-		Date:          date,
-		HourlyData:    pq.Int32Array(crossCountingDailyData),
-	}
-	return storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
-
 }
 
 type CrossCountingResponse struct {
@@ -225,11 +226,11 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, date civil.Date, detectionType string, crossType string) ([]int32, error) {
+func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionType string, crossType string) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
-	url := fmt.Sprintf("http://%s:%d%s", info.IP, info.Port, extension)
+	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, extension)
 	body := fmt.Sprintf(`{
 		"data": {
 			"channel_info": {
@@ -241,10 +242,11 @@ func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, dat
 				}
 			}
 		}
-	}`, channel, date.Year, date.Month, date.Day, detectionType, crossType)
+	}`, ch.channelName, date.Year, date.Month, date.Day, detectionType, crossType)
 
-	response, err := sendPOSTRequest(url, body, info.Cookie, info.Token)
-
+	// log.Println("Sending POST request for date: ", date.Year, date.Month, date.Day)
+	response, err := sendPOSTRequest(url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
+	// log.Println("Received POST response: ", response)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +262,7 @@ func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, dat
 		return nil, err
 	}
 
-	val, ok := ccStatsResponse.Data.ChannelInfo[channel]
+	val, ok := ccStatsResponse.Data.ChannelInfo[ch.channelName]
 	if !ok {
 		return nil, errors.New("Channel not found in response")
 	}
@@ -274,7 +276,6 @@ func getCrossCountingDailyStats(info ConnectionCallbackInfo, channel string, dat
 }
 
 func sendPOSTRequest(url string, body string, cookie string, token string) (*http.Response, error) {
-
 	jsonBody := []byte(body)
 	//TODO: Consider https
 	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))

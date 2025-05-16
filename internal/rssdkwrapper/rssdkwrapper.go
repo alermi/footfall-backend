@@ -1,12 +1,13 @@
 package rssdkwrapper
 
 import (
+	"context"
 	"errors"
 	"go-listen/external/rssdkadapter"
 	"go-listen/internal/camerahandler"
 	"log"
-	"runtime"
 	"sync"
+	"time"
 )
 
 var sdkMutex sync.Mutex
@@ -97,21 +98,23 @@ func NewConnectionCallbackGo(callback camerahandler.ConnectionCallbackFunc) Conn
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
 	om.cb = cb
 	newObj := &connectionCallbackGo{ConnectionCallbackAbstract: cb}
-	runtime.SetFinalizer(newObj, ConnectionCallbackGo.deleteConnectionCallbackAbstract)
+	// runtime.SetFinalizer(newObj, ConnectionCallbackGo.deleteConnectionCallbackAbstract)
 	return newObj
 }
 
-//	func DeleteConnectionCallbackGo(cb ConnectionCallbackGo) {
-//		cb.deleteConnectionCallbackAbstract()
-//	}
+func deleteConnectionCallbackGo(cb ConnectionCallbackGo) {
+	cb.deleteConnectionCallbackAbstract()
+}
 
-type SDKWrapper struct{}
+type SDKWrapper struct {
+	adapterCallback ConnectionCallbackGo
+}
 
 func (_ *SDKWrapper) IsInitialized() bool {
 	return isSDKInitialized
 }
 
-func (_ *SDKWrapper) Init() error {
+func (w *SDKWrapper) Init() error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("InitSDK called")
@@ -123,6 +126,7 @@ func (_ *SDKWrapper) Init() error {
 	if mappedError == nil {
 		isSDKInitialized = true
 	}
+	w.adapterCallback = nil
 	return mappedError
 }
 
@@ -141,38 +145,146 @@ func (_ *SDKWrapper) Uninit() error {
 	return mappedError
 }
 
-func (_ *SDKWrapper) CreateDevice() (uintptr, error) {
+func (_ *SDKWrapper) CreateDevice(ctx context.Context) (uintptr, error) {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("CreateDevice called")
-	deviceId := rssdkadapter.Rs_create_device()
-	if deviceId == 0 {
-		return 0, errors.New("Could not create device.")
+	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	deviceId, err := createDeviceTimeoutHelper(timeoutContext, getCreateDeviceFunction())
+	if err != nil {
+		log.Println("Error on CreateDevice:", err)
+		return 0, err
 	}
+	log.Println("CreateDevice successful, deviceId:", deviceId)
 	return deviceId, nil
 }
 
-func (_ *SDKWrapper) DestroyDevice(deviceId uintptr) error {
+func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DestroyDevice called for deviceId:", deviceId)
-	err := rssdkadapter.Rs_destroy_device(deviceId)
-	return mapRsErrorToError(err)
+
+	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	err := timeoutHelper(timeoutContext, getDestroyDeviceFunction(deviceId))
+	if err != nil {
+		log.Println("Error on DestroyDevice:", err)
+		return err
+	}
+	log.Println("DestroyDevice successful")
+	return nil
 }
 
-func (_ *SDKWrapper) DeviceLogin(deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
+func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)
-	adapterCallback := NewConnectionCallbackGo(callback)
-	err := rssdkadapter.Rs_device_login_wrapper(deviceId, adapterCallback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
-	return mapRsErrorToError(err)
+	if w.adapterCallback != nil {
+		return errors.New("Device already logged in")
+	}
+	w.adapterCallback = NewConnectionCallbackGo(callback)
+
+	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, w.adapterCallback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam))
+	if err != nil {
+		log.Println("Error on DeviceLogin:", err)
+		return err
+
+	}
+	log.Println("DeviceLogin successful")
+	return nil
 }
 
-func (_ *SDKWrapper) DeviceLogout(deviceId uintptr) error {
+func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogout called for deviceId:", deviceId)
-	err := rssdkadapter.Rs_device_logout(deviceId)
-	return mapRsErrorToError(err)
+
+	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	err := timeoutHelper(timeoutContext, getLogoutFuncion(deviceId))
+
+	if w.adapterCallback != nil {
+		log.Println("adaptercallback is not nil. Deleting it.")
+		deleteConnectionCallbackGo(w.adapterCallback)
+		w.adapterCallback = nil
+	}
+	if err != nil {
+		log.Println("Error on DeviceLogout:", err)
+		return err
+	}
+	log.Println("DeviceLogout successful")
+	return nil
+}
+
+func getLoginFunction(deviceId uintptr, callback ConnectionCallbackGo, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) func() error {
+	return func() error {
+		errNum := rssdkadapter.Rs_device_login_wrapper(deviceId, callback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam)
+		return mapRsErrorToError(errNum)
+	}
+}
+
+func getDestroyDeviceFunction(deviceId uintptr) func() error {
+	return func() error {
+		errNum := rssdkadapter.Rs_destroy_device(deviceId)
+		return mapRsErrorToError(errNum)
+	}
+}
+
+func getLogoutFuncion(deviceId uintptr) func() error {
+	return func() error {
+		errNum := rssdkadapter.Rs_device_logout(deviceId)
+		return mapRsErrorToError(errNum)
+	}
+}
+
+func getCreateDeviceFunction() func() (uintptr, error) {
+	return func() (uintptr, error) {
+		deviceId := rssdkadapter.Rs_create_device()
+		if deviceId == 0 {
+			return 0, errors.New("Could not create device.")
+		}
+		return deviceId, nil
+	}
+}
+
+// TODO: Combine the two timeout functions into one. They are almost identical
+func timeoutHelper(ctx context.Context, funcToCall func() error) error {
+	//TODO: Consider potential goroutine leak issue. The DeviceLogin has gotten stuck previously. If this happens, and the timeout occurs, the goroutine will keep running
+	errorChan := make(chan error, 1)
+	go func() {
+		errorChan <- funcToCall()
+	}()
+	select {
+	case <-ctx.Done():
+		return errors.New("Timeout reached")
+	case err := <-errorChan:
+		return err
+	}
+}
+
+func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, error)) (uintptr, error) {
+	type result struct {
+		deviceId uintptr
+		err      error
+	}
+
+	resultChan := make(chan result, 1)
+	go func() {
+		deviceId, err := funcToCall()
+		resultChan <- result{deviceId: deviceId, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		return 0, errors.New("Timeout reached")
+	case res := <-resultChan:
+		return res.deviceId, res.err
+	}
+
 }

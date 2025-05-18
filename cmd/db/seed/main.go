@@ -12,5 +12,5 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	devutils.Seed(storage)
+	devutils.Seed(storage, storage.SecretsStorage)
 }

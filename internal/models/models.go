@@ -29,7 +29,6 @@ type CameraDailyCrossCount struct {
 
 type CameraGrouping struct {
 	gorm.Model
-	Name                string `gorm:"not null"`
-	ClerkOrganizationId string `gorm:"not null"`
-	Cameras             []Camera
+	Name    string `gorm:"not null"`
+	Cameras []Camera
 }

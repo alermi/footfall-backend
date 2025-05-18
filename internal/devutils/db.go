@@ -1,6 +1,7 @@
 package devutils
 
 import (
+	"go-listen/internal/auth"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log"
@@ -8,7 +9,7 @@ import (
 	"strconv"
 )
 
-func Seed(storage *storage.Storage) {
+func Seed(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
 	log.Println("Seeding database...")
 
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
@@ -20,35 +21,80 @@ func Seed(storage *storage.Storage) {
 	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
 	port2, _ := os.LookupEnv("TEST_PORT_2")
 
-	org1Id, _ := os.LookupEnv("CLERK_ORG_1_ID")
-	org2Id, _ := os.LookupEnv("CLERK_ORG_2_ID")
+	org1ID, _ := os.LookupEnv("CLERK_ORG_1_ID")
+	org2ID, _ := os.LookupEnv("CLERK_ORG_2_ID")
 
-	//Delete all cameras and create new ones
-	storage.ClearDB()
+	//TODO: Remove this
+	//Delete all orgs
+	ids, err := auth.GetAllOrganizationIDs()
+	if err != nil {
+		log.Println("Error on get all organization ids: ", err)
+		return
+	}
+
+	//TODO: Remove this
+	for _, id := range ids {
+		//Delete existing schema
+		err := storage.DeleteSchema(id)
+		if err != nil {
+			log.Println("Error on clear schema: ", err)
+		} else {
+			log.Println("Schema deleted: ", id)
+		}
+		//Create new schema
+		err = storage.CreateSchema(id)
+		if err != nil {
+			log.Println("Error on create schema: ", err)
+		} else {
+			log.Println("Schema created: ", id)
+
+		}
+		orgStorage, err := storage.AddOrgConnection(id)
+		if err != nil {
+			log.Println("Error on add org connection: ", err)
+			continue
+		}
+		//TODO: Remove this
+		err = orgStorage.MigrateDB()
+		if err != nil {
+			log.Println("Error on migrate DB: ", err)
+			continue
+		}
+
+	}
+
+	org1Storage, err := storage.GetOrgConnection(org1ID)
+	if err != nil {
+		log.Println("Error on get org connection: ", err)
+		return
+	}
+	org2Storage, err := storage.GetOrgConnection(org2ID)
+	if err != nil {
+		log.Println("Error on get org connection: ", err)
+		return
+	}
 
 	port1IntValue, _ := strconv.Atoi(port1)
 	port2IntValue, _ := strconv.Atoi(port2)
 
 	org1Grouping1 := &models.CameraGrouping{
-		Name:                "Org 1 Building 1",
-		ClerkOrganizationId: org1Id,
+		Name: "Org 1 Building 1",
 	}
 	org2Grouping1 := &models.CameraGrouping{
-		Name:                "Org 2 Building 1",
-		ClerkOrganizationId: org2Id,
+		Name: "Org 2 Building 1",
 	}
 
-	storage.InsertCameraGrouping(org1Grouping1)
+	org1Storage.InsertCameraGrouping(org1Grouping1)
 
-	storage.InsertCameraGrouping(org2Grouping1)
+	org2Storage.InsertCameraGrouping(org2Grouping1)
 
-	storage.InsertCamera(&models.Camera{
+	org1Storage.InsertCamera(&models.Camera{
 		P2pId:            id1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
 	})
 
-	storage.InsertCamera(&models.Camera{
+	org2Storage.InsertCamera(&models.Camera{
 		P2pId:            id2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
@@ -56,15 +102,20 @@ func Seed(storage *storage.Storage) {
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")
 
-	if err := storage.ClearCameraCredentials(); err != nil {
+	if err := storage.SecretsStorage.ClearCameraCredentials(); err != nil {
 		log.Println("Error while clearing vault:", err)
 	}
-	if err := storage.StoreCameraCredentials(id1, username1, password1); err != nil {
+	if err := storage.SecretsStorage.StoreCameraCredentials(id1, username1, password1); err != nil {
 		log.Println("Error while seeding vault:", err)
 	}
-	if err := storage.StoreCameraCredentials(id2, username2, password2); err != nil {
+	if err := storage.SecretsStorage.StoreCameraCredentials(id2, username2, password2); err != nil {
 		log.Println("Error while seeding vault:", err)
 	}
 
 	log.Println("Vault seeded successfully.")
+
+	//Remove the connection to reset to the initial state. Let the main function create the connection
+	log.Println("Removing org connections...")
+	storage.RemoveAllOrgConnections()
+	log.Println("Org connections removed.")
 }

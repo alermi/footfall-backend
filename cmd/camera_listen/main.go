@@ -3,15 +3,13 @@ package main
 import (
 	"encoding/json"
 	"go-listen/internal/activitymanager"
+	"go-listen/internal/auth"
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/devutils"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"log"
 	"net/http"
-	"os"
-
-	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 
 	"cloud.google.com/go/civil"
 	"github.com/clerk/clerk-sdk-go/v2"
@@ -27,46 +25,61 @@ var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 func main() {
 
 	storage, err := storage.NewStorage()
+	auth.Initialize()
+
 	if err != nil {
 		log.Panicf("Error on connect to DB. Code: %v", err)
 	}
 
 	//TODO: Remove
 	storage.MigrateDB()
-	//TODO:Remove
-	devutils.Seed(storage)
 
+	//TODO:Remove
+	orgIDs, err := auth.GetAllOrganizationIDs()
+	if err != nil {
+		log.Panicf("Error on get all organization ids. Code: %v", err)
+	}
+	log.Printf("Organization ids: %v", orgIDs)
+	//TODO:Remove
+	devutils.Seed(storage, storage.SecretsStorage)
+
+	for _, id := range orgIDs {
+		_, err := storage.AddOrgConnection(id)
+		if err != nil {
+			log.Println("WARNING: Error on add org connection. Code: %v", err)
+			continue
+		}
+	}
 	deviceCommunicator := rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
 		//TODO: Handle this panic
 		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	cameras, err := storage.GetAllCameras()
-	if err != nil {
-		log.Panicf("Error on get all cameras. Code: %v", err)
-	}
+	orgConnections := storage.GetAllOrgConnections()
+	for _, orgConnection := range orgConnections {
+		cameras, err := orgConnection.GetAllCameras()
+		if err != nil {
+			log.Panicf("Error on get all cameras. Code: %v", err)
+		}
 
-	for _, camera := range cameras {
-		log.Printf("Camera: %v", camera)
-		cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
-		activitymanager := activitymanager.NewActivityManager(storage)
-		//TODO: Also fetch other types of crossing
-		activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
-	}
+		for _, camera := range cameras {
+			log.Printf("Camera: %v", camera)
+			cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
+			activitymanager := activitymanager.NewActivityManager(orgConnection, storage.SecretsStorage)
+			//TODO: Also fetch other types of crossing
+			activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
+		}
 
+	}
 	if err := deviceCommunicator.Uninit(); err != nil {
-		log.Panicf("Error on uninit SDK. Code: %v", err)
+		log.Println("Error on uninit SDK. Code: %v", err)
 	}
-	clerkSecretKey, _ := os.LookupEnv("CLERK_SECRET_KEY")
-
-	clerk.SetKey(clerkSecretKey)
-
 	mux := http.NewServeMux()
 	protectedHandler := getProtectedRouteHandler(storage)
 	mux.Handle(
 		"GET /daily_cross_counts",
-		clerkhttp.WithHeaderAuthorization()(protectedHandler),
+		auth.WithHeaderAuthorization()(protectedHandler),
 	)
 
 	log.Println("Listening on port 3000")
@@ -107,6 +120,14 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		orgMembership := orgMemberships.OrganizationMemberships[0]
+		orgId := orgMembership.Organization.ID
+		orgConnection, err := storage.GetOrgConnection(orgId)
+		if err != nil {
+			log.Println("Error fetching organization connection: ", err)
+			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			return
+		}
+
 		startDateStr := r.URL.Query().Get("start_date")
 		endDateStr := r.URL.Query().Get("end_date")
 
@@ -123,7 +144,7 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 		//TODO: Set a reasonable limit on the date range
 
-		dailyCrossCounts, err := storage.GetOrgCameraDailyCrossCountsInRange(orgMembership.Organization.ID, queryStartDate, queryEndDate)
+		dailyCrossCounts, err := orgConnection.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
 		if err != nil {
 			//TODO: Throw generic error
 		}

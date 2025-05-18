@@ -14,11 +14,12 @@ import (
 )
 
 type ActivityManager struct {
-	storage *storage.Storage
+	storage        *storage.OrgStorageConnection
+	secretsStorage *storage.SecretsStorage
 }
 
-func NewActivityManager(storage *storage.Storage) *ActivityManager {
-	return &ActivityManager{storage}
+func NewActivityManager(storage *storage.OrgStorageConnection, secretsStorage *storage.SecretsStorage) *ActivityManager {
+	return &ActivityManager{storage, secretsStorage}
 }
 
 // End Date exclusive, start date inclusive
@@ -68,7 +69,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string) error {
 	camera := cameraHandler.GetCameraModel()
 
-	username, password, err := am.storage.GetCameraCredentials(camera.P2pId)
+	username, password, err := am.secretsStorage.GetCameraCredentials(camera.P2pId)
 	if err != nil {
 		return err
 	}
@@ -184,7 +185,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 	return nil
 }
 
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.Storage) error {
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.OrgStorageConnection) error {
 	//TODO: Validate all the inputs including the array length
 	// return nil
 	dbCrossCountModel := models.CameraDailyCrossCount{

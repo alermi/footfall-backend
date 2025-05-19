@@ -317,7 +317,13 @@ func (s *OrgStorageConnection) GetCameraDailyCrossCountsInRange(camera *models.C
 
 func (s *OrgStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
-	result := s.db.Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities)
+	result := s.db.
+		Preload("Camera").
+		Preload("Camera.CameraGrouping").
+		Where("date >= ?", startDate).
+		Where("date < ?", endDate).
+		Order("date").
+		Find(&foundActivities)
 	if result.Error != nil {
 		return nil, result.Error
 	}

@@ -82,8 +82,8 @@ func main() {
 		auth.WithHeaderAuthorization()(protectedHandler),
 	)
 
-	log.Println("Listening on port 3000")
-	http.ListenAndServe(":3000", mux)
+	log.Println("Listening on port 3001")
+	http.ListenAndServe(":3001", mux)
 }
 
 func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {

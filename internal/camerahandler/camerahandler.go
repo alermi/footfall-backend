@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/models"
+	"go-listen/internal/tenantmodels"
 	"io"
 	"log"
 	"net/http"
@@ -28,14 +28,14 @@ type DeviceCommunicator interface {
 }
 
 type CameraHandler struct {
-	camera         *models.Camera
+	camera         *tenantmodels.Camera
 	communicator   DeviceCommunicator
 	deviceId       uintptr
 	connectionInfo *ConnectionCallbackInfo
 	channelName    string
 }
 
-func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+func NewCameraHandler(camera *tenantmodels.Camera, communicator DeviceCommunicator) *CameraHandler {
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }
@@ -47,7 +47,7 @@ func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *C
 	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
-func (ch *CameraHandler) GetCameraModel() models.Camera {
+func (ch *CameraHandler) GetCameraModel() tenantmodels.Camera {
 	return *ch.camera
 }
 
@@ -106,7 +106,7 @@ type LoginResponse struct {
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func createConnectionCallbackFunc(camera *models.Camera, loginChannel chan LoginResponse) ConnectionCallbackFunc {
+func createConnectionCallbackFunc(camera *tenantmodels.Camera, loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in

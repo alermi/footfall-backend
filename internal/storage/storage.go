@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"go-listen/internal/models"
+	"go-listen/internal/tenantmodels"
 
 	"cloud.google.com/go/civil"
 	infisical "github.com/infisical/go-sdk"
@@ -259,9 +259,9 @@ func NewOrgStorageConnection(schemaName string, dsn string) (*OrgStorageConnecti
 func (s *OrgStorageConnection) MigrateDB() error {
 	log.Println("Migrating database...")
 	err := s.db.AutoMigrate(
-		&models.Camera{},
-		&models.CameraDailyCrossCount{},
-		&models.CameraGrouping{},
+		&tenantmodels.Camera{},
+		&tenantmodels.CameraDailyCrossCount{},
+		&tenantmodels.CameraGrouping{},
 	)
 	if err != nil {
 		log.Println("Error on migrate DB. Code: %v", err)
@@ -271,37 +271,37 @@ func (s *OrgStorageConnection) MigrateDB() error {
 	return nil
 }
 
-func (s *OrgStorageConnection) InsertCameraGrouping(cameraGrouping *models.CameraGrouping) error {
+func (s *OrgStorageConnection) InsertCameraGrouping(cameraGrouping *tenantmodels.CameraGrouping) error {
 	return s.db.Create(cameraGrouping).Error
 }
 
-func (s *OrgStorageConnection) InsertCamera(camera *models.Camera) error {
+func (s *OrgStorageConnection) InsertCamera(camera *tenantmodels.Camera) error {
 	return s.db.Create(camera).Error
 }
 
-func (s *OrgStorageConnection) GetAllCameras() ([]*models.Camera, error) {
-	var cameras []*models.Camera
+func (s *OrgStorageConnection) GetAllCameras() ([]*tenantmodels.Camera, error) {
+	var cameras []*tenantmodels.Camera
 	if err := s.db.Find(&cameras).Error; err != nil {
 		return nil, err
 	}
 	return cameras, nil
 }
 
-func (s *OrgStorageConnection) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount) error {
+func (s *OrgStorageConnection) InsertCameraDailyCrossCount(data *tenantmodels.CameraDailyCrossCount) error {
 	return s.db.Create(data).Error
 
 }
 
 // TODO: Reconsider the batch size. Is it even necessary?
-func (s *OrgStorageConnection) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
+func (s *OrgStorageConnection) InsertCameraDailyCrossCounts(data []*tenantmodels.CameraDailyCrossCount) error {
 	return s.db.CreateInBatches(data, 100).Error
 }
 
 // End date exclusive, start date inclusive
 // TODO: Probably change to a pointer array or pointer to an array (return type)
-func (s *OrgStorageConnection) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]models.CameraDailyCrossCount, error) {
-	foundActivities := []models.CameraDailyCrossCount{}
-	result := s.db.Where(&models.CameraDailyCrossCount{
+func (s *OrgStorageConnection) GetCameraDailyCrossCountsInRange(camera *tenantmodels.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]tenantmodels.CameraDailyCrossCount, error) {
+	foundActivities := []tenantmodels.CameraDailyCrossCount{}
+	result := s.db.Where(&tenantmodels.CameraDailyCrossCount{
 		CameraId: camera.ID,
 		// Date:          date,
 		CrossType:     crossType,
@@ -315,8 +315,8 @@ func (s *OrgStorageConnection) GetCameraDailyCrossCountsInRange(camera *models.C
 	return foundActivities, nil
 }
 
-func (s *OrgStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
-	foundActivities := []models.CameraDailyCrossCount{}
+func (s *OrgStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate civil.Date, endDate civil.Date) ([]tenantmodels.CameraDailyCrossCount, error) {
+	foundActivities := []tenantmodels.CameraDailyCrossCount{}
 	result := s.db.
 		Preload("Camera").
 		Preload("Camera.CameraGrouping").

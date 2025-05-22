@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -10,10 +9,7 @@ import (
 	"time"
 
 	"go-listen/internal/models"
-	"go-listen/internal/tenantmodels"
 
-	"cloud.google.com/go/civil"
-	infisical "github.com/infisical/go-sdk"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -319,6 +315,7 @@ func (s *Storage) MigrateBaseSchema() {
 	)
 }
 
+// TODO: Delete
 func (s *Storage) MigrateConnectedTenantSchemas() {
 	//TODO: Probably don't migrate the connection map. Not likely to have a connection map at the time of migration as the app wouldnt be running.
 	s.tenantDBConnectionsMapMutex.Lock()
@@ -331,227 +328,4 @@ func (s *Storage) MigrateConnectedTenantSchemas() {
 		}
 	}
 	log.Println("Database migrated successfully.")
-}
-
-type TenantStorageConnection struct {
-	db *gorm.DB
-}
-
-func NewTenantStorageConnection(tenantId string, dsn string) (*TenantStorageConnection, error) {
-	schemaName := getSchemaNameFromTenantID(tenantId)
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		NamingStrategy: schema.NamingStrategy{
-			TablePrefix:   schemaName + ".", // schema name
-			SingularTable: true,
-		},
-	})
-	if err != nil {
-		return nil, err
-	}
-	sqlDB, err := db.DB()
-
-	if err != nil {
-		return nil, err
-	}
-	//TODO: Revisit this number, now that we have a connection for each tenant/schema
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(50)
-	//TODO: Figure out if the app dies after 5 minutes
-	sqlDB.SetConnMaxLifetime(5 * time.Minute)
-
-	return &TenantStorageConnection{
-		db: db,
-	}, nil
-}
-
-// TODO: Delete this
-func (s *TenantStorageConnection) MigrateDB() error {
-	log.Println("Migrating database...")
-	err := s.db.AutoMigrate(
-		&tenantmodels.Camera{},
-		&tenantmodels.CameraDailyCrossCount{},
-		&tenantmodels.CameraGrouping{},
-	)
-	if err != nil {
-		log.Println("Error on migrate DB. Code: %v", err)
-		return err
-	}
-	log.Println("Database migrated successfully.")
-	return nil
-}
-
-func (s *TenantStorageConnection) InsertCameraGrouping(cameraGrouping *tenantmodels.CameraGrouping) error {
-	return s.db.Create(cameraGrouping).Error
-}
-
-func (s *TenantStorageConnection) InsertCamera(camera *tenantmodels.Camera) error {
-	return s.db.Create(camera).Error
-}
-
-func (s *TenantStorageConnection) GetAllCameras() ([]*tenantmodels.Camera, error) {
-	var cameras []*tenantmodels.Camera
-	if err := s.db.Find(&cameras).Error; err != nil {
-		return nil, err
-	}
-	return cameras, nil
-}
-
-func (s *TenantStorageConnection) InsertCameraDailyCrossCount(data *tenantmodels.CameraDailyCrossCount) error {
-	return s.db.Create(data).Error
-
-}
-
-// TODO: Reconsider the batch size. Is it even necessary?
-func (s *TenantStorageConnection) InsertCameraDailyCrossCounts(data []*tenantmodels.CameraDailyCrossCount) error {
-	return s.db.CreateInBatches(data, 100).Error
-}
-
-// End date exclusive, start date inclusive
-// TODO: Probably change to a pointer array or pointer to an array (return type)
-func (s *TenantStorageConnection) GetCameraDailyCrossCountsInRange(camera *tenantmodels.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]tenantmodels.CameraDailyCrossCount, error) {
-	foundActivities := []tenantmodels.CameraDailyCrossCount{}
-	result := s.db.Where(&tenantmodels.CameraDailyCrossCount{
-		CameraId: camera.ID,
-		// Date:          date,
-		CrossType:     crossType,
-		DetectionType: detectionType,
-	}).Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities)
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	//TODO: Delete
-	// log.Println(foundActivities)
-	return foundActivities, nil
-}
-
-func (s *TenantStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate civil.Date, endDate civil.Date) ([]tenantmodels.CameraDailyCrossCount, error) {
-	foundActivities := []tenantmodels.CameraDailyCrossCount{}
-	result := s.db.
-		Preload("Camera").
-		Preload("Camera.CameraGrouping").
-		Where("date >= ?", startDate).
-		Where("date < ?", endDate).
-		Order("date").
-		Find(&foundActivities)
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	//TODO: Delete
-	// log.Println(foundActivities)
-	return foundActivities, nil
-}
-
-type SecretsStorage struct {
-	infisicalClient      infisical.InfisicalClientInterface
-	infisicalEnvironment string
-	infisicalProjectId   string
-	infisicalUrl         string
-	infisicalClientId    string
-	infisicalMutex       sync.Mutex
-}
-
-func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
-	return &SecretsStorage{
-		infisicalClient:      client,
-		infisicalEnvironment: infisicalEnvironment,
-		infisicalProjectId:   infisicalProjectId,
-		infisicalUrl:         infisicalUrl,
-		infisicalClientId:    machineClientId,
-	}, nil
-}
-
-func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {
-	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
-		SiteUrl: siteUrl,
-	})
-
-	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
-
-	if err != nil {
-		log.Printf("Authentication failed: %v", err)
-		os.Exit(1)
-	}
-
-	return client
-}
-
-// TODO: Get rid of this clear!
-func (s *SecretsStorage) ClearCameraCredentials() error {
-	//TODO: Separate the vault into tenants as well
-	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderName:  "cameraCredentials",
-		ProjectID:   s.infisicalProjectId,
-		Environment: s.infisicalEnvironment,
-		Path:        "/",
-	})
-	return err
-}
-
-//TODO: Find out if we need to close the client
-
-func (s *SecretsStorage) createSecret(key, value, path string) error {
-	s.infisicalMutex.Lock()
-	defer s.infisicalMutex.Unlock()
-	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
-		SecretKey:   key,
-		SecretValue: value,
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-		SecretPath:  path,
-	})
-	return err
-}
-
-func (s *SecretsStorage) createSecretFolder(name string, path string) {
-	s.infisicalMutex.Lock()
-	defer s.infisicalMutex.Unlock()
-
-	//TODO: Check what happens if this already exists
-	s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
-		Name:        name,
-		Path:        CAMERA_CREDENTIALS_FOLDER_PATH,
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-	})
-}
-
-func (s *SecretsStorage) getSecret(key, path string) (string, error) {
-	s.infisicalMutex.Lock()
-	defer s.infisicalMutex.Unlock()
-	secret, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
-		SecretKey:   key,
-		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
-		SecretPath:  path,
-	})
-	if err != nil {
-		return "", err
-	}
-	return secret.SecretValue, nil
-}
-
-func (s *SecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
-	s.createSecretFolder(p2pId, CAMERA_CREDENTIALS_FOLDER_PATH)
-
-	//TODO: Check what happens if this already exists
-	if err := s.createSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
-		return err
-	}
-	if err := s.createSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *SecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
-	username, err := s.getSecret("username", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	if err != nil {
-		return "", "", err
-	}
-	password, err := s.getSecret("password", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	if err != nil {
-		return "", "", err
-	}
-	return username, password, nil
 }

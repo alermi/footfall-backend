@@ -14,11 +14,11 @@ import (
 )
 
 type ActivityManager struct {
-	storage        *storage.OrgStorageConnection
+	storage        *storage.TenantStorageConnection
 	secretsStorage *storage.SecretsStorage
 }
 
-func NewActivityManager(storage *storage.OrgStorageConnection, secretsStorage *storage.SecretsStorage) *ActivityManager {
+func NewActivityManager(storage *storage.TenantStorageConnection, secretsStorage *storage.SecretsStorage) *ActivityManager {
 	return &ActivityManager{storage, secretsStorage}
 }
 
@@ -185,7 +185,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 	return nil
 }
 
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.OrgStorageConnection) error {
+func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.TenantStorageConnection) error {
 	//TODO: Validate all the inputs including the array length
 	// return nil
 	dbCrossCountModel := tenantmodels.CameraDailyCrossCount{

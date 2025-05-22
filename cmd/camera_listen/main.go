@@ -23,30 +23,34 @@ var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
-
-	storage, err := storage.NewStorage()
 	auth.Initialize()
 
+	mainSchemaName := "public"
+
+	storage, err := storage.NewStorage(mainSchemaName)
 	if err != nil {
 		log.Panicf("Error on connect to DB. Code: %v", err)
 	}
 
 	//TODO: Remove
-	storage.MigrateDB()
+	devutils.RemoveBaseSchema(storage, mainSchemaName)
+	devutils.CreateBaseSchema(storage, mainSchemaName)
+	storage.MigrateBaseSchema()
+
+	devutils.RemoveAllTenantSchemas(storage)
+	devutils.SeedTenants(storage, storage.SecretsStorage)
 
 	//TODO:Remove
-	orgIDs, err := auth.GetAllOrganizationIDs()
+	tenantIDs, err := storage.GetAllTenantIDs()
 	if err != nil {
-		log.Panicf("Error on get all organization ids. Code: %v", err)
+		log.Panicf("Error on get all tenant ids. Code: %v", err)
 	}
-	log.Printf("Organization ids: %v", orgIDs)
+	log.Printf("Tenant ids: %v", tenantIDs)
 	//TODO:Remove
-	devutils.Seed(storage, storage.SecretsStorage)
-
-	for _, id := range orgIDs {
-		_, err := storage.AddOrgConnection(id)
+	for _, id := range tenantIDs {
+		_, err := storage.AddTenantConnection(id)
 		if err != nil {
-			log.Println("WARNING: Error on add org connection. Code: %v", err)
+			log.Println("WARNING: Error on add tenant connection. Code: %v", err)
 			continue
 		}
 	}
@@ -56,9 +60,9 @@ func main() {
 		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	orgConnections := storage.GetAllOrgConnections()
-	for _, orgConnection := range orgConnections {
-		cameras, err := orgConnection.GetAllCameras()
+	tenantConnections := storage.GetAllTenantConnections()
+	for _, tenantConnection := range tenantConnections {
+		cameras, err := tenantConnection.GetAllCameras()
 		if err != nil {
 			log.Panicf("Error on get all cameras. Code: %v", err)
 		}
@@ -66,7 +70,7 @@ func main() {
 		for _, camera := range cameras {
 			log.Printf("Camera: %v", camera)
 			cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
-			activitymanager := activitymanager.NewActivityManager(orgConnection, storage.SecretsStorage)
+			activitymanager := activitymanager.NewActivityManager(tenantConnection, storage.SecretsStorage)
 			//TODO: Also fetch other types of crossing
 			activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
 		}
@@ -121,7 +125,15 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 
 		orgMembership := orgMemberships.OrganizationMemberships[0]
 		orgId := orgMembership.Organization.ID
-		orgConnection, err := storage.GetOrgConnection(orgId)
+		//TODO: Do this more efficiently.
+		tenantID, err := storage.GetTenantIDByClerkOrgID(orgId)
+		if err != nil {
+			log.Println("Error fetching organization ID: ", err)
+			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			return
+		}
+
+		orgConnection, err := storage.GetTenantConnection(tenantID)
 		if err != nil {
 			log.Println("Error fetching organization connection: ", err)
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)

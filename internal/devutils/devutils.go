@@ -1,7 +1,6 @@
 package devutils
 
 import (
-	"go-listen/internal/auth"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmodels"
 	"log"
@@ -9,7 +8,7 @@ import (
 	"strconv"
 )
 
-func Seed(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
+func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
 	log.Println("Seeding database...")
 
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
@@ -24,53 +23,54 @@ func Seed(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
 	org1ID, _ := os.LookupEnv("CLERK_ORG_1_ID")
 	org2ID, _ := os.LookupEnv("CLERK_ORG_2_ID")
 
-	//TODO: Remove this
-	//Delete all orgs
-	ids, err := auth.GetAllOrganizationIDs()
+	tenantId1, err := storage.CreateTenant()
 	if err != nil {
-		log.Println("Error on get all organization ids: ", err)
+		log.Println("Error on create tenant: ", err)
 		return
 	}
 
-	//TODO: Remove this
-	for _, id := range ids {
-		//Delete existing schema
-		err := storage.DeleteSchema(id)
-		if err != nil {
-			log.Println("Error on clear schema: ", err)
-		} else {
-			log.Println("Schema deleted: ", id)
-		}
-		//Create new schema
-		err = storage.CreateSchema(id)
-		if err != nil {
-			log.Println("Error on create schema: ", err)
-		} else {
-			log.Println("Schema created: ", id)
-
-		}
-		orgStorage, err := storage.AddOrgConnection(id)
-		if err != nil {
-			log.Println("Error on add org connection: ", err)
-			continue
-		}
-		//TODO: Remove this
-		err = orgStorage.MigrateDB()
-		if err != nil {
-			log.Println("Error on migrate DB: ", err)
-			continue
-		}
-
-	}
-
-	org1Storage, err := storage.GetOrgConnection(org1ID)
+	tenantId2, err := storage.CreateTenant()
 	if err != nil {
-		log.Println("Error on get org connection: ", err)
+		log.Println("Error on create tenant: ", err)
 		return
 	}
-	org2Storage, err := storage.GetOrgConnection(org2ID)
+
+	storage.SetClerkOrgID(tenantId1, org1ID)
+	storage.SetClerkOrgID(tenantId2, org2ID)
+
+	err = storage.CreateSchemaForTenant(tenantId1)
 	if err != nil {
-		log.Println("Error on get org connection: ", err)
+		log.Println("Error on create schema: ", err)
+		return
+	}
+	log.Println("Schema created: ", tenantId1)
+	tenant1Storage, err := storage.AddTenantConnection(tenantId1)
+	if err != nil {
+		log.Println("Error on add org connection: ", err)
+		return
+	}
+	//TODO: Remove this
+	err = tenant1Storage.MigrateDB()
+	if err != nil {
+		log.Println("Error on migrate DB: ", err)
+		return
+	}
+
+	err = storage.CreateSchemaForTenant(tenantId2)
+	if err != nil {
+		log.Println("Error on create schema: ", err)
+		return
+	}
+	log.Println("Schema created: ", tenantId2)
+	tenant2Storage, err := storage.AddTenantConnection(tenantId2)
+	if err != nil {
+		log.Println("Error on add org connection: ", err)
+		return
+	}
+	//TODO: Remove this
+	err = tenant2Storage.MigrateDB()
+	if err != nil {
+		log.Println("Error on migrate DB: ", err)
 		return
 	}
 
@@ -84,17 +84,17 @@ func Seed(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
 		Name: "Org 2 Building 1",
 	}
 
-	org1Storage.InsertCameraGrouping(org1Grouping1)
+	tenant1Storage.InsertCameraGrouping(org1Grouping1)
 
-	org2Storage.InsertCameraGrouping(org2Grouping1)
+	tenant2Storage.InsertCameraGrouping(org2Grouping1)
 
-	org1Storage.InsertCamera(&tenantmodels.Camera{
+	tenant1Storage.InsertCamera(&tenantmodels.Camera{
 		P2pId:            id1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
 	})
 
-	org2Storage.InsertCamera(&tenantmodels.Camera{
+	tenant2Storage.InsertCamera(&tenantmodels.Camera{
 		P2pId:            id2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
@@ -116,6 +116,48 @@ func Seed(storage *storage.Storage, secretsStorage *storage.SecretsStorage) {
 
 	//Remove the connection to reset to the initial state. Let the main function create the connection
 	log.Println("Removing org connections...")
-	storage.RemoveAllOrgConnections()
+	storage.RemoveAllTenantConnections()
 	log.Println("Org connections removed.")
+}
+
+func CreateBaseSchema(storage *storage.Storage, mainSchemaName string) {
+	log.Printf("Creating base schema %s...", mainSchemaName)
+	err := storage.CreateBaseSchema()
+	if err != nil {
+		log.Panicf("Error on create schema. Code: %v", err)
+	}
+	log.Printf("Schema %s created successfully", mainSchemaName)
+}
+
+func RemoveBaseSchema(storage *storage.Storage, mainSchemaName string) {
+	log.Printf("Removing base schema %s...", mainSchemaName)
+	schemaExists, err := storage.CheckSchemaExists(mainSchemaName)
+	if err != nil {
+		log.Panicf("Error on check schema exists. Code: %v", err)
+	}
+	if !schemaExists {
+		log.Printf("Schema %s does not exist. Nothing to remove.", mainSchemaName)
+		return
+	}
+	err = storage.DeleteSchema(mainSchemaName)
+	if err != nil {
+		log.Panicf("Error on delete schema. Code: %v", err)
+	}
+	log.Printf("Schema %s removed successfully", mainSchemaName)
+}
+
+// TODO: Remove this function
+func RemoveAllTenantSchemas(storage *storage.Storage) {
+	tenantSchemas, err := storage.GetAllTenantSchemas()
+	if err != nil {
+		log.Panicf("Error on get all tenant schemas. Code: %v", err)
+	}
+
+	for _, schema := range tenantSchemas {
+		err = storage.DeleteSchema(schema)
+		if err != nil {
+			log.Panicf("Error on delete schema. Code: %v", err)
+		}
+		log.Printf("Schema %s deleted successfully", schema)
+	}
 }

@@ -10,6 +10,8 @@ import (
 	"go-listen/internal/storage"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 
 	"cloud.google.com/go/civil"
 	"github.com/clerk/clerk-sdk-go/v2"
@@ -36,7 +38,7 @@ func main() {
 	devutils.RemoveBaseSchema(storage, mainSchemaName)
 	devutils.CreateBaseSchema(storage, mainSchemaName)
 	storage.MigrateBaseSchema()
-
+	//TODO: Remove
 	devutils.RemoveAllTenantSchemas(storage)
 	devutils.SeedTenants(storage, storage.SecretsStorage)
 
@@ -79,15 +81,56 @@ func main() {
 	if err := deviceCommunicator.Uninit(); err != nil {
 		log.Println("Error on uninit SDK. Code: %v", err)
 	}
+	corsMiddleware := createCORSMiddleware()
 	mux := http.NewServeMux()
 	protectedHandler := getProtectedRouteHandler(storage)
 	mux.Handle(
 		"GET /daily_cross_counts",
-		auth.WithHeaderAuthorization()(protectedHandler),
+		corsMiddleware(auth.WithHeaderAuthorization()(protectedHandler)),
+	)
+	mux.Handle(
+		"GET /get_tenant_id",
+		corsMiddleware(auth.WithHeaderAuthorization()(getTenantIDHandler(storage))),
 	)
 
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
+}
+
+func createCORSMiddleware() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			allowedOrigins := getAllowedOrigins()
+			origin := r.Header.Get("Origin")
+			if origin != "" {
+				for _, allowedOrigin := range allowedOrigins {
+					if origin == allowedOrigin {
+						w.Header().Set("Access-Control-Allow-Origin", origin)
+						break
+					}
+				}
+			}
+
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+			if r.Method == "OPTIONS" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func getAllowedOrigins() []string {
+	allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
+	if allowedOriginsEnv == "" {
+		return []string{}
+	}
+
+	return strings.Split(allowedOriginsEnv, ",")
 }
 
 func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
@@ -106,34 +149,32 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 			w.Write([]byte(`{"access": "unauthorized"}`))
 			return
 		}
-		orgMemberships, err := user.ListOrganizationMemberships(r.Context(), usr.ID, &user.ListOrganizationMembershipsParams{})
-		if err != nil {
-			//TODO: handle the error
-			log.Println("Error fetching organization memberships: ", err)
+		tenantId := r.URL.Query().Get("tenant_id")
+		if tenantId == "" {
+			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
 		}
 
-		if orgMemberships.TotalCount == 0 {
-			log.Println("User is not a member of any organizations")
-			return
-		}
-
-		if orgMemberships.TotalCount > 1 {
-			log.Println("User is a member of multiple organizations. Picking the first one.")
-			//TODO: Handle this case better
-		}
-
-		orgMembership := orgMemberships.OrganizationMemberships[0]
-		orgId := orgMembership.Organization.ID
-		//TODO: Do this more efficiently.
-		tenantID, err := storage.GetTenantIDByClerkOrgID(orgId)
+		orgId, err := storage.GetClerkOrgIdByTenantID(tenantId)
 		if err != nil {
 			log.Println("Error fetching organization ID: ", err)
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
 		}
 
-		orgConnection, err := storage.GetTenantConnection(tenantID)
+		isUserMember, err := auth.CheckIfUserIsMemberOfOrganization(orgId, usr.ID)
+		if err != nil {
+			log.Println("Error checking user membership: ", err)
+			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			return
+		}
+		if !isUserMember {
+			log.Println("User is not a member of the organization")
+			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			return
+		}
+
+		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching organization connection: ", err)
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
@@ -156,7 +197,7 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 		//TODO: Set a reasonable limit on the date range
 
-		dailyCrossCounts, err := orgConnection.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
+		dailyCrossCounts, err := tenantConnection.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
 		if err != nil {
 			//TODO: Throw generic error
 		}
@@ -188,6 +229,63 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(simplifiedDailyCrossCounts); err != nil {
+			log.Println("Error encoding JSON response: ", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+}
+
+func getTenantIDHandler(storage *storage.Storage) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := clerk.SessionClaimsFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		usr, err := user.Get(r.Context(), claims.Subject)
+		if err != nil || usr == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		clerkOrgID := r.URL.Query().Get("clerk_org_id")
+		if clerkOrgID == "" {
+			http.Error(w, `{"error": "missing clerk_org_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		isUserMember, err := auth.CheckIfUserIsMemberOfOrganization(clerkOrgID, usr.ID)
+		if err != nil {
+			log.Println("Error checking user membership: ", err)
+			http.Error(w, `{"error": "error checking organization membership"}`, http.StatusInternalServerError)
+			return
+		}
+
+		if !isUserMember {
+			http.Error(w, `{"error": "user not authorized for this organization"}`, http.StatusForbidden)
+			return
+		}
+
+		tenantID, err := storage.GetTenantIDByClerkOrgID(clerkOrgID)
+		if err != nil {
+			log.Println("Error fetching tenant ID: ", err)
+			http.Error(w, `{"error": "could not find tenant for the organization"}`, http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		response := struct {
+			TenantID string `json:"tenant_id"`
+		}{
+			TenantID: tenantID,
+		}
+
+		jsonEncoder := json.NewEncoder(w)
+		if err := jsonEncoder.Encode(response); err != nil {
 			log.Println("Error encoding JSON response: ", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

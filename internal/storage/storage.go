@@ -226,6 +226,18 @@ func (s *Storage) GetTenantIDByClerkOrgID(clerkOrgID string) (string, error) {
 	return tenant.ID.String(), nil
 }
 
+func (s *Storage) GetClerkOrgIdByTenantID(tenantID string) (string, error) {
+	if tenantID == "" {
+		return "", errors.New("Tried getting Clerk Org ID with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := s.baseDBConnection.Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		log.Println("Error getting Clerk Org ID by Tenant ID:", err)
+		return "", err
+	}
+	return *tenant.ClerkOrganizationId, nil
+}
+
 func (s *Storage) GetTenantConnection(tenantID string) (*TenantStorageConnection, error) {
 	if tenantID == "" {
 		return nil, errors.New("Tried getting DB connection with empty tenantID")

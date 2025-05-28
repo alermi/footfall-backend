@@ -180,8 +180,8 @@ func (s *Storage) GetAllTenantSchemas() ([]string, error) {
 	return tenantSchemas, nil
 }
 
-func (s *Storage) CreateTenant() (string, error) {
-	tenant := &models.Tenant{}
+func (s *Storage) CreateTenant(name string) (string, error) {
+	tenant := &models.Tenant{Name: name}
 	if err := s.baseDBConnection.Create(tenant).Error; err != nil {
 		log.Println("Error creating tenant:", err)
 		return "", err
@@ -189,17 +189,13 @@ func (s *Storage) CreateTenant() (string, error) {
 	return tenant.ID.String(), nil
 }
 
-func (s *Storage) GetAllTenantIDs() ([]string, error) {
+func (s *Storage) GetAllTenants() ([]models.Tenant, error) {
 	var tenants []models.Tenant
 	if err := s.baseDBConnection.Find(&tenants).Error; err != nil {
 		log.Println("Error getting all tenant IDs:", err)
 		return nil, err
 	}
-	tenantIDs := make([]string, len(tenants))
-	for i, tenant := range tenants {
-		tenantIDs[i] = tenant.ID.String()
-	}
-	return tenantIDs, nil
+	return tenants, nil
 }
 
 func (s *Storage) SetClerkOrgID(tenantID string, clerkOrgID string) error {
@@ -236,6 +232,18 @@ func (s *Storage) GetClerkOrgIdByTenantID(tenantID string) (string, error) {
 		return "", err
 	}
 	return *tenant.ClerkOrganizationId, nil
+}
+
+func (s *Storage) GetTenantByClerkOrgID(clerkOrgID string) (*models.Tenant, error) {
+	if clerkOrgID == "" {
+		return nil, errors.New("Tried getting tenant with empty Clerk Org ID")
+	}
+	var tenant models.Tenant
+	if err := s.baseDBConnection.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
+		log.Println("Error getting tenant by Clerk Org ID:", err)
+		return nil, err
+	}
+	return &tenant, nil
 }
 
 func (s *Storage) GetTenantConnection(tenantID string) (*TenantStorageConnection, error) {

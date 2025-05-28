@@ -43,14 +43,15 @@ func main() {
 	devutils.SeedTenants(storage, storage.SecretsStorage)
 
 	//TODO:Remove
-	tenantIDs, err := storage.GetAllTenantIDs()
+	tenants, err := storage.GetAllTenants()
 	if err != nil {
 		log.Panicf("Error on get all tenant ids. Code: %v", err)
 	}
-	log.Printf("Tenant ids: %v", tenantIDs)
+	log.Printf("Tenants: %v", tenants)
 	//TODO:Remove
-	for _, id := range tenantIDs {
-		_, err := storage.AddTenantConnection(id)
+	for _, tenant := range tenants {
+		id := tenant.ID
+		_, err := storage.AddTenantConnection(id.String())
 		if err != nil {
 			log.Println("WARNING: Error on add tenant connection. Code: %v", err)
 			continue
@@ -89,8 +90,13 @@ func main() {
 		corsMiddleware(auth.WithHeaderAuthorization()(protectedHandler)),
 	)
 	mux.Handle(
-		"GET /get_tenant_id",
-		corsMiddleware(auth.WithHeaderAuthorization()(getTenantIDHandler(storage))),
+		"GET /get_tenant",
+		corsMiddleware(auth.WithHeaderAuthorization()(getTenantHandler(storage))),
+	)
+
+	mux.Handle(
+		"GET /get_all_tenants",
+		corsMiddleware(auth.WithHeaderAuthorization()(getAllTenantsHandler(storage))),
 	)
 
 	log.Println("Listening on port 3001")
@@ -161,6 +167,10 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
 		}
+		isUserAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
+		if err != nil {
+			log.Println("Error checking user admin status: ", err)
+		}
 
 		isUserMember, err := auth.CheckIfUserIsMemberOfOrganization(orgId, usr.ID)
 		if err != nil {
@@ -168,7 +178,8 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
 		}
-		if !isUserMember {
+
+		if !isUserMember && !isUserAdmin {
 			log.Println("User is not a member of the organization")
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
@@ -236,7 +247,7 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
-func getTenantIDHandler(storage *storage.Storage) http.HandlerFunc {
+func getTenantHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := clerk.SessionClaimsFromContext(r.Context())
 		if !ok {
@@ -270,7 +281,7 @@ func getTenantIDHandler(storage *storage.Storage) http.HandlerFunc {
 			return
 		}
 
-		tenantID, err := storage.GetTenantIDByClerkOrgID(clerkOrgID)
+		tenant, err := storage.GetTenantByClerkOrgID(clerkOrgID)
 		if err != nil {
 			log.Println("Error fetching tenant ID: ", err)
 			http.Error(w, `{"error": "could not find tenant for the organization"}`, http.StatusNotFound)
@@ -278,14 +289,50 @@ func getTenantIDHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		response := struct {
-			TenantID string `json:"tenant_id"`
-		}{
-			TenantID: tenantID,
+		jsonEncoder := json.NewEncoder(w)
+		if err := jsonEncoder.Encode(tenant); err != nil {
+			log.Println("Error encoding JSON response: ", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+}
+
+func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := clerk.SessionClaimsFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
 		}
 
+		usr, err := user.Get(r.Context(), claims.Subject)
+		if err != nil || usr == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		isSystemAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
+		if err != nil {
+			log.Println("Error checking if user is system admin: ", err)
+			http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
+			return
+		}
+		if !isSystemAdmin {
+			http.Error(w, `{"error": "user not authorized to access all tenants"}`, http.StatusForbidden)
+			return
+		}
+		tenants, err := storage.GetAllTenants()
+		if err != nil {
+			log.Println("Error fetching all tenants: ", err)
+			http.Error(w, `{"error": "could not fetch tenants"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
-		if err := jsonEncoder.Encode(response); err != nil {
+		if err := jsonEncoder.Encode(tenants); err != nil {
 			log.Println("Error encoding JSON response: ", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

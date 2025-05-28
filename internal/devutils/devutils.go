@@ -23,13 +23,13 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 	org1ID, _ := os.LookupEnv("CLERK_ORG_1_ID")
 	org2ID, _ := os.LookupEnv("CLERK_ORG_2_ID")
 
-	tenantId1, err := storage.CreateTenant()
+	tenantId1, err := storage.CreateTenant("Tenant 1")
 	if err != nil {
 		log.Println("Error on create tenant: ", err)
 		return
 	}
 
-	tenantId2, err := storage.CreateTenant()
+	tenantId2, err := storage.CreateTenant("Tenant 2")
 	if err != nil {
 		log.Println("Error on create tenant: ", err)
 		return

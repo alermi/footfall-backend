@@ -47,3 +47,17 @@ func CheckIfUserIsMemberOfOrganization(organizationID string, userID string) (bo
 	return false, nil
 
 }
+
+func CheckIfUserIsSystemAdmin(userID string) (bool, error) {
+	systemAdminOrganizationID := os.Getenv("SYSTEM_ADMIN_ORG_ID")
+	if systemAdminOrganizationID == "" {
+		log.Panic("SYSTEM_ADMIN_ORG_ID environment variable is not set")
+	}
+
+	isMember, err := CheckIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
+	if err != nil {
+		log.Printf("Error checking if user is system admin: %v", err)
+		return false, err
+	}
+	return isMember, nil
+}

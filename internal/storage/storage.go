@@ -180,13 +180,13 @@ func (s *Storage) GetAllTenantSchemas() ([]string, error) {
 	return tenantSchemas, nil
 }
 
-func (s *Storage) CreateTenant(name string) (string, error) {
+func (s *Storage) CreateTenant(name string) (*models.Tenant, error) {
 	tenant := &models.Tenant{Name: name}
 	if err := s.baseDBConnection.Create(tenant).Error; err != nil {
 		log.Println("Error creating tenant:", err)
-		return "", err
+		return nil, err
 	}
-	return tenant.ID.String(), nil
+	return tenant, nil
 }
 
 func (s *Storage) GetAllTenants() ([]models.Tenant, error) {

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"go-listen/internal/storage"
 	"log"
 	"net/http"
 	"os"
@@ -29,7 +30,7 @@ func WithHeaderAuthorization() func(http.Handler) http.Handler {
 }
 
 // TODO: Validate that this function works as expected
-func CheckIfUserIsMemberOfOrganization(organizationID string, userID string) (bool, error) {
+func checkIfUserIsMemberOfOrganization(organizationID string, userID string) (bool, error) {
 	params := &organizationmembership.ListParams{
 		OrganizationID: organizationID,
 		UserIDs:        []string{userID},
@@ -54,9 +55,47 @@ func CheckIfUserIsSystemAdmin(userID string) (bool, error) {
 		log.Panic("SYSTEM_ADMIN_ORG_ID environment variable is not set")
 	}
 
-	isMember, err := CheckIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
+	isMember, err := checkIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
+		return false, err
+	}
+	return isMember, nil
+}
+
+func CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error) {
+	isSysAdmin, err := CheckIfUserIsSystemAdmin(userID)
+	if err != nil {
+		log.Printf("Error checking if user is system admin: %v", err)
+		return false, errors.New("User access could not be verified")
+	}
+	if isSysAdmin {
+		return true, nil
+	}
+	//This has to be after the admin bypass because the clerk org might not have been created yet
+	tenantOrganizationID, err := storage.GetClerkOrgIdByTenantID(tenantID)
+
+	isMember, err := checkIfUserIsMemberOfOrganization(tenantOrganizationID, userID)
+	if err != nil {
+		log.Printf("Error checking if user has access to tenant: %v", err)
+		return false, err
+	}
+	return isMember, nil
+}
+
+func CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error) {
+	isSysAdmin, err := CheckIfUserIsSystemAdmin(userID)
+	if err != nil {
+		log.Printf("Error checking if user is system admin: %v", err)
+		return false, errors.New("User access could not be verified")
+	}
+	if isSysAdmin {
+		return true, nil
+	}
+
+	isMember, err := checkIfUserIsMemberOfOrganization(organizationID, userID)
+	if err != nil {
+		log.Printf("Error checking if user has access to organization: %v", err)
 		return false, err
 	}
 	return isMember, nil

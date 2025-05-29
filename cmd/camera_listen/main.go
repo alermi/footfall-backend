@@ -8,6 +8,7 @@ import (
 	"go-listen/internal/devutils"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
+	"go-listen/internal/tenantmanager"
 	"log"
 	"net/http"
 	"os"
@@ -84,19 +85,24 @@ func main() {
 	}
 	corsMiddleware := createCORSMiddleware()
 	mux := http.NewServeMux()
-	protectedHandler := getProtectedRouteHandler(storage)
+	protectedHandler := getActivityDataHandler(storage)
 	mux.Handle(
 		"GET /daily_cross_counts",
 		corsMiddleware(auth.WithHeaderAuthorization()(protectedHandler)),
 	)
 	mux.Handle(
 		"GET /get_tenant",
-		corsMiddleware(auth.WithHeaderAuthorization()(getTenantHandler(storage))),
+		corsMiddleware(auth.WithHeaderAuthorization()(getTenantByClerkIdHandler(storage))),
 	)
 
 	mux.Handle(
 		"GET /get_all_tenants",
 		corsMiddleware(auth.WithHeaderAuthorization()(getAllTenantsHandler(storage))),
+	)
+
+	mux.Handle(
+		"POST /create_tenant",
+		corsMiddleware(auth.WithHeaderAuthorization()(createTenantHandler(storage))),
 	)
 
 	log.Println("Listening on port 3001")
@@ -139,7 +145,7 @@ func getAllowedOrigins() []string {
 	return strings.Split(allowedOriginsEnv, ",")
 }
 
-func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
+func getActivityDataHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := clerk.SessionClaimsFromContext(r.Context())
 		if !ok {
@@ -161,27 +167,15 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 			return
 		}
 
-		orgId, err := storage.GetClerkOrgIdByTenantID(tenantId)
+		userHasAccess, err := auth.CheckUserAccessToTenant(storage, usr.ID, tenantId)
 		if err != nil {
-			log.Println("Error fetching organization ID: ", err)
-			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			log.Println("Error checking user access to tenant: ", err)
+			http.Error(w, "Error checking user access", http.StatusInternalServerError)
 			return
 		}
-		isUserAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
-		if err != nil {
-			log.Println("Error checking user admin status: ", err)
-		}
-
-		isUserMember, err := auth.CheckIfUserIsMemberOfOrganization(orgId, usr.ID)
-		if err != nil {
-			log.Println("Error checking user membership: ", err)
-			http.Error(w, "Error fetching data", http.StatusInternalServerError)
-			return
-		}
-
-		if !isUserMember && !isUserAdmin {
-			log.Println("User is not a member of the organization")
-			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+		if !userHasAccess {
+			log.Println("User does not have access to tenant: ", tenantId)
+			http.Error(w, "User does not have access to this tenant", http.StatusForbidden)
 			return
 		}
 
@@ -247,7 +241,7 @@ func getProtectedRouteHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
-func getTenantHandler(storage *storage.Storage) http.HandlerFunc {
+func getTenantByClerkIdHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := clerk.SessionClaimsFromContext(r.Context())
 		if !ok {
@@ -269,15 +263,15 @@ func getTenantHandler(storage *storage.Storage) http.HandlerFunc {
 			return
 		}
 
-		isUserMember, err := auth.CheckIfUserIsMemberOfOrganization(clerkOrgID, usr.ID)
+		userHasAccess, err := auth.CheckUserAccessToClerkOrganization(clerkOrgID, usr.ID)
 		if err != nil {
-			log.Println("Error checking user membership: ", err)
-			http.Error(w, `{"error": "error checking organization membership"}`, http.StatusInternalServerError)
+			log.Println("Error checking user access to tenant: ", err)
+			http.Error(w, "Error checking user access", http.StatusInternalServerError)
 			return
 		}
-
-		if !isUserMember {
-			http.Error(w, `{"error": "user not authorized for this organization"}`, http.StatusForbidden)
+		if !userHasAccess {
+			log.Println("User does not have access to organization: ", clerkOrgID)
+			http.Error(w, `{"error": "user does not have access to this organization"}`, http.StatusForbidden)
 			return
 		}
 
@@ -337,5 +331,56 @@ func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+	}
+}
+
+func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		log.Println("Creating tenant...")
+		claims, ok := clerk.SessionClaimsFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		usr, err := user.Get(r.Context(), claims.Subject)
+		if err != nil || usr == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+		isSystemAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
+		if err != nil {
+			log.Println("Error checking if user is system admin: ", err)
+			http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
+			return
+		}
+		if !isSystemAdmin {
+			http.Error(w, `{"error": "user not authorized to create tenants"}`, http.StatusForbidden)
+			return
+		}
+		tenantName := r.URL.Query().Get("tenant_name")
+		if tenantName == "" {
+			http.Error(w, `{"error": "missing tenant_name parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		tenant, err := tenantmanager.InitializeTenant(tenantName, storage)
+		if err != nil {
+			log.Println("Error creating tenant: ", err)
+			http.Error(w, `{"error": "could not create tenant"}`, http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		jsonEncoder := json.NewEncoder(w)
+		if err := jsonEncoder.Encode(tenant); err != nil {
+			log.Println("Error encoding JSON response: ", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		log.Printf("Tenant created successfully: %v", tenant)
 	}
 }

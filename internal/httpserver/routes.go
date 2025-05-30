@@ -14,10 +14,15 @@ import (
 )
 
 func addRoutes(mux *http.ServeMux, storage *storage.Storage) {
+	adminMiddleware := auth.WithAdminAuthorization()
+
+	// Regular routes with standard authentication
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage))
-	mux.Handle("GET /get_all_tenants", getAllTenantsHandler(storage))
-	mux.Handle("POST /create_tenant", createTenantHandler(storage))
+
+	// Routes that need admin access
+	mux.Handle("GET /get_all_tenants", adminMiddleware(getAllTenantsHandler(storage)))
+	mux.Handle("POST /create_tenant", adminMiddleware(createTenantHandler(storage)))
 }
 
 func getActivityDataHandler(storage *storage.Storage) http.HandlerFunc {
@@ -169,30 +174,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage) http.HandlerFunc {
 
 func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		claims, ok := clerk.SessionClaimsFromContext(r.Context())
-		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error": "unauthorized"}`))
-			return
-		}
-
-		usr, err := user.Get(r.Context(), claims.Subject)
-		if err != nil || usr == nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error": "unauthorized"}`))
-			return
-		}
-
-		isSystemAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
-		if err != nil {
-			log.Println("Error checking if user is system admin: ", err)
-			http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
-			return
-		}
-		if !isSystemAdmin {
-			http.Error(w, `{"error": "user not authorized to access all tenants"}`, http.StatusForbidden)
-			return
-		}
+		// Admin check is now handled by middleware
 		tenants, err := storage.GetAllTenants()
 		if err != nil {
 			log.Println("Error fetching all tenants: ", err)
@@ -212,29 +194,7 @@ func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
 func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		log.Println("Creating tenant...")
-		claims, ok := clerk.SessionClaimsFromContext(r.Context())
-		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error": "unauthorized"}`))
-			return
-		}
-
-		usr, err := user.Get(r.Context(), claims.Subject)
-		if err != nil || usr == nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error": "unauthorized"}`))
-			return
-		}
-		isSystemAdmin, err := auth.CheckIfUserIsSystemAdmin(usr.ID)
-		if err != nil {
-			log.Println("Error checking if user is system admin: ", err)
-			http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
-			return
-		}
-		if !isSystemAdmin {
-			http.Error(w, `{"error": "user not authorized to create tenants"}`, http.StatusForbidden)
-			return
-		}
+		// Admin check is now handled by middleware
 		tenantName := r.URL.Query().Get("tenant_name")
 		if tenantName == "" {
 			http.Error(w, `{"error": "missing tenant_name parameter"}`, http.StatusBadRequest)

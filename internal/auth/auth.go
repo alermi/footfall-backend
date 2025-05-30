@@ -12,6 +12,7 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/organizationmembership"
 
 	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
 func Initialize() error {
@@ -27,6 +28,41 @@ func Initialize() error {
 
 func WithHeaderAuthorization() func(http.Handler) http.Handler {
 	return clerkhttp.WithHeaderAuthorization()
+}
+
+// WithAdminAuthorization creates a middleware that checks if the current user is a system admin
+// and returns a 403 Forbidden status if they are not
+func WithAdminAuthorization() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims, ok := clerk.SessionClaimsFromContext(r.Context())
+			if !ok {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"error": "unauthorized"}`))
+				return
+			}
+
+			usr, err := user.Get(r.Context(), claims.Subject)
+			if err != nil || usr == nil {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"error": "unauthorized"}`))
+				return
+			}
+
+			isSystemAdmin, err := CheckIfUserIsSystemAdmin(usr.ID)
+			if err != nil {
+				log.Println("Error checking if user is system admin: ", err)
+				http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
+				return
+			}
+			if !isSystemAdmin {
+				http.Error(w, `{"error": "user not authorized for this action"}`, http.StatusForbidden)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // TODO: Validate that this function works as expected

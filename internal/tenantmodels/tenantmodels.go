@@ -15,6 +15,10 @@ type Camera struct {
 	//TODO: Add detect type?
 	CameraGroupingId uint            `gorm:"not null"`
 	CameraGrouping   *CameraGrouping `gorm:"not null"`
+	DdnsIdServerAddr string          `gorm:"not null"`
+	P2pType          string          `gorm:"not null"`
+	OemType          string          `gorm:"not null"`
+	Protocol         string          `gorm:"not null"`
 }
 
 type CameraDailyCrossCount struct {

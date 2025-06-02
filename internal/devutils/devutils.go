@@ -95,12 +95,20 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 		P2pId:            id1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
+		DdnsIdServerAddr: "",
+		P2pType:          "tutk",
+		OemType:          "default",
+		Protocol:         "https",
 	})
 
 	tenant2Storage.InsertCamera(&tenantmodels.Camera{
 		P2pId:            id2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
+		DdnsIdServerAddr: "",
+		P2pType:          "tutk",
+		OemType:          "default",
+		Protocol:         "https",
 	})
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")

@@ -56,7 +56,7 @@ func (ch *CameraHandler) Connect(username string, password string) error {
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(ch.camera, loginChannel)
 	//TODO: Reconsider initializing the context here
-	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, "", "tutk", "default", "https", 0)
+	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol, 0)
 	if err != nil {
 		return err
 	}

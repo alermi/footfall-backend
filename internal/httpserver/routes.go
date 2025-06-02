@@ -285,13 +285,6 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 		//TODO: Check for connection errors before inserting the camera
 
-		err = storage.SecretsStorage.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
-		if err != nil {
-			log.Println("Error storing camera credentials: ", err)
-			http.Error(w, `{"error": "could not store camera credentials"}`, http.StatusInternalServerError)
-			return
-		}
-
 		err = tenantConnection.InsertCamera(&tenantmodels.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
@@ -307,9 +300,22 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, `{"error": "could not insert camera"}`, http.StatusInternalServerError)
 			return
 		}
+
+		//TODO: Probably insert or OVERWRITE the credentials if it already exists
+		err = storage.SecretsStorage.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
+		if err != nil {
+			//TODO: Roll back camera insertion if this fails
+			//TODO: Make sure we are separating tenants in secrets storage so that they cannot
+			// overwrite each other's credentials
+			log.Println("Error storing camera credentials: ", err)
+			http.Error(w, `{"error": "could not store camera credentials"}`, http.StatusInternalServerError)
+			return
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Camera parameters and credentials stored successfully"}`))
+		log.Printf("Camera %v added successfully to tenant %v", cameraReq.P2PID, cameraReq.TenantID)
 	}
 }
 

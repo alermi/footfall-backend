@@ -75,9 +75,6 @@ func main() {
 		}
 
 	}
-	if err := deviceCommunicator.Uninit(); err != nil {
-		log.Println("Error on uninit SDK. Code: %v", err)
-	}
 
 	mux := httpserver.NewServer(storage)
 	log.Println("Listening on port 3001")

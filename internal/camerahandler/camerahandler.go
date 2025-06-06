@@ -52,52 +52,63 @@ func (ch *CameraHandler) GetCameraModel() tenantmodels.Camera {
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func (ch *CameraHandler) Connect(username string, password string) error {
+func (ch *CameraHandler) Connect(ctx context.Context, username string, password string) error {
+	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(ch.camera, loginChannel)
 	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol, 0)
 	if err != nil {
+		log.Println("Error on DeviceLogin: ", err)
 		return err
 	}
-	loginResponse := <-loginChannel
-	if loginResponse.err != nil {
-		return err
-	}
-	connectionInfo := loginResponse.connectionInfo
-	if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
-		return errors.New("Invalid ConnectionCallbackInfo")
-	}
-	channelInfo := connectionInfo.ChannelInfo
-	if channelInfo.Data.Param.Type != "array" {
-		return errors.New("ChannelInfo type is not array")
-	}
-	channels := channelInfo.Data.Param.Items
-	if len(channels) == 0 {
-		return errors.New("No channels found")
-	}
+	select {
+	case <-timeoutContext.Done():
+		log.Println("Context timed out while waiting for login response")
+		return errors.New("Login timed out")
+	case loginResponse := <-loginChannel:
+		// Successfully received login response
+		log.Println("Login response received")
+		if loginResponse.err != nil {
+			log.Println("Error in login response: ", loginResponse.err)
+			return loginResponse.err
+		}
+		connectionInfo := loginResponse.connectionInfo
+		if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
+			return errors.New("Invalid ConnectionCallbackInfo")
+		}
+		channelInfo := connectionInfo.ChannelInfo
+		if channelInfo.Data.Param.Type != "array" {
+			return errors.New("ChannelInfo type is not array")
+		}
+		channels := channelInfo.Data.Param.Items
+		if len(channels) == 0 {
+			return errors.New("No channels found")
+		}
 
-	//TODO: Figure out the channel
+		//TODO: Figure out the channel
 
-	//TODO: Remove
-	if len(channels) > 1 {
-		// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
-		return errors.New("More than one channel found")
+		//TODO: Remove
+		if len(channels) > 1 {
+			// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
+			return errors.New("More than one channel found")
+		}
+
+		//TODO: Are we even supposed to send this to all channels? What even are channels?
+		//TODO: Handle if there are more than one channel and if it is not CH1
+		channel := channels[0]
+
+		// for _, channel := range channels {
+		ch.channelName = channel.Channel
+
+		if ch.channelName != "CH1" {
+			log.Println("WARNING: Channel is not CH1: " + ch.channelName)
+		}
+		ch.connectionInfo = &loginResponse.connectionInfo
+
+		return nil
 	}
-
-	//TODO: Are we even supposed to send this to all channels? What even are channels?
-	//TODO: Handle if there are more than one channel and if it is not CH1
-	channel := channels[0]
-
-	// for _, channel := range channels {
-	ch.channelName = channel.Channel
-
-	if ch.channelName != "CH1" {
-		log.Println("WARNING: Channel is not CH1: " + ch.channelName)
-	}
-	ch.connectionInfo = &loginResponse.connectionInfo
-
-	return nil
 }
 
 type LoginResponse struct {
@@ -115,18 +126,15 @@ func createConnectionCallbackFunc(camera *tenantmodels.Camera, loginChannel chan
 			log.Println("Failed to parse the param: ", param)
 			return
 		}
+		log.Println("Connection response status: ", connectionResponse.Status)
 		switch connectionResponse.Status {
 		case "p2p mode":
-			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "relay mode":
-			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "lan mode":
-			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "none mode":
-			log.Println("Connection response status: ", connectionResponse.Status)
 			//TODO: Handle
 		case "success":
 			// 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.

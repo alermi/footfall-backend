@@ -196,7 +196,7 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 		return err
 
 	}
-	log.Println("DeviceLogin successful")
+	log.Println("DeviceLogin called successfully")
 	return nil
 }
 
@@ -219,7 +219,7 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 		log.Println("Error on DeviceLogout:", err)
 		return err
 	}
-	log.Println("DeviceLogout successful")
+	log.Println("DeviceLogout called successfully")
 	return nil
 }
 

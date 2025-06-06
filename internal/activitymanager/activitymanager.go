@@ -73,8 +73,10 @@ func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.Ca
 	if err != nil {
 		return err
 	}
-	if err := cameraHandler.Connect(username, password); err != nil {
+	//TODO: Probably get this context from the caller
+	if err := cameraHandler.Connect(context.Background(), username, password); err != nil {
 		log.Printf("Error on camera connect: %v", err)
+		//TODO: Handle
 	}
 	defer cameraHandler.Disconnect()
 	am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross In")

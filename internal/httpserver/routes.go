@@ -1,8 +1,12 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"go-listen/internal/auth"
+	"go-listen/internal/camerahandler"
+	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
 	"go-listen/internal/tenantmodels"
@@ -174,6 +178,24 @@ func getTenantByClerkIdHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
+// TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
+func checkCameraConnection(camera *tenantmodels.Camera, username string, password string) error {
+	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
+	deviceCommunicator := rssdkwrapper.SDKWrapper{}
+	if !deviceCommunicator.IsInitialized() {
+		return errors.New("device communicator is not initialized")
+	}
+	cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
+	err := cameraHandler.Connect(context.Background(), username, password)
+	if err != nil {
+		log.Printf("Error on camera connect: %v", err)
+		return err
+	}
+	defer cameraHandler.Disconnect()
+	log.Println("Camera connection successful")
+	return nil
+
+}
 func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		log.Println("Adding camera...")
@@ -191,7 +213,7 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		// Parse JSON request body
-		type CameraRequest struct {
+		type AddCameraRequest struct {
 			TenantID         string `json:"tenant_id"`
 			P2PID            string `json:"p2p_id"`
 			Port             int    `json:"port"`
@@ -204,7 +226,7 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 			Password         string `json:"password"`
 		}
 
-		var cameraReq CameraRequest
+		var cameraReq AddCameraRequest
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&cameraReq); err != nil {
 			log.Println("Error parsing request body:", err)
@@ -283,7 +305,23 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
 			return
 		}
-		//TODO: Check for connection errors before inserting the camera
+
+		err = checkCameraConnection(&tenantmodels.Camera{
+			P2pId:            cameraReq.P2PID,
+			Port:             cameraReq.Port,
+			CameraGroupingId: cameraReq.CameraGroupingID,
+			DdnsIdServerAddr: cameraReq.DdnsIDServerAddr,
+			P2pType:          cameraReq.P2PType,
+			OemType:          cameraReq.OemType,
+			Protocol:         cameraReq.Protocol,
+		}, cameraReq.Username, cameraReq.Password)
+
+		if err != nil {
+			log.Println("Error connecting to camera: ", err)
+			http.Error(w, `{"error": "could not connect to camera"}`, http.StatusInternalServerError)
+			return
+		}
+		log.Println("Camera connection successful, storing camera...")
 
 		err = tenantConnection.InsertCamera(&tenantmodels.Camera{
 			P2pId:            cameraReq.P2PID,

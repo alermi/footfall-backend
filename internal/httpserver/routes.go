@@ -6,10 +6,10 @@ import (
 	"errors"
 	"go-listen/internal/auth"
 	"go-listen/internal/camerahandler"
+	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
-	"go-listen/internal/tenantmodels"
 	"log"
 	"net/http"
 
@@ -179,7 +179,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage) http.HandlerFunc {
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func checkCameraConnection(camera *tenantmodels.Camera, username string, password string) error {
+func checkCameraConnection(camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 	deviceCommunicator := rssdkwrapper.SDKWrapper{}
 	if !deviceCommunicator.IsInitialized() {
@@ -306,7 +306,7 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 			return
 		}
 
-		err = checkCameraConnection(&tenantmodels.Camera{
+		err = checkCameraConnection(&models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,
@@ -323,7 +323,7 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 		log.Println("Camera connection successful, storing camera...")
 
-		err = tenantConnection.InsertCamera(&tenantmodels.Camera{
+		err = tenantConnection.InsertCamera(&models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,

@@ -3,8 +3,8 @@ package activitymanager
 import (
 	"context"
 	"go-listen/internal/camerahandler"
+	"go-listen/internal/models"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmodels"
 	"log"
 	"sync"
 	"time"
@@ -23,11 +23,11 @@ func NewActivityManager(storage *storage.TenantStorageConnection, secretsStorage
 }
 
 // End Date exclusive, start date inclusive
-// func (am *ActivityManager) FetchMissingActivityData(camera *tenantmodels.Camera, username string, password string, startDate civil.Date, endDate civil.Date, detectionType string, storage *storage.Storage) error {
+// func (am *ActivityManager) FetchMissingActivityData(camera *models.Camera, username string, password string, startDate civil.Date, endDate civil.Date, detectionType string, storage *storage.Storage) error {
 // }
 
 // End Date exclusive, start date inclusive
-func (am *ActivityManager) findFilledDates(camera *tenantmodels.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
+func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
 	foundCounts, err := am.storage.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func (am *ActivityManager) findFilledDates(camera *tenantmodels.Camera, startDat
 }
 
 // End Date exclusive, start date inclusive
-func (am *ActivityManager) findMissingDates(camera *tenantmodels.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
+func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
 	filledDates, err := am.findFilledDates(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 			if end > len(missingDates) {
 				end = len(missingDates)
 			}
-			collectedCrossCounts := make([]*tenantmodels.CameraDailyCrossCount, 0, end-j)
+			collectedCrossCounts := make([]*models.CameraDailyCrossCount, 0, end-j)
 			wg := new(sync.WaitGroup)
 			for l, date := range missingDates[j:end] {
 				wg.Add(1)
@@ -140,7 +140,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 						return
 					}
 					crossCountCollectorMutex.Lock()
-					collectedCrossCounts = append(collectedCrossCounts, &tenantmodels.CameraDailyCrossCount{
+					collectedCrossCounts = append(collectedCrossCounts, &models.CameraDailyCrossCount{
 						CameraId:      cameraId,
 						CrossType:     crossType,
 						DetectionType: detectionType,
@@ -190,7 +190,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.TenantStorageConnection) error {
 	//TODO: Validate all the inputs including the array length
 	// return nil
-	dbCrossCountModel := tenantmodels.CameraDailyCrossCount{
+	dbCrossCountModel := models.CameraDailyCrossCount{
 		CameraId:      cameraId,
 		CrossType:     crossType,
 		DetectionType: detectionType,

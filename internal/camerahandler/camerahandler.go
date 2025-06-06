@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/tenantmodels"
+	"go-listen/internal/models"
 	"io"
 	"log"
 	"net/http"
@@ -28,14 +28,14 @@ type DeviceCommunicator interface {
 }
 
 type CameraHandler struct {
-	camera         *tenantmodels.Camera
+	camera         *models.Camera
 	communicator   DeviceCommunicator
 	deviceId       uintptr
 	connectionInfo *ConnectionCallbackInfo
 	channelName    string
 }
 
-func NewCameraHandler(camera *tenantmodels.Camera, communicator DeviceCommunicator) *CameraHandler {
+func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }
@@ -47,7 +47,7 @@ func NewCameraHandler(camera *tenantmodels.Camera, communicator DeviceCommunicat
 	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
-func (ch *CameraHandler) GetCameraModel() tenantmodels.Camera {
+func (ch *CameraHandler) GetCameraModel() models.Camera {
 	return *ch.camera
 }
 
@@ -56,7 +56,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	loginChannel := make(chan LoginResponse)
-	connectionCallbackFunc := createConnectionCallbackFunc(ch.camera, loginChannel)
+	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
 	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol, 0)
 	if err != nil {
@@ -117,7 +117,7 @@ type LoginResponse struct {
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func createConnectionCallbackFunc(camera *tenantmodels.Camera, loginChannel chan LoginResponse) ConnectionCallbackFunc {
+func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in

@@ -1,8 +1,8 @@
 package devutils
 
 import (
+	"go-listen/internal/models"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmodels"
 	"log"
 	"os"
 	"strconv"
@@ -80,10 +80,10 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 	port1IntValue, _ := strconv.Atoi(port1)
 	port2IntValue, _ := strconv.Atoi(port2)
 
-	org1Grouping1 := &tenantmodels.CameraGrouping{
+	org1Grouping1 := &models.CameraGrouping{
 		Name: "Org 1 Building 1",
 	}
-	org2Grouping1 := &tenantmodels.CameraGrouping{
+	org2Grouping1 := &models.CameraGrouping{
 		Name: "Org 2 Building 1",
 	}
 
@@ -91,7 +91,7 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 
 	tenant2Storage.InsertCameraGrouping(org2Grouping1)
 
-	tenant1Storage.InsertCamera(&tenantmodels.Camera{
+	tenant1Storage.InsertCamera(&models.Camera{
 		P2pId:            id1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
@@ -101,7 +101,7 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 		Protocol:         "https",
 	})
 
-	tenant2Storage.InsertCamera(&tenantmodels.Camera{
+	tenant2Storage.InsertCamera(&models.Camera{
 		P2pId:            id2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,

@@ -14,12 +14,11 @@ import (
 )
 
 type ActivityManager struct {
-	storage        *storage.TenantStorageConnection
-	secretsStorage *storage.SecretsStorage
+	tenantStorage *storage.TenantStorageConnection
 }
 
-func NewActivityManager(storage *storage.TenantStorageConnection, secretsStorage *storage.SecretsStorage) *ActivityManager {
-	return &ActivityManager{storage, secretsStorage}
+func NewActivityManager(storage *storage.TenantStorageConnection) *ActivityManager {
+	return &ActivityManager{storage}
 }
 
 // End Date exclusive, start date inclusive
@@ -28,7 +27,7 @@ func NewActivityManager(storage *storage.TenantStorageConnection, secretsStorage
 
 // End Date exclusive, start date inclusive
 func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
-	foundCounts, err := am.storage.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
+	foundCounts, err := am.tenantStorage.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +68,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string) error {
 	camera := cameraHandler.GetCameraModel()
 
-	username, password, err := am.secretsStorage.GetCameraCredentials(camera.P2pId)
+	username, password, err := am.tenantStorage.GetCameraCredentials(camera.P2pId)
 	if err != nil {
 		return err
 	}
@@ -157,7 +156,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 			log.Println("Inserting for dates: ", missingDates[j:end])
 			//TODO: Dont make the rest of the flow to wait for this to finish
 			//Be careful. There might be null values in the slice, for those dates that were not fetched successfully
-			if err := am.storage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
+			if err := am.tenantStorage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
 				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
 				//TODO: Handle this error better
 			}

@@ -340,7 +340,7 @@ func addCameraHandler(storage *storage.Storage) http.HandlerFunc {
 		}
 
 		//TODO: Probably insert or OVERWRITE the credentials if it already exists
-		err = storage.SecretsStorage.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
+		err = tenantConnection.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
 		if err != nil {
 			//TODO: Roll back camera insertion if this fails
 			//TODO: Make sure we are separating tenants in secrets storage so that they cannot

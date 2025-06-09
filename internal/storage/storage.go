@@ -15,8 +15,6 @@ import (
 	"gorm.io/gorm/schema"
 )
 
-const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
-
 // TODO: Probably add context and timeout to all these functions that call the db or infisical
 type Storage struct {
 	baseDBConnection            *gorm.DB
@@ -110,7 +108,6 @@ func (s *Storage) CreateBaseSchema() error {
 	return s.createSchema(s.baseSchemaName)
 }
 
-// TODO: Do this when creating the tenant connection maybe?
 func (s *Storage) CreateSchemaForTenant(tenantId string) error {
 	schemaName := getSchemaNameFromTenantID(tenantId)
 	return s.createSchema(schemaName)
@@ -296,7 +293,7 @@ func (s *Storage) AddTenantConnection(tenantID string) (*TenantStorageConnection
 		return nil, errors.New("DSN not found in environment variables")
 	}
 
-	tenantDBConnection, err := NewTenantStorageConnection(tenantID, dsn)
+	tenantDBConnection, err := NewTenantStorageConnection(tenantID, dsn, s.SecretsStorage)
 	if err != nil {
 		log.Println("Error creating tenant DB connection:", err)
 		return nil, err
@@ -335,17 +332,17 @@ func (s *Storage) MigrateBaseSchema() {
 	)
 }
 
-// TODO: Delete
-func (s *Storage) MigrateConnectedTenantSchemas() {
-	//TODO: Probably don't migrate the connection map. Not likely to have a connection map at the time of migration as the app wouldnt be running.
-	s.tenantDBConnectionsMapMutex.Lock()
-	defer s.tenantDBConnectionsMapMutex.Unlock()
+// // TODO: Delete
+// func (s *Storage) MigrateConnectedTenantSchemas() {
+// 	//TODO: Probably don't migrate the connection map. Not likely to have a connection map at the time of migration as the app wouldnt be running.
+// 	s.tenantDBConnectionsMapMutex.Lock()
+// 	defer s.tenantDBConnectionsMapMutex.Unlock()
 
-	for _, tenantDBConnection := range s.tenantDBConnectionsMap {
-		err := tenantDBConnection.MigrateDB()
-		if err != nil {
-			log.Panic("Error on migrate DB. Code: %v", err)
-		}
-	}
-	log.Println("Database migrated successfully.")
-}
+// 	for _, tenantDBConnection := range s.tenantDBConnectionsMap {
+// 		err := tenantDBConnection.MigrateDB()
+// 		if err != nil {
+// 			log.Panic("Error on migrate DB. Code: %v", err)
+// 		}
+// 	}
+// 	log.Println("Database migrated successfully.")
+// }

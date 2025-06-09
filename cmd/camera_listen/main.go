@@ -8,6 +8,7 @@ import (
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
+	"go-listen/internal/tenantmanager"
 	"log"
 	"net/http"
 
@@ -36,23 +37,11 @@ func main() {
 	storage.MigrateBaseSchema()
 	//TODO: Remove
 	devutils.RemoveAllTenantSchemas(storage)
+	devutils.RemoveAllTenantSecretFolders(storage)
 	devutils.SeedTenants(storage, storage.SecretsStorage)
 
-	//TODO:Remove
-	tenants, err := storage.GetAllTenants()
-	if err != nil {
-		log.Panicf("Error on get all tenant ids. Code: %v", err)
-	}
-	log.Printf("Tenants: %v", tenants)
-	//TODO:Remove
-	for _, tenant := range tenants {
-		id := tenant.ID
-		_, err := storage.AddTenantConnection(id.String())
-		if err != nil {
-			log.Println("WARNING: Error on add tenant connection. Code: %v", err)
-			continue
-		}
-	}
+	tenantmanager.ConnectToExistingTenants(storage)
+
 	deviceCommunicator := rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
 		//TODO: Handle this panic
@@ -69,7 +58,7 @@ func main() {
 		for _, camera := range cameras {
 			log.Printf("Camera: %v", camera)
 			cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
-			activitymanager := activitymanager.NewActivityManager(tenantConnection, storage.SecretsStorage)
+			activitymanager := activitymanager.NewActivityManager(tenantConnection)
 			//TODO: Also fetch other types of crossing
 			activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
 		}

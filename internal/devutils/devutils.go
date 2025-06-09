@@ -3,6 +3,7 @@ package devutils
 import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
+	"go-listen/internal/tenantmanager"
 	"log"
 	"os"
 	"strconv"
@@ -23,15 +24,16 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 	org1ID, _ := os.LookupEnv("CLERK_ORG_1_ID")
 	org2ID, _ := os.LookupEnv("CLERK_ORG_2_ID")
 
-	tenant1, err := storage.CreateTenant("Tenant 1")
+	tenant1, err := tenantmanager.InitializeTenant("Tenant 1", storage)
+
 	if err != nil {
-		log.Println("Error on create tenant: ", err)
+		log.Println("Error on initialize tenant 1: ", err)
 		return
 	}
 
-	tenant2, err := storage.CreateTenant("Tenant 2")
+	tenant2, err := tenantmanager.InitializeTenant("Tenant 2", storage)
 	if err != nil {
-		log.Println("Error on create tenant: ", err)
+		log.Println("Error on initialize tenant 2: ", err)
 		return
 	}
 
@@ -41,39 +43,14 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 	storage.SetClerkOrgID(tenantId1, org1ID)
 	storage.SetClerkOrgID(tenantId2, org2ID)
 
-	err = storage.CreateSchemaForTenant(tenantId1)
+	tenant1Storage, err := storage.GetTenantConnection(tenantId1)
 	if err != nil {
-		log.Println("Error on create schema: ", err)
+		log.Println("Error on get tenant 1 connection: ", err)
 		return
 	}
-	log.Println("Schema created: ", tenantId1)
-	tenant1Storage, err := storage.AddTenantConnection(tenantId1)
+	tenant2Storage, err := storage.GetTenantConnection(tenantId2)
 	if err != nil {
-		log.Println("Error on add org connection: ", err)
-		return
-	}
-	//TODO: Remove this
-	err = tenant1Storage.MigrateDB()
-	if err != nil {
-		log.Println("Error on migrate DB: ", err)
-		return
-	}
-
-	err = storage.CreateSchemaForTenant(tenantId2)
-	if err != nil {
-		log.Println("Error on create schema: ", err)
-		return
-	}
-	log.Println("Schema created: ", tenantId2)
-	tenant2Storage, err := storage.AddTenantConnection(tenantId2)
-	if err != nil {
-		log.Println("Error on add org connection: ", err)
-		return
-	}
-	//TODO: Remove this
-	err = tenant2Storage.MigrateDB()
-	if err != nil {
-		log.Println("Error on migrate DB: ", err)
+		log.Println("Error on get tenant 2 connection: ", err)
 		return
 	}
 
@@ -113,13 +90,10 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 	log.Println("Database seeded successfully.")
 	log.Println("Seeding vault...")
 
-	if err := storage.SecretsStorage.ClearCameraCredentials(); err != nil {
-		log.Println("Error while clearing vault:", err)
-	}
-	if err := storage.SecretsStorage.StoreCameraCredentials(id1, username1, password1); err != nil {
+	if err := tenant1Storage.StoreCameraCredentials(id1, username1, password1); err != nil {
 		log.Println("Error while seeding vault:", err)
 	}
-	if err := storage.SecretsStorage.StoreCameraCredentials(id2, username2, password2); err != nil {
+	if err := tenant2Storage.StoreCameraCredentials(id2, username2, password2); err != nil {
 		log.Println("Error while seeding vault:", err)
 	}
 
@@ -170,5 +144,24 @@ func RemoveAllTenantSchemas(storage *storage.Storage) {
 			log.Panicf("Error on delete schema. Code: %v", err)
 		}
 		log.Printf("Schema %s deleted successfully", schema)
+	}
+}
+
+// TODO: Delete
+func RemoveAllTenantSecretFolders(storage *storage.Storage) {
+	folders, err := storage.SecretsStorage.GetAllFoldersInPath("/")
+	if err != nil {
+		log.Printf("Error listing folders: %v", err)
+		return
+	}
+
+	log.Printf("Found %d folders to delete", len(folders))
+	for _, folder := range folders {
+		err = storage.SecretsStorage.DeleteFolder(folder.ID, "/")
+		if err != nil {
+			log.Printf("Error deleting folder %s: %v", folder.Name, err)
+			continue
+		}
+		log.Printf("Folder %s deleted successfully", folder.Name)
 	}
 }

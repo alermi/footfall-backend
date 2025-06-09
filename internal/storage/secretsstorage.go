@@ -7,7 +7,10 @@ import (
 	"sync"
 
 	infisical "github.com/infisical/go-sdk"
+	"github.com/infisical/go-sdk/packages/models"
 )
+
+const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
 
 type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
@@ -26,6 +29,7 @@ func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infis
 		infisicalProjectId:   infisicalProjectId,
 		infisicalUrl:         infisicalUrl,
 		infisicalClientId:    machineClientId,
+		infisicalMutex:       sync.Mutex{},
 	}, nil
 }
 
@@ -44,16 +48,52 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 	return client
 }
 
+func (s *SecretsStorage) CreateTenantFolder(tenantId string) error {
+	return s.createSecretFolder(tenantId, "/")
+}
+
 // TODO: Get rid of this clear!
-func (s *SecretsStorage) ClearCameraCredentials() error {
-	//TODO: Separate the vault into tenants as well
+func (s *SecretsStorage) ClearTenant(tenantId string) error {
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderName:  "cameraCredentials",
+		FolderName:  tenantId,
 		ProjectID:   s.infisicalProjectId,
 		Environment: s.infisicalEnvironment,
 		Path:        "/",
 	})
 	return err
+}
+
+func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, error) {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+
+	folders, err := s.infisicalClient.Folders().List(infisical.ListFoldersOptions{
+		ProjectID:   s.infisicalProjectId,
+		Environment: s.infisicalEnvironment,
+		Path:        path,
+	})
+	if err != nil {
+		log.Printf("Error listing folders in path %s: %v", path, err)
+		return nil, err
+	}
+	return folders, nil
+}
+
+func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
+		FolderID:    folderId,
+		ProjectID:   s.infisicalProjectId,
+		Environment: s.infisicalEnvironment,
+		Path:        path,
+	})
+	if err != nil {
+		log.Printf("Error deleting folder %s: %v", folderId, err)
+		return err
+	}
+	log.Printf("Folder %s deleted successfully", folderId)
+	return nil
 }
 
 //TODO: Find out if we need to close the client
@@ -71,17 +111,18 @@ func (s *SecretsStorage) createSecret(key, value, path string) error {
 	return err
 }
 
-func (s *SecretsStorage) createSecretFolder(name string, path string) {
+func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 
 	//TODO: Check what happens if this already exists
-	s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
+	_, err := s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
 		Name:        name,
-		Path:        CAMERA_CREDENTIALS_FOLDER_PATH,
+		Path:        path,
 		Environment: s.infisicalEnvironment,
 		ProjectID:   s.infisicalProjectId,
 	})
+	return err
 }
 
 func (s *SecretsStorage) getSecret(key, path string) (string, error) {
@@ -97,29 +138,4 @@ func (s *SecretsStorage) getSecret(key, path string) (string, error) {
 		return "", err
 	}
 	return secret.SecretValue, nil
-}
-
-func (s *SecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
-	s.createSecretFolder(p2pId, CAMERA_CREDENTIALS_FOLDER_PATH)
-
-	//TODO: Check what happens if this already exists
-	if err := s.createSecret("username", username, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
-		return err
-	}
-	if err := s.createSecret("password", password, CAMERA_CREDENTIALS_FOLDER_PATH+p2pId); err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *SecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
-	username, err := s.getSecret("username", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	if err != nil {
-		return "", "", err
-	}
-	password, err := s.getSecret("password", CAMERA_CREDENTIALS_FOLDER_PATH+p2pId)
-	if err != nil {
-		return "", "", err
-	}
-	return username, password, nil
 }

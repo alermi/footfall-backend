@@ -2,18 +2,19 @@ package httpserver
 
 import (
 	"go-listen/internal/auth"
+	"go-listen/internal/camerahandler"
 	"go-listen/internal/storage"
 	"net/http"
 	"os"
 	"strings"
 )
 
-func NewServer(storage *storage.Storage) http.Handler {
+func NewServer(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator) http.Handler {
 	corsMiddleware := createCORSMiddleware()
 	headerAuthorizationMiddleware := auth.WithHeaderAuthorization()
 
 	mux := http.NewServeMux()
-	addRoutes(mux, storage)
+	addRoutes(mux, storage, deviceCommunicator)
 	var handler http.Handler = mux
 
 	handler = corsMiddleware(handler)

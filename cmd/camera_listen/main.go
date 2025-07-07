@@ -1,9 +1,7 @@
 package main
 
 import (
-	"go-listen/internal/activitymanager"
 	"go-listen/internal/auth"
-	"go-listen/internal/camerahandler"
 	"go-listen/internal/devutils"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
@@ -42,30 +40,35 @@ func main() {
 
 	tenantmanager.ConnectToExistingTenants(storage)
 
-	deviceCommunicator := rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
 		//TODO: Handle this panic
 		log.Panicf("Error on init SDK. Code: %v", err)
 	}
 
-	tenantConnections := storage.GetAllTenantConnections()
-	for _, tenantConnection := range tenantConnections {
-		cameras, err := tenantConnection.GetAllCameras()
-		if err != nil {
-			log.Panicf("Error on get all cameras. Code: %v", err)
-		}
+	// tenantConnections := storage.GetAllTenantConnections()
+	// for _, tenantConnection := range tenantConnections {
+	// 	cameras, err := tenantConnection.GetAllCameras()
+	// 	if err != nil {
+	// 		log.Panicf("Error on get all cameras. Code: %v", err)
+	// 	}
 
-		for _, camera := range cameras {
-			log.Printf("Camera: %v", camera)
-			cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
-			activitymanager := activitymanager.NewActivityManager(tenantConnection)
-			//TODO: Also fetch other types of crossing
-			activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
-		}
+	// 	for _, camera := range cameras {
+	// 		log.Printf("Camera: %v", camera)
+	// 		cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
+	// 		activitymanager := activitymanager.NewActivityManager(tenantConnection)
+	// 		//TODO: Also fetch other types of crossing
+	// 		err := activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
+	// 		if err != nil {
+	// 			log.Println("Error on fetch missing activity data:", err)
+	// 		}
+	// 	}
 
-	}
+	// }
 
-	mux := httpserver.NewServer(storage)
+	mux := httpserver.NewServer(storage, deviceCommunicator)
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
 }
+
+//TODO: Continue the implementation of https://grafana.com/blog/2024/02/09/how-i-write-http-services-in-go-after-13-years/

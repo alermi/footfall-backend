@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go-listen/internal/activitymanager"
 	"go-listen/internal/auth"
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/models"
@@ -18,17 +19,20 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
-func addRoutes(mux *http.ServeMux, storage *storage.Storage) {
-	adminMiddleware := auth.WithAdminAuthorization()
+func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator) {
+	systemAdminMiddleware := auth.WithAdminAuthorization()
 
 	// Regular routes with standard authentication
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage))
 	mux.Handle("POST /add_camera", addCameraHandler(storage))
+	mux.Handle("GET /get_grouped_cameras", getGroupedCamerasHandler(storage))
 
 	// Routes that need admin access
-	mux.Handle("GET /get_all_tenants", adminMiddleware(getAllTenantsHandler(storage)))
-	mux.Handle("POST /create_tenant", adminMiddleware(createTenantHandler(storage)))
+	mux.Handle("GET /get_all_tenants", systemAdminMiddleware(getAllTenantsHandler(storage)))
+	mux.Handle("POST /create_tenant", systemAdminMiddleware(createTenantHandler(storage)))
+	mux.Handle("POST /fetch_missing_cc_activity", systemAdminMiddleware(fetchMissingCameraCCActivityHandler(storage, deviceCommunicator)))
+
 }
 
 func getActivityDataHandler(storage *storage.Storage) http.HandlerFunc {
@@ -178,6 +182,65 @@ func getTenantByClerkIdHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
+func getGroupedCamerasHandler(storage *storage.Storage) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := clerk.SessionClaimsFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		usr, err := user.Get(r.Context(), claims.Subject)
+		if err != nil || usr == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+
+		tenantId := r.URL.Query().Get("tenant_id")
+		if tenantId == "" {
+			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		userHasAccess, err := auth.CheckUserAccessToTenant(storage, usr.ID, tenantId)
+		if err != nil {
+			log.Println("Error checking user access to tenant: ", err)
+			http.Error(w, "Error checking user access", http.StatusInternalServerError)
+			return
+		}
+		if !userHasAccess {
+			log.Println("User does not have access to tenant: ", tenantId)
+			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
+			return
+		}
+
+		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		if err != nil {
+			log.Println("Error fetching tenant connection: ", err)
+			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			return
+		}
+		cameraGroupings, err := tenantConnection.GetAllGroupedCameras()
+		if err != nil {
+			log.Println("Error fetching grouped cameras: ", err)
+			http.Error(w, `{"error": "could not fetch grouped cameras"}`, http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		jsonEncoder := json.NewEncoder(w)
+		if err := jsonEncoder.Encode(cameraGroupings); err != nil {
+			log.Println("Error encoding JSON response: ", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+	}
+
+}
+
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
 func checkCameraConnection(camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
@@ -186,6 +249,7 @@ func checkCameraConnection(camera *models.Camera, username string, password stri
 		return errors.New("device communicator is not initialized")
 	}
 	cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
+	defer cameraHandler.DestroyDevice()
 	err := cameraHandler.Connect(context.Background(), username, password)
 	if err != nil {
 		log.Printf("Error on camera connect: %v", err)
@@ -416,5 +480,118 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 			return
 		}
 		log.Printf("Tenant created successfully: %v", tenant)
+	}
+}
+
+func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+
+		log.Println("Fetching missing CC activity...")
+		claims, ok := clerk.SessionClaimsFromContext(r.Context())
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+		usr, err := user.Get(r.Context(), claims.Subject)
+		if err != nil || usr == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error": "unauthorized"}`))
+			return
+		}
+		// Parse JSON request body
+		type FetchMissingCameraCCActivityRequest struct {
+			TenantID      string `json:"tenant_id"`
+			CameraId      uint   `json:"camera_id"`
+			StartDate     string `json:"start_date"`
+			EndDate       string `json:"end_date"`
+			DetectionType string `json:"detection_type"`
+		}
+
+		var fetchReq FetchMissingCameraCCActivityRequest
+		decoder := json.NewDecoder(r.Body)
+		if err := decoder.Decode(&fetchReq); err != nil {
+			log.Println("Error parsing request body:", err)
+			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+		defer r.Body.Close()
+		if fetchReq.TenantID == "" {
+			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+		if fetchReq.CameraId < 0 {
+			http.Error(w, `{"error": "missing camera_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+		if fetchReq.StartDate == "" {
+			http.Error(w, `{"error": "missing start_date parameter"}`, http.StatusBadRequest)
+			return
+		}
+		if fetchReq.EndDate == "" {
+			http.Error(w, `{"error": "missing end_date parameter"}`, http.StatusBadRequest)
+			return
+		}
+		if fetchReq.DetectionType == "" {
+			http.Error(w, `{"error": "missing detection_type parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		userHasAccess, err := auth.CheckUserAccessToTenant(storage, usr.ID, fetchReq.TenantID)
+		if err != nil {
+			log.Println("Error checking user access to tenant: ", err)
+			http.Error(w, "Error checking user access", http.StatusInternalServerError)
+			return
+		}
+		if !userHasAccess {
+			log.Println("User does not have access to tenant: ", fetchReq.TenantID)
+			http.Error(w, "User does not have access to this tenant", http.StatusForbidden)
+			return
+		}
+
+		queryStartDate, err := civil.ParseDate(fetchReq.StartDate)
+		if err != nil {
+			http.Error(w, "Invalid start_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			return
+		}
+
+		queryEndDate, err := civil.ParseDate(fetchReq.EndDate)
+		if err != nil {
+			http.Error(w, "Invalid end_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			return
+		}
+
+		tenantConnection, err := storage.GetTenantConnection(fetchReq.TenantID)
+		if err != nil {
+			log.Println("Error fetching tenant connection: ", err)
+			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			return
+		}
+		camera, err := tenantConnection.GetCameraById(fetchReq.CameraId)
+		if err != nil {
+			log.Println("Error fetching camera: ", err)
+			http.Error(w, `{"error": "could not fetch camera"}`, http.StatusInternalServerError)
+			return
+		}
+
+		if camera == nil {
+			log.Println("Camera not found: ", fetchReq.CameraId)
+			http.Error(w, `{"error": "camera not found"}`, http.StatusNotFound)
+			return
+		}
+		cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
+		defer cameraHandler.DestroyDevice()
+		activitymanager := activitymanager.NewActivityManager(tenantConnection)
+		//TODO: Also fetch other types of crossing
+		err = activitymanager.FetchMissingCCActivity(*cameraHandler, queryStartDate, queryEndDate, fetchReq.DetectionType)
+		if err != nil {
+			log.Println("Error on fetch missing activity data:", err)
+			http.Error(w, `{"error": "could not fetch missing activity data"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"message": "Missing CC activity fetched successfully"}`))
+		log.Printf("Missing CC activity fetched successfully for camera %v", fetchReq.CameraId)
 	}
 }

@@ -70,12 +70,28 @@ func (s *TenantStorageConnection) InsertCamera(camera *models.Camera) error {
 	return s.db.Create(camera).Error
 }
 
+func (s *TenantStorageConnection) GetCameraById(cameraId uint) (*models.Camera, error) {
+	var camera models.Camera
+	if err := s.db.Where("id = ?", cameraId).First(&camera).Error; err != nil {
+		return nil, err
+	}
+	return &camera, nil
+}
+
 func (s *TenantStorageConnection) GetAllCameras() ([]*models.Camera, error) {
 	var cameras []*models.Camera
 	if err := s.db.Find(&cameras).Error; err != nil {
 		return nil, err
 	}
 	return cameras, nil
+}
+
+func (s *TenantStorageConnection) GetAllGroupedCameras() ([]models.CameraGrouping, error) {
+	var cameraGroupings []models.CameraGrouping
+	if err := s.db.Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
+		return nil, err
+	}
+	return cameraGroupings, nil
 }
 
 func (s *TenantStorageConnection) InsertCameraDailyCrossCount(data *models.CameraDailyCrossCount) error {

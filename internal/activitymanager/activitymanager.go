@@ -2,6 +2,8 @@ package activitymanager
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
@@ -12,6 +14,17 @@ import (
 	"cloud.google.com/go/civil"
 	"github.com/lib/pq"
 )
+
+type CCDatesNotFetchedError struct {
+	Camera           *models.Camera
+	DetectionType    string
+	CrossType        string
+	MissingDateCount int
+}
+
+func (e *CCDatesNotFetchedError) Error() string {
+	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: %d dates not fetched", e.Camera.ID, e.DetectionType, e.CrossType, e.MissingDateCount)
+}
 
 type ActivityManager struct {
 	tenantStorage *storage.TenantStorageConnection
@@ -76,13 +89,16 @@ func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.Ca
 	if err := cameraHandler.Connect(context.Background(), username, password); err != nil {
 		log.Printf("Error on camera connect: %v", err)
 		//TODO: Handle
+		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
+		cameraHandler.Disconnect()
+		return err
 	}
 	defer cameraHandler.Disconnect()
-	am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross In")
-	am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross Out")
+	crossInError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross In")
+	crossOutError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross Out")
 	//TODO: Handle error
 	// wg.Wait()
-	return nil
+	return errors.Join(crossInError, crossOutError)
 }
 
 // TODO: Clean up this function. It is too long and has too many responsibilities
@@ -180,8 +196,18 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 		log.Printf("Error on find missing dates after fetch: %v", err)
 		return err
 	}
-	log.Printf("After fetch, %v missing dates remain for camera %v, crossType %v, detectionType %v in the storage",
-		len(missingDatesAfterFetch), camera.ID, crossType, detectionType)
+	if len(missingDatesAfterFetch) > 0 {
+		log.Printf("After fetch, %v missing dates remain for camera %v, crossType %v, detectionType %v in the storage",
+			len(missingDatesAfterFetch), camera.ID, crossType, detectionType)
+		return &CCDatesNotFetchedError{
+			Camera:           &camera,
+			DetectionType:    detectionType,
+			CrossType:        crossType,
+			MissingDateCount: len(missingDatesAfterFetch),
+		}
+	}
+
+	log.Printf("All dates fetched successfully for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
 
 	return nil
 }

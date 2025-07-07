@@ -47,6 +47,17 @@ func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *C
 	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
+func (ch *CameraHandler) DestroyDevice() error {
+	//TODO: Reconsider initializing the context here
+	destroyDeviceErr := ch.communicator.DestroyDevice(context.Background(), ch.deviceId)
+
+	if destroyDeviceErr != nil {
+		log.Println("Error on DestroyDevice: ", destroyDeviceErr)
+		return destroyDeviceErr
+	}
+	return nil
+}
+
 func (ch *CameraHandler) GetCameraModel() models.Camera {
 	return *ch.camera
 }
@@ -160,13 +171,7 @@ func (ch *CameraHandler) Disconnect() error {
 		log.Println("Error on DeviceLogout: ", logOutErr)
 		return logOutErr
 	}
-	//TODO: Reconsider initializing the context here
-	destroyDeviceErr := ch.communicator.DestroyDevice(context.Background(), ch.deviceId)
 
-	if destroyDeviceErr != nil {
-		log.Println("Error on DestroyDevice: ", destroyDeviceErr)
-		return destroyDeviceErr
-	}
 	return nil
 }
 

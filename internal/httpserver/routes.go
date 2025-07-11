@@ -19,6 +19,7 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
+// TODO: Add versioning to the routes
 func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator) {
 	systemAdminMiddleware := auth.WithAdminAuthorization()
 

@@ -48,7 +48,7 @@ func ConnectToExistingTenants(storage *storage.Storage) {
 		id := tenant.ID
 		_, err := storage.AddTenantConnection(id.String())
 		if err != nil {
-			log.Println("WARNING: Error on add tenant connection. Code: %v", err)
+			log.Printf("WARNING: Error on add tenant connection. Code: %v", err)
 			continue
 		}
 	}

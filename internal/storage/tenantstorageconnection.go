@@ -55,7 +55,7 @@ func (s *TenantStorageConnection) MigrateDB() error {
 		&models.CameraGrouping{},
 	)
 	if err != nil {
-		log.Println("Error on migrate DB. Code: %v", err)
+		log.Printf("Error on migrate DB. Code: %v", err)
 		return err
 	}
 	log.Println("Database migrated successfully.")

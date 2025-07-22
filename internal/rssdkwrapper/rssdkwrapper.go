@@ -10,9 +10,6 @@ import (
 	"time"
 )
 
-var sdkMutex sync.Mutex
-var isSDKInitialized bool = false
-
 func mapRsErrorToError(rsErrorCode int) error {
 	switch rsErrorCode {
 	case -22:
@@ -106,8 +103,13 @@ func deleteConnectionCallbackGo(cb ConnectionCallbackGo) {
 	cb.deleteConnectionCallbackAbstract()
 }
 
+var sdkMutex sync.Mutex
+var isSDKInitialized bool = false
+
+// TODO: Log the size of this on additions. Are we clearning it? Is it leaking?
+var adapterCallbacks map[uintptr]ConnectionCallbackGo
+
 type SDKWrapper struct {
-	adapterCallback ConnectionCallbackGo
 }
 
 func (_ *SDKWrapper) IsInitialized() bool {
@@ -126,7 +128,7 @@ func (w *SDKWrapper) Init() error {
 	if mappedError == nil {
 		isSDKInitialized = true
 	}
-	w.adapterCallback = nil
+	adapterCallbacks = make(map[uintptr]ConnectionCallbackGo)
 	return mappedError
 }
 
@@ -178,19 +180,19 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 	return nil
 }
 
-func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error {
+func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)
-	if w.adapterCallback != nil {
+	if adapterCallbacks[deviceId] != nil {
 		return errors.New("Device already logged in")
 	}
-	w.adapterCallback = NewConnectionCallbackGo(callback)
+	adapterCallbacks[deviceId] = NewConnectionCallbackGo(callback)
 
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, w.adapterCallback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, userParam))
+	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, adapterCallbacks[deviceId], ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, deviceId))
 	if err != nil {
 		log.Println("Error on DeviceLogin:", err)
 		return err
@@ -204,16 +206,15 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogout called for deviceId:", deviceId)
-
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getLogoutFuncion(deviceId))
 
-	if w.adapterCallback != nil {
+	if adapterCallbacks[deviceId] != nil {
 		log.Println("adaptercallback is not nil. Deleting it.")
-		deleteConnectionCallbackGo(w.adapterCallback)
-		w.adapterCallback = nil
+		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
+		adapterCallbacks[deviceId] = nil
 	}
 	if err != nil {
 		log.Println("Error on DeviceLogout:", err)
@@ -239,7 +240,7 @@ func getDestroyDeviceFunction(deviceId uintptr) func() error {
 
 func getLogoutFuncion(deviceId uintptr) func() error {
 	return func() error {
-		errNum := rssdkadapter.Rs_device_logout(deviceId)
+		errNum := rssdkadapter.Rs_device_logout_wrapper(deviceId)
 		return mapRsErrorToError(errNum)
 	}
 }

@@ -28,4 +28,18 @@ compose-down:
 compose-build:
 	docker-compose -f compose.yaml build
 
+compose-it-build:
+	docker-compose -f compose-it.yaml build
+
+compose-it-up:
+	docker-compose -f compose-it.yaml up -d
+	docker-compose -f compose-it.yaml logs -f alte-listen
+
+compose-it-down:
+	docker-compose -f compose-it.yaml down
+
+compose-it: compose-it-build compose-it-up
+
 compose-all: compose-build compose-up
+
+it: build 

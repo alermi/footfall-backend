@@ -6,6 +6,8 @@
 #include "RSMedia.h"
 #include "RSSDKWrapper.h"
 #include "json.h"
+#include <map>
+#include <mutex>
 
 %}
 
@@ -30,16 +32,21 @@
 
 %{
     //TODO: Decide if this should be thread_local or not
-    static ConnectionCallbackAbstract *handler_ptr = NULL;
+    static std::map<void*, ConnectionCallbackAbstract*> handler_map;
+    static std::mutex handler_map_mutex;
     static void handler_helper(const char* param, void* user_param) {
         printf("handler_helper swig function called\n");
-        fflush(stdout);
-        if(handler_ptr == NULL) {
+        handler_map_mutex.lock();
+        auto it = handler_map.find(user_param);
+        if(it == handler_map.end() || it->second == NULL) {
             printf("WARNING: handler_ptr is NULL on connection callback\n");
             fflush(stdout);
+            handler_map_mutex.unlock();
             return;
         }
-        handler_ptr->handle(param, user_param);
+        ConnectionCallbackAbstract* cb = it->second;
+        handler_map_mutex.unlock();
+        cb->handle(param, user_param);
     }
     // TODO: Multi threading task
     // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
@@ -90,7 +97,9 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     Json::StreamWriterBuilder writer;
     std::string param = Json::writeString(writer, value);
 
-    handler_ptr = connection_callback;
+    handler_map_mutex.lock();
+    handler_map[user_param] = connection_callback;
+    handler_map_mutex.unlock();
     rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, alarm_callback_fun, user_param);
     connection_callback = NULL;
     return errorCode;
@@ -120,4 +129,14 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
         }
         return rs_sdk_wrapper_uninit(param);
     }
+%}
+
+%inline %{
+rs_error_code rs_device_logout_wrapper(device_id deviceId) {
+    rs_error_code errorCode = rs_device_logout(deviceId);
+    handler_map_mutex.lock();
+    handler_map.erase(deviceId);
+    handler_map_mutex.unlock();
+    return errorCode;
+}
 %}

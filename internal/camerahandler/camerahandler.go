@@ -23,7 +23,7 @@ type DeviceCommunicator interface {
 	IsInitialized() bool
 	CreateDevice(ctx context.Context) (uintptr, error)
 	DestroyDevice(ctx context.Context, deviceId uintptr) error
-	DeviceLogin(ctx context.Context, deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) error
+	DeviceLogin(ctx context.Context, deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error
 	DeviceLogout(ctx context.Context, deviceId uintptr) error
 }
 
@@ -69,7 +69,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
 	//TODO: Reconsider initializing the context here
-	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol, 0)
+	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol)
 	if err != nil {
 		log.Println("Error on DeviceLogin: ", err)
 		return err

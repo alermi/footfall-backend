@@ -8,14 +8,30 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/clerk/clerk-sdk-go/v2"
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/clerk/clerk-sdk-go/v2/organizationmembership"
-
-	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
-func Initialize() error {
+// AuthService defines the interface for authentication and authorization operations
+type AuthService interface {
+	Initialize() error
+	WithHeaderAuthorization() func(http.Handler) http.Handler
+	WithAdminAuthorization() func(http.Handler) http.Handler
+	CheckIfUserIsSystemAdmin(userID string) (bool, error)
+	CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error)
+	CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error)
+	GetClerkUserFromRequest(r *http.Request) (*clerk.User, error)
+}
+
+type ClerkAuthService struct{}
+
+func NewClerkAuthService() *ClerkAuthService {
+	return &ClerkAuthService{}
+}
+
+func (c *ClerkAuthService) Initialize() error {
 	clerkSecretKey, exists := os.LookupEnv("CLERK_SECRET_KEY")
 
 	clerk.SetKey(clerkSecretKey)
@@ -26,13 +42,11 @@ func Initialize() error {
 	return nil
 }
 
-func WithHeaderAuthorization() func(http.Handler) http.Handler {
+func (c *ClerkAuthService) WithHeaderAuthorization() func(http.Handler) http.Handler {
 	return clerkhttp.WithHeaderAuthorization()
 }
 
-// WithAdminAuthorization creates a middleware that checks if the current user is a system admin
-// and returns a 403 Forbidden status if they are not
-func WithAdminAuthorization() func(http.Handler) http.Handler {
+func (c *ClerkAuthService) WithAdminAuthorization() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			claims, ok := clerk.SessionClaimsFromContext(r.Context())
@@ -49,7 +63,7 @@ func WithAdminAuthorization() func(http.Handler) http.Handler {
 				return
 			}
 
-			isSystemAdmin, err := CheckIfUserIsSystemAdmin(usr.ID)
+			isSystemAdmin, err := c.CheckIfUserIsSystemAdmin(usr.ID)
 			if err != nil {
 				log.Println("Error checking if user is system admin: ", err)
 				http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
@@ -66,7 +80,7 @@ func WithAdminAuthorization() func(http.Handler) http.Handler {
 }
 
 // TODO: Validate that this function works as expected
-func checkIfUserIsMemberOfOrganization(organizationID string, userID string) (bool, error) {
+func (c *ClerkAuthService) checkIfUserIsMemberOfOrganization(organizationID string, userID string) (bool, error) {
 	params := &organizationmembership.ListParams{
 		OrganizationID: organizationID,
 		UserIDs:        []string{userID},
@@ -82,16 +96,15 @@ func checkIfUserIsMemberOfOrganization(organizationID string, userID string) (bo
 	}
 
 	return false, nil
-
 }
 
-func CheckIfUserIsSystemAdmin(userID string) (bool, error) {
+func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error) {
 	systemAdminOrganizationID := os.Getenv("SYSTEM_ADMIN_ORG_ID")
 	if systemAdminOrganizationID == "" {
 		log.Panic("SYSTEM_ADMIN_ORG_ID environment variable is not set")
 	}
 
-	isMember, err := checkIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, err
@@ -99,8 +112,8 @@ func CheckIfUserIsSystemAdmin(userID string) (bool, error) {
 	return isMember, nil
 }
 
-func CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error) {
-	isSysAdmin, err := CheckIfUserIsSystemAdmin(userID)
+func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error) {
+	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, errors.New("User access could not be verified")
@@ -110,8 +123,11 @@ func CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID s
 	}
 	//This has to be after the admin bypass because the clerk org might not have been created yet
 	tenantOrganizationID, err := storage.GetClerkOrgIdByTenantID(tenantID)
+	if err != nil {
+		return false, err
+	}
 
-	isMember, err := checkIfUserIsMemberOfOrganization(tenantOrganizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(tenantOrganizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user has access to tenant: %v", err)
 		return false, err
@@ -119,8 +135,8 @@ func CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID s
 	return isMember, nil
 }
 
-func CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error) {
-	isSysAdmin, err := CheckIfUserIsSystemAdmin(userID)
+func (c *ClerkAuthService) CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error) {
+	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, errors.New("User access could not be verified")
@@ -129,10 +145,23 @@ func CheckUserAccessToClerkOrganization(organizationID string, userID string) (b
 		return true, nil
 	}
 
-	isMember, err := checkIfUserIsMemberOfOrganization(organizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(organizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user has access to organization: %v", err)
 		return false, err
 	}
 	return isMember, nil
+}
+
+func (c *ClerkAuthService) GetClerkUserFromRequest(r *http.Request) (*clerk.User, error) {
+	claims, ok := clerk.SessionClaimsFromContext(r.Context())
+	if !ok {
+		return nil, errors.New("unauthorized")
+	}
+
+	usr, err := user.Get(r.Context(), claims.Subject)
+	if err != nil || usr == nil {
+		return nil, errors.New("unauthorized")
+	}
+	return usr, nil
 }

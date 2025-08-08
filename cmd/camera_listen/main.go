@@ -20,7 +20,10 @@ var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
-	auth.Initialize()
+	authService := auth.NewClerkAuthService()
+	if err := authService.Initialize(); err != nil {
+		log.Panicf("Error initializing auth service: %v", err)
+	}
 
 	mainSchemaName := "public"
 
@@ -66,7 +69,7 @@ func main() {
 
 	// }
 
-	mux := httpserver.NewServer(storage, deviceCommunicator)
+	mux := httpserver.NewServer(storage, deviceCommunicator, authService)
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
 }

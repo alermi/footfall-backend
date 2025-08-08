@@ -9,12 +9,12 @@ import (
 	"strings"
 )
 
-func NewServer(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator) http.Handler {
+func NewServer(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) http.Handler {
 	corsMiddleware := createCORSMiddleware()
-	headerAuthorizationMiddleware := auth.WithHeaderAuthorization()
+	headerAuthorizationMiddleware := authService.WithHeaderAuthorization()
 
 	mux := http.NewServeMux()
-	addRoutes(mux, storage, deviceCommunicator)
+	addRoutes(mux, storage, deviceCommunicator, authService)
 	var handler http.Handler = mux
 
 	handler = corsMiddleware(handler)

@@ -43,3 +43,6 @@ compose-it: compose-it-build compose-it-up
 compose-all: compose-build compose-up
 
 it: build 
+
+compose-it-race: compose-it-build
+	docker-compose -f compose-it.yaml run --rm alte-listen go test -race -v ./...

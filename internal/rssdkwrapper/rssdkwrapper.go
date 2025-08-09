@@ -139,6 +139,15 @@ func (_ *SDKWrapper) Uninit() error {
 	if !isSDKInitialized {
 		return errors.New("SDK is not initialized")
 	}
+	// Proactively delete any remaining adapter callbacks before tearing down SDK
+	if adapterCallbacks != nil {
+		for deviceId, cb := range adapterCallbacks {
+			if cb != nil {
+				deleteConnectionCallbackGo(cb)
+				adapterCallbacks[deviceId] = nil
+			}
+		}
+	}
 	err := rssdkadapter.Rs_sdk_wrapper_uninit_wrapper("")
 	mappedError := mapRsErrorToError(err)
 	if mappedError == nil {

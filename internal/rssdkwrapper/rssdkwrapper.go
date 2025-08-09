@@ -185,7 +185,10 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)
 	if adapterCallbacks[deviceId] != nil {
-		return errors.New("Device already logged in")
+		//TODO: Check if the device is actually logged in. We might have gotten logged out in the meantime.
+		log.Println("Device callback is not nil on login call. Deleting the callback.")
+		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
+		adapterCallbacks[deviceId] = nil
 	}
 	adapterCallbacks[deviceId] = NewConnectionCallbackGo(callback)
 

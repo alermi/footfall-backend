@@ -39,6 +39,10 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		t.Fatalf("Error disconnecting camera: %v", err)
 	}
 	t.Log("Camera disconnected")
+	if err := cameraHandler.DestroyDevice(); err != nil {
+		t.Fatalf("Error destroying camera: %v", err)
+	}
+	t.Log("Camera destroyed")
 }
 
 func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {

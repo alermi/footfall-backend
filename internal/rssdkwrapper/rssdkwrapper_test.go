@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestSingleDeviceEndToEnd(t *testing.T) {
+func TestSingleCameraEndToEnd(t *testing.T) {
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
 	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
@@ -27,30 +27,8 @@ func TestSingleDeviceEndToEnd(t *testing.T) {
 	}
 
 	loginChannel := make(chan error, 1)
-	connectionCallbackFunc := func(param string, userParam uintptr) {
-		var connectionResponse camerahandler.ConnectionCallbackParam
-		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-			t.Fatalf("Error parsing main JSON: %v", err)
-			return
-		}
-		switch connectionResponse.Status {
-		case "p2p mode":
-			//TODO: Handle
-		case "relay mode":
-			//TODO: Handle
-		case "lan mode":
-			//TODO: Handle
-		case "none mode":
-			//TODO: Handle
-		case "success":
-			// 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
+	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-			// time.Sleep(3 * time.Second)
-			loginChannel <- nil
-		default:
-			loginChannel <- errors.New("Connection failed with status: " + connectionResponse.Status)
-		}
-	}
 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
@@ -86,7 +64,7 @@ func TestSingleDeviceEndToEnd(t *testing.T) {
 	}
 }
 
-func TestMultipleDevicesOnSameThreadEndToEnd(t *testing.T) {
+func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 
 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
@@ -116,35 +94,15 @@ func TestMultipleDevicesOnSameThreadEndToEnd(t *testing.T) {
 	loginChannel1 := make(chan error, 1)
 	loginChannel2 := make(chan error, 1)
 
-	buildConnectionCallbackFunc := func(loginChannel chan error) func(param string, userParam uintptr) {
-		return func(param string, userParam uintptr) {
-			var connectionResponse camerahandler.ConnectionCallbackParam
-			if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-				t.Fatalf("Error parsing main JSON: %v", err)
-				return
-			}
-			switch connectionResponse.Status {
-			case "p2p mode":
-				//TODO: Handle
-			case "relay mode":
-				//TODO: Handle
-			case "lan mode":
-				//TODO: Handle
-			case "none mode":
-				//TODO: Handle
-			case "success":
-				loginChannel <- nil
-			default:
-				loginChannel <- errors.New("Connection failed with status: " + connectionResponse.Status)
-			}
-		}
+	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
+	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
+
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+		t.Fatalf("Error on DeviceLogin 1: %v", err)
 	}
-
-	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1)
-	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2)
-
-	deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https")
-	deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, id2, port2IntValue, username2, password2, "", "tutk", "default", "https")
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, id2, port2IntValue, username2, password2, "", "tutk", "default", "https"); err != nil {
+		t.Fatalf("Error on DeviceLogin 2: %v", err)
+	}
 
 	loginTimeout := time.After(15 * time.Second)
 	select {
@@ -172,6 +130,261 @@ func TestMultipleDevicesOnSameThreadEndToEnd(t *testing.T) {
 
 }
 
+func TestSingleCameraSingleDeviceMultipleConcurrentLogins(t *testing.T) {
+	//TODO
+}
+
+func TestSingleDeviceMultipleLogouts(t *testing.T) {
+	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
+	username1, _ := os.LookupEnv("TEST_USERNAME_1")
+	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
+	port1, _ := os.LookupEnv("TEST_PORT_1")
+	port1IntValue, _ := strconv.Atoi(port1)
+
+	deviceCommunicator := &SDKWrapper{}
+	deviceCommunicator.Init()
+
+	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+	if err != nil {
+		t.Fatalf("Error on CreateDevice: %v", err)
+	}
+
+	loginChannel := make(chan error, 1)
+	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
+
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+		t.Fatalf("Error on DeviceLogin: %v", err)
+	}
+
+	loginTimeout := time.After(15 * time.Second)
+	select {
+	case err := <-loginChannel:
+		if err != nil {
+			t.Fatalf("Error on DeviceLogin: %v", err)
+		}
+	case <-loginTimeout:
+		t.Fatalf("Timeout waiting for login response")
+	}
+
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+		t.Fatalf("Error on DeviceLogout: %v", err)
+	}
+
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+		t.Fatalf("Error on DestroyDevice: %v", err)
+	}
+
+	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+		t.Fatalf("Error on DestroyDevice: %v", err)
+	}
+
+}
+
+//TODO: This is flapping. Find a way to avoid it
+// func TestSingleCameraMultipleDevicesMultipleSerialLogins(t *testing.T) {
+// 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
+// 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
+// 	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
+// 	port1, _ := os.LookupEnv("TEST_PORT_1")
+// 	port1IntValue, _ := strconv.Atoi(port1)
+
+// 	deviceCommunicator := &SDKWrapper{}
+// 	deviceCommunicator.Init()
+
+// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	if err != nil {
+// 		t.Fatalf("Error on CreateDevice: %v", err)
+// 	}
+
+// 	deviceId2, err := deviceCommunicator.CreateDevice(context.Background())
+// 	if err != nil {
+// 		t.Fatalf("Error on CreateDevice: %v", err)
+// 	}
+
+// 	loginChannel1 := make(chan error, 1)
+// 	loginChannel2 := make(chan error, 1)
+
+// 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
+// 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
+
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 		t.Fatalf("Error on DeviceLogin 1: %v", err)
+// 	}
+
+// 	loginTimeout := time.After(15 * time.Second)
+// 	select {
+// 	case err := <-loginChannel1:
+// 		if err != nil {
+// 			t.Fatalf("Error on DeviceLogin 1: %v", err)
+// 		}
+// 	case <-loginTimeout:
+// 		t.Fatalf("Timeout waiting for login response")
+// 	}
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 		t.Fatalf("Error on DeviceLogin 2: %v", err)
+// 	}
+
+// 	loginTimeout = time.After(15 * time.Second)
+// 	select {
+// 	case err := <-loginChannel2:
+// 		if err != nil {
+// 			//TODO: This is flapping. Find a way to avoid it
+// 			t.Fatalf("Error on DeviceLogin 2: %v", err)
+// 		}
+// 	case <-loginTimeout:
+// 		t.Fatalf("Timeout waiting for login response")
+// 	}
+
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DeviceLogout: %v", err)
+// 	}
+// 	//TODO: Test if we are still able to fetch data from device 2 here (After the first logout)
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId2); err != nil {
+// 		t.Fatalf("Error on DeviceLogout: %v", err)
+// 	}
+
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DestroyDevice: %v", err)
+// 	}
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
+// 		t.Fatalf("Error on DestroyDevice: %v", err)
+// 	}
+// }
+
+// TODO: This test might flap. Find a way to avoid it
+// func TestSingleCameraSingleDeviceMultipleSerialLogins(t *testing.T) {
+// 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
+// 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
+// 	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
+// 	port1, _ := os.LookupEnv("TEST_PORT_1")
+// 	port1IntValue, _ := strconv.Atoi(port1)
+
+// 	deviceCommunicator := &SDKWrapper{}
+// 	deviceCommunicator.Init()
+
+// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	if err != nil {
+// 		t.Fatalf("Error on CreateDevice: %v", err)
+// 	}
+
+// 	loginChannel1 := make(chan error, 1)
+// 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
+
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 		t.Fatalf("Error on DeviceLogin: %v", err)
+// 	}
+
+// 	loginTimeout := time.After(15 * time.Second)
+// 	select {
+// 	case err := <-loginChannel1:
+// 		if err != nil {
+// 			t.Fatalf("Error on DeviceLogin: %v", err)
+// 		}
+// 	case <-loginTimeout:
+// 		t.Fatalf("Timeout waiting for login response 1")
+// 	}
+
+// 	loginChannel2 := make(chan error, 1)
+// 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
+
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 		t.Fatalf("Error on DeviceLogin: %v", err)
+// 	}
+
+// 	loginTimeout = time.After(15 * time.Second)
+// 	select {
+// 	case err := <-loginChannel2:
+// 		if err != nil {
+// 			t.Fatalf("Error on DeviceLogin: %v", err)
+// 		}
+// 	case <-loginTimeout:
+// 		t.Fatalf("Timeout waiting for login response 2")
+// 	}
+
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DeviceLogout: %v", err)
+// 	}
+
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DestroyDevice: %v", err)
+// 	}
+
+// }
+
+//TODO: Uncomment and find a way to possibly avoid the crash that happens in this test
+// func TestSingleDeviceMultipleDestroys(t *testing.T) {
+// 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
+// 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
+// 	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
+// 	port1, _ := os.LookupEnv("TEST_PORT_1")
+// 	port1IntValue, _ := strconv.Atoi(port1)
+
+// 	deviceCommunicator := &SDKWrapper{}
+// 	deviceCommunicator.Init()
+
+// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	if err != nil {
+// 		t.Fatalf("Error on CreateDevice: %v", err)
+// 	}
+
+// 	loginChannel := make(chan error, 1)
+// 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
+
+// 	deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https")
+
+// 	loginTimeout := time.After(15 * time.Second)
+// 	select {
+// 	case err := <-loginChannel:
+// 		if err != nil {
+// 			t.Fatalf("Error on DeviceLogin: %v", err)
+// 		}
+// 	case <-loginTimeout:
+// 		t.Fatalf("Timeout waiting for login response")
+// 	}
+
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DeviceLogout: %v", err)
+// 	}
+
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DestroyDevice: %v", err)
+// 	}
+
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 		t.Fatalf("Error on DestroyDevice: %v", err)
+// 	}
+// }
+
+//TODO: TestSingleDeviceDestroyWithoutLogout
+//TODO: TestFetchDataAfterLogout
+//TODO: TestFetchDataAfterDestroy
+
 //TODO: Test on different threads
 
 //TODO: Try multiple calls on the same device
+
+// LEFT OFF: Multiple login calls on the same device
+
+func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(param string, userParam uintptr) {
+	return func(param string, userParam uintptr) {
+		var connectionResponse camerahandler.ConnectionCallbackParam
+		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
+			t.Fatalf("Error parsing main JSON: %v", err)
+			return
+		}
+		switch connectionResponse.Status {
+		case "p2p mode":
+			//TODO: Handle
+		case "relay mode":
+			//TODO: Handle
+		case "lan mode":
+			//TODO: Handle
+		case "none mode":
+			//TODO: Handle
+		case "success":
+			loginChannel <- nil
+		default:
+			loginChannel <- errors.New("Connection failed with status: " + connectionResponse.Status)
+		}
+	}
+}

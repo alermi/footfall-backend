@@ -286,7 +286,7 @@ func (s *Storage) AddTenantConnection(tenantID string) (*TenantStorageConnection
 		return nil, err
 	}
 	if !exists {
-		return nil, errors.New("Schema %s not found: " + tenantID)
+		return nil, fmt.Errorf("Schema not found for tenantID: %s", tenantID)
 	}
 	dsn, exists := os.LookupEnv("GORM_DSN")
 	if !exists {

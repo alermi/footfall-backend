@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
-	"github.com/lib/pq"
 )
 
 type CCDatesNotFetchedError struct {
@@ -210,18 +209,4 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 	log.Printf("All dates fetched successfully for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
 
 	return nil
-}
-
-func processCrossCountingDailyResponse(cameraId uint, crossType string, detectionType string, date civil.Date, crossCountingDailyData []int32, storage *storage.TenantStorageConnection) error {
-	//TODO: Validate all the inputs including the array length
-	// return nil
-	dbCrossCountModel := models.CameraDailyCrossCount{
-		CameraId:      cameraId,
-		CrossType:     crossType,
-		DetectionType: detectionType,
-		Date:          date,
-		HourlyData:    pq.Int32Array(crossCountingDailyData),
-	}
-	return storage.InsertCameraDailyCrossCount(&dbCrossCountModel)
-
 }

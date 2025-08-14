@@ -36,6 +36,7 @@ type CameraHandler struct {
 }
 
 func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+	//TODO: Reconsider this
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }

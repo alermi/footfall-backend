@@ -468,7 +468,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {
 			TenantID      string `json:"tenant_id"`
-			CameraId      uint   `json:"camera_id"`
+			CameraId      *uint  `json:"camera_id"`
 			StartDate     string `json:"start_date"`
 			EndDate       string `json:"end_date"`
 			DetectionType string `json:"detection_type"`
@@ -486,7 +486,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
 			return
 		}
-		if fetchReq.CameraId < 0 {
+		if fetchReq.CameraId == nil {
 			http.Error(w, `{"error": "missing camera_id parameter"}`, http.StatusBadRequest)
 			return
 		}
@@ -522,7 +522,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 
-		camera, err := tenantConnection.GetCameraById(fetchReq.CameraId)
+		camera, err := tenantConnection.GetCameraById(*fetchReq.CameraId)
 		if err != nil {
 			log.Println("Error fetching camera: ", err)
 			http.Error(w, `{"error": "could not fetch camera"}`, http.StatusInternalServerError)
@@ -553,6 +553,6 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Missing CC activity fetched successfully"}`))
-		log.Printf("Missing CC activity fetched successfully for camera %v", fetchReq.CameraId)
+		log.Printf("Missing CC activity fetched successfully for camera %v", *fetchReq.CameraId)
 	}
 }

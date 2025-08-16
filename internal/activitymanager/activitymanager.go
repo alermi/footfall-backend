@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/camerahandler"
+	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log"
@@ -140,7 +141,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 				wg.Add(1)
 				go func(date civil.Date, index int, cameraId uint) {
 					defer wg.Done()
-					data, err := cameraHandler.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, 30*time.Second, 0)
+					data, err := cameraHandler.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, constants.FETCH_CC_TIMEOUT, 0)
 					if err != nil {
 						log.Printf("Warning: Error on fetch data for date %v: %v", date, err)
 

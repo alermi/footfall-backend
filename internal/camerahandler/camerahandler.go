@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"io"
 	"log"
@@ -282,7 +283,7 @@ func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionTy
 	}
 
 	returnedStats := val.Report
-	if len(returnedStats) != 24 {
+	if len(returnedStats) != constants.HOURS_IN_DAY {
 		return nil, errors.New("Returned stats length is not 24")
 	}
 

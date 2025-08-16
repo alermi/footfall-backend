@@ -42,9 +42,8 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 			return
 		}
 
-		if err != nil || usr == nil {
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"access": "unauthorized"}`))
+		if usr == nil {
+			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
 		tenantId := r.URL.Query().Get("tenant_id")

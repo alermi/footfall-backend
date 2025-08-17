@@ -3,12 +3,10 @@ package httpserver
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"go-listen/internal/activitymanager"
 	"go-listen/internal/auth"
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
 	"log"
@@ -26,7 +24,7 @@ func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator 
 	// Regular routes with standard authentication
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage, authService))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage, authService))
-	mux.Handle("POST /add_camera", addCameraHandler(storage, authService))
+	mux.Handle("POST /add_camera", addCameraHandler(storage, deviceCommunicator, authService))
 	mux.Handle("GET /get_grouped_cameras", getGroupedCamerasHandler(storage, authService))
 
 	// Routes that need admin access
@@ -232,13 +230,10 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func checkCameraConnection(camera *models.Camera, username string, password string) error {
+func checkCameraConnection(deviceCommunicator camerahandler.DeviceCommunicator, camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
-	deviceCommunicator := rssdkwrapper.SDKWrapper{}
-	if !deviceCommunicator.IsInitialized() {
-		return errors.New("device communicator is not initialized")
-	}
-	cameraHandler := camerahandler.NewCameraHandler(camera, &deviceCommunicator)
+
+	cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
 	defer cameraHandler.DestroyDevice()
 	err := cameraHandler.Connect(context.Background(), username, password)
 	if err != nil {
@@ -250,7 +245,7 @@ func checkCameraConnection(camera *models.Camera, username string, password stri
 	return nil
 
 }
-func addCameraHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		usr, err := authService.GetClerkUserFromRequest(r)
 		if err != nil {
@@ -353,7 +348,7 @@ func addCameraHandler(storage *storage.Storage, authService auth.AuthService) ht
 			return
 		}
 
-		err = checkCameraConnection(&models.Camera{
+		err = checkCameraConnection(deviceCommunicator, &models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,

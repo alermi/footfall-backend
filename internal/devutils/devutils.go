@@ -37,8 +37,8 @@ func SeedTenants(storage *storage.Storage, secretsStorage *storage.SecretsStorag
 		return
 	}
 
-	tenantId1 := tenant1.ID.String()
-	tenantId2 := tenant2.ID.String()
+	tenantId1 := tenant1.ID
+	tenantId2 := tenant2.ID
 
 	storage.SetClerkOrgID(tenantId1, org1ID)
 	storage.SetClerkOrgID(tenantId2, org2ID)

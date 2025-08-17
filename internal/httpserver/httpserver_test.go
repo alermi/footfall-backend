@@ -110,7 +110,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 1 (2025-01-01 inclusive to 2025-02-01 exclusive)
 	{
-		tenantID := tenants[0].ID.String()
+		tenantID := tenants[0].ID
 		tenantConn, err := storage.GetTenantConnection(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 1 connection error: %v", err)
@@ -139,7 +139,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 2 (2025-02-01 inclusive to 2025-03-01 exclusive)
 	{
-		tenantID := tenants[1].ID.String()
+		tenantID := tenants[1].ID
 		tenantConn, err := storage.GetTenantConnection(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 2 connection error: %v", err)

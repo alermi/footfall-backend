@@ -13,7 +13,7 @@ func InitializeTenant(tenantName string, storage *storage.Storage) (*models.Tena
 		return nil, err
 	}
 
-	tenantId := tenant.ID.String()
+	tenantId := tenant.ID
 
 	err = storage.SecretsStorage.CreateTenantFolder(tenantId)
 	if err != nil {
@@ -46,7 +46,7 @@ func ConnectToExistingTenants(storage *storage.Storage) {
 	log.Printf("Tenants: %v", tenants)
 	for _, tenant := range tenants {
 		id := tenant.ID
-		_, err := storage.AddTenantConnection(id.String())
+		_, err := storage.AddTenantConnection(id)
 		if err != nil {
 			log.Printf("WARNING: Error on add tenant connection. Code: %v", err)
 			continue

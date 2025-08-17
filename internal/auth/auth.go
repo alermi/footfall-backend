@@ -12,6 +12,7 @@ import (
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/clerk/clerk-sdk-go/v2/organizationmembership"
 	"github.com/clerk/clerk-sdk-go/v2/user"
+	"github.com/google/uuid"
 )
 
 // AuthService defines the interface for authentication and authorization operations
@@ -20,7 +21,7 @@ type AuthService interface {
 	WithHeaderAuthorization() func(http.Handler) http.Handler
 	WithAdminAuthorization() func(http.Handler) http.Handler
 	CheckIfUserIsSystemAdmin(userID string) (bool, error)
-	CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error)
+	CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
 	CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error)
 	GetClerkUserFromRequest(r *http.Request) (*clerk.User, error)
 }
@@ -112,7 +113,7 @@ func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error)
 	return isMember, nil
 }
 
-func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error) {
+func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
 	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)

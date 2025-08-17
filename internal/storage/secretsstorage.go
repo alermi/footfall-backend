@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
 )
@@ -48,14 +49,14 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 	return client
 }
 
-func (s *SecretsStorage) CreateTenantFolder(tenantId string) error {
-	return s.createSecretFolder(tenantId, "/")
+func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
+	return s.createSecretFolder(tenantId.String(), "/")
 }
 
 // TODO: Get rid of this clear!
-func (s *SecretsStorage) ClearTenant(tenantId string) error {
+func (s *SecretsStorage) ClearTenant(tenantId uuid.UUID) error {
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderName:  tenantId,
+		FolderName:  tenantId.String(),
 		ProjectID:   s.infisicalProjectId,
 		Environment: s.infisicalEnvironment,
 		Path:        "/",

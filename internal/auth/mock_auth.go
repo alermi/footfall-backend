@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/google/uuid"
 )
 
 // MockAuthService implements AuthService for testing purposes
@@ -12,7 +13,7 @@ type MockAuthService struct {
 	// Mock behavior controls
 	InitializeFunc                         func() error
 	CheckIfUserIsSystemAdminFunc           func(userID string) (bool, error)
-	CheckUserAccessToTenantFunc            func(storage *storage.Storage, userID string, tenantID string) (bool, error)
+	CheckUserAccessToTenantFunc            func(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
 	CheckUserAccessToClerkOrganizationFunc func(organizationID string, userID string) (bool, error)
 	GetClerkUserFromRequestFunc            func(r *http.Request) (*clerk.User, error)
 }
@@ -26,7 +27,7 @@ func NewMockAuthService() *MockAuthService {
 		CheckIfUserIsSystemAdminFunc: func(userID string) (bool, error) {
 			return true, nil
 		},
-		CheckUserAccessToTenantFunc: func(storage *storage.Storage, userID string, tenantID string) (bool, error) {
+		CheckUserAccessToTenantFunc: func(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
 			return true, nil
 		},
 		CheckUserAccessToClerkOrganizationFunc: func(organizationID string, userID string) (bool, error) {
@@ -62,7 +63,7 @@ func (m *MockAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error) 
 	return m.CheckIfUserIsSystemAdminFunc(userID)
 }
 
-func (m *MockAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID string) (bool, error) {
+func (m *MockAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
 	return m.CheckUserAccessToTenantFunc(storage, userID, tenantID)
 }
 

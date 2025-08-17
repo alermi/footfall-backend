@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
@@ -14,10 +15,10 @@ import (
 type TenantStorageConnection struct {
 	db             *gorm.DB
 	secretsStorage *SecretsStorage
-	tenantId       string
+	tenantId       uuid.UUID
 }
 
-func NewTenantStorageConnection(tenantId string, dsn string, secretsStorage *SecretsStorage) (*TenantStorageConnection, error) {
+func NewTenantStorageConnection(tenantId uuid.UUID, dsn string, secretsStorage *SecretsStorage) (*TenantStorageConnection, error) {
 	schemaName := getSchemaNameFromTenantID(tenantId)
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
 		NamingStrategy: schema.NamingStrategy{
@@ -140,7 +141,7 @@ func (s *TenantStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate 
 }
 
 func (s *TenantStorageConnection) StoreCameraCredentials(p2pId, username, password string) error {
-	path := "/" + s.tenantId + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.tenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
 	err := s.secretsStorage.createSecretFolder(p2pId, path)
 	if err != nil {
 		return err
@@ -157,7 +158,7 @@ func (s *TenantStorageConnection) StoreCameraCredentials(p2pId, username, passwo
 }
 
 func (s *TenantStorageConnection) GetCameraCredentials(p2pId string) (string, string, error) {
-	path := "/" + s.tenantId + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.tenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
 	username, err := s.secretsStorage.getSecret("username", path+p2pId)
 	if err != nil {
 		return "", "", err

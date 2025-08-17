@@ -14,6 +14,8 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"cloud.google.com/go/civil"
 )
 
@@ -46,12 +48,16 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
-		tenantId := r.URL.Query().Get("tenant_id")
-		if tenantId == "" {
+		tenantIdString := r.URL.Query().Get("tenant_id")
+		if tenantIdString == "" {
 			http.Error(w, "Error fetching data", http.StatusInternalServerError)
 			return
 		}
-
+		tenantId, err := uuid.Parse(tenantIdString)
+		if err != nil {
+			http.Error(w, `{"error": "invalid tenant_id parameter"}`, http.StatusBadRequest)
+			return
+		}
 		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, tenantId)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
@@ -179,9 +185,14 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 			return
 		}
 
-		tenantId := r.URL.Query().Get("tenant_id")
-		if tenantId == "" {
+		tenantIdString := r.URL.Query().Get("tenant_id")
+		if tenantIdString == "" {
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+		tenantId, err := uuid.Parse(tenantIdString)
+		if err != nil {
+			http.Error(w, `{"error": "invalid tenant_id parameter"}`, http.StatusBadRequest)
 			return
 		}
 
@@ -250,16 +261,16 @@ func addCameraHandler(storage *storage.Storage, authService auth.AuthService) ht
 
 		// Parse JSON request body
 		type AddCameraRequest struct {
-			TenantID         string `json:"tenant_id"`
-			P2PID            string `json:"p2p_id"`
-			Port             int    `json:"port"`
-			CameraGroupingID uint   `json:"camera_grouping_id"`
-			DdnsIDServerAddr string `json:"ddns_id_server_addr"`
-			P2PType          string `json:"p2p_type"`
-			OemType          string `json:"oem_type"`
-			Protocol         string `json:"protocol"`
-			Username         string `json:"username"`
-			Password         string `json:"password"`
+			TenantID         uuid.UUID `json:"tenant_id"`
+			P2PID            string    `json:"p2p_id"`
+			Port             int       `json:"port"`
+			CameraGroupingID uint      `json:"camera_grouping_id"`
+			DdnsIDServerAddr string    `json:"ddns_id_server_addr"`
+			P2PType          string    `json:"p2p_type"`
+			OemType          string    `json:"oem_type"`
+			Protocol         string    `json:"protocol"`
+			Username         string    `json:"username"`
+			Password         string    `json:"password"`
 		}
 
 		var cameraReq AddCameraRequest
@@ -272,7 +283,7 @@ func addCameraHandler(storage *storage.Storage, authService auth.AuthService) ht
 		defer r.Body.Close()
 
 		// Validate required fields
-		if cameraReq.TenantID == "" {
+		if cameraReq.TenantID == uuid.Nil {
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
 			return
 		}
@@ -466,11 +477,11 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {
-			TenantID      string `json:"tenant_id"`
-			CameraId      *uint  `json:"camera_id"`
-			StartDate     string `json:"start_date"`
-			EndDate       string `json:"end_date"`
-			DetectionType string `json:"detection_type"`
+			TenantID      uuid.UUID `json:"tenant_id"`
+			CameraId      *uint     `json:"camera_id"`
+			StartDate     string    `json:"start_date"`
+			EndDate       string    `json:"end_date"`
+			DetectionType string    `json:"detection_type"`
 		}
 
 		var fetchReq FetchMissingCameraCCActivityRequest
@@ -481,7 +492,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 		defer r.Body.Close()
-		if fetchReq.TenantID == "" {
+		if fetchReq.TenantID == uuid.Nil {
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
 			return
 		}

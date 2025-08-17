@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"go-listen/internal/models"
 
 	"gorm.io/driver/postgres"
@@ -19,7 +21,7 @@ import (
 type Storage struct {
 	baseDBConnection            *gorm.DB
 	baseSchemaName              string
-	tenantDBConnectionsMap      map[string]*TenantStorageConnection
+	tenantDBConnectionsMap      map[uuid.UUID]*TenantStorageConnection
 	tenantDBConnectionsMapMutex sync.Mutex
 	SecretsStorage              *SecretsStorage
 	//TODO: Probably also separate the secrets by tenant. Can do it by the inifiscalProjectId
@@ -52,7 +54,7 @@ func NewStorage(baseSchemaName string) (*Storage, error) {
 	return &Storage{
 		baseDBConnection:            baseDBConnection,
 		baseSchemaName:              baseSchemaName,
-		tenantDBConnectionsMap:      make(map[string]*TenantStorageConnection), //TODO: Initialize tenantDBConnection with connections for each tenant
+		tenantDBConnectionsMap:      make(map[uuid.UUID]*TenantStorageConnection), //TODO: Initialize tenantDBConnection with connections for each tenant
 		tenantDBConnectionsMapMutex: sync.Mutex{},
 		SecretsStorage:              secretsStorage,
 	}, nil
@@ -95,24 +97,29 @@ func (s *Storage) CheckSchemaExists(schemaName string) (bool, error) {
 	return exists, nil
 }
 
-func (s *Storage) CheckIfTenantSchemaExists(tenantId string) (bool, error) {
+func (s *Storage) CheckIfTenantSchemaExists(tenantId uuid.UUID) (bool, error) {
 	schemaName := getSchemaNameFromTenantID(tenantId)
 	return s.CheckSchemaExists(schemaName)
 }
 
-func getSchemaNameFromTenantID(tenantID string) string {
-	return "tenant_" + tenantID
+func getSchemaNameFromTenantID(tenantID uuid.UUID) string {
+	return "tenant_" + tenantID.String()
 }
 
 func (s *Storage) CreateBaseSchema() error {
+	// MAKE SURE that we are not taking user input and passing it to this function.
+	// This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
 	return s.createSchema(s.baseSchemaName)
 }
 
-func (s *Storage) CreateSchemaForTenant(tenantId string) error {
+func (s *Storage) CreateSchemaForTenant(tenantId uuid.UUID) error {
 	schemaName := getSchemaNameFromTenantID(tenantId)
+	// MAKE SURE that we are not taking user input and passing it to this function.
+	// This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
 	return s.createSchema(schemaName)
 }
 
+// This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
 func (s *Storage) createSchema(schemaName string) error {
 	// Check if the schema already exists
 	exists, err := s.CheckSchemaExists(schemaName)
@@ -195,8 +202,8 @@ func (s *Storage) GetAllTenants() ([]models.Tenant, error) {
 	return tenants, nil
 }
 
-func (s *Storage) SetClerkOrgID(tenantID string, clerkOrgID string) error {
-	if tenantID == "" {
+func (s *Storage) SetClerkOrgID(tenantID uuid.UUID, clerkOrgID string) error {
+	if tenantID == uuid.Nil {
 		return errors.New("Tried setting Clerk Org ID with empty tenantID")
 	}
 	if clerkOrgID == "" {
@@ -219,8 +226,8 @@ func (s *Storage) GetTenantIDByClerkOrgID(clerkOrgID string) (string, error) {
 	return tenant.ID.String(), nil
 }
 
-func (s *Storage) GetClerkOrgIdByTenantID(tenantID string) (string, error) {
-	if tenantID == "" {
+func (s *Storage) GetClerkOrgIdByTenantID(tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
 		return "", errors.New("Tried getting Clerk Org ID with empty tenantID")
 	}
 	var tenant models.Tenant
@@ -243,18 +250,18 @@ func (s *Storage) GetTenantByClerkOrgID(clerkOrgID string) (*models.Tenant, erro
 	return &tenant, nil
 }
 
-func (s *Storage) GetTenantConnection(tenantID string) (*TenantStorageConnection, error) {
-	if tenantID == "" {
+func (s *Storage) GetTenantConnection(tenantID uuid.UUID) (*TenantStorageConnection, error) {
+	if tenantID == uuid.Nil {
 		return nil, errors.New("Tried getting DB connection with empty tenantID")
 	}
 	s.tenantDBConnectionsMapMutex.Lock()
 	defer s.tenantDBConnectionsMapMutex.Unlock()
 	db, ok := s.tenantDBConnectionsMap[tenantID]
 	if !ok {
-		return nil, errors.New("DB connection not found for tenantID: " + tenantID)
+		return nil, errors.New("DB connection not found for tenantID: " + tenantID.String())
 	}
 	if db == nil {
-		return nil, errors.New("DB connection was nil for tenantID: " + tenantID)
+		return nil, errors.New("DB connection was nil for tenantID: " + tenantID.String())
 	}
 	return db, nil
 }
@@ -271,14 +278,14 @@ func (s *Storage) GetAllTenantConnections() []*TenantStorageConnection {
 	return tenantDBConnections
 }
 
-func (s *Storage) AddTenantConnection(tenantID string) (*TenantStorageConnection, error) {
-	if tenantID == "" {
+func (s *Storage) AddTenantConnection(tenantID uuid.UUID) (*TenantStorageConnection, error) {
+	if tenantID == uuid.Nil {
 		return nil, errors.New("Tried creating DB connection with empty tenantID")
 	}
 	s.tenantDBConnectionsMapMutex.Lock()
 	defer s.tenantDBConnectionsMapMutex.Unlock()
 	if s.tenantDBConnectionsMap[tenantID] != nil {
-		return nil, errors.New("DB connection already exists for tenantID: " + tenantID)
+		return nil, errors.New("DB connection already exists for tenantID: " + tenantID.String())
 	}
 
 	exists, err := s.CheckIfTenantSchemaExists(tenantID)
@@ -302,14 +309,14 @@ func (s *Storage) AddTenantConnection(tenantID string) (*TenantStorageConnection
 	return tenantDBConnection, nil
 }
 
-func (s *Storage) RemoveTenantConnection(tenantID string) error {
-	if tenantID == "" {
+func (s *Storage) RemoveTenantConnection(tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
 		return errors.New("Tried removing DB connection with empty tenantID")
 	}
 	s.tenantDBConnectionsMapMutex.Lock()
 	defer s.tenantDBConnectionsMapMutex.Unlock()
 	if s.tenantDBConnectionsMap[tenantID] == nil {
-		return errors.New("DB connection not found for tenantID: " + tenantID)
+		return errors.New("DB connection not found for tenantID: " + tenantID.String())
 	}
 	delete(s.tenantDBConnectionsMap, tenantID)
 	return nil

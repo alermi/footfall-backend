@@ -129,7 +129,7 @@ func (s *Storage) createSchema(schemaName string) error {
 	}
 	if exists {
 		log.Printf("Schema %s already exists, skipping creation.\n", schemaName)
-		return errors.New("Schema already exists")
+		return errors.New("Cannot create schema: already exists")
 	}
 	// Create the schema
 	log.Println("Creating schema:", schemaName)

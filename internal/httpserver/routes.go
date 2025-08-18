@@ -115,8 +115,8 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 				DailyCrossCountId: dailyCrossCount.ID,
 				CameraId:          dailyCrossCount.CameraId,
 				CameraGroupingId:  dailyCrossCount.Camera.CameraGroupingId,
-				CrossType:         dailyCrossCount.CrossType,
-				DetectionType:     dailyCrossCount.DetectionType,
+				CrossType:         string(dailyCrossCount.CrossType),
+				DetectionType:     string(dailyCrossCount.DetectionType),
 			}
 		}
 		log.Println("Found daily counts: ", simplifiedDailyCrossCounts)
@@ -237,7 +237,7 @@ func checkCameraConnection(deviceCommunicator camerahandler.DeviceCommunicator, 
 	defer cameraHandler.DestroyDevice()
 	err := cameraHandler.Connect(context.Background(), username, password)
 	if err != nil {
-		log.Printf("Error on camera connect: %v", err)
+		log.Println("Error on camera connect: ", err)
 		return err
 	}
 	defer cameraHandler.Disconnect()
@@ -472,11 +472,11 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {
-			TenantID      uuid.UUID `json:"tenant_id"`
-			CameraId      *uint     `json:"camera_id"`
-			StartDate     string    `json:"start_date"`
-			EndDate       string    `json:"end_date"`
-			DetectionType string    `json:"detection_type"`
+			TenantID      uuid.UUID            `json:"tenant_id"`
+			CameraId      *uint                `json:"camera_id"`
+			StartDate     string               `json:"start_date"`
+			EndDate       string               `json:"end_date"`
+			DetectionType models.DetectionType `json:"detection_type"`
 		}
 
 		var fetchReq FetchMissingCameraCCActivityRequest
@@ -505,6 +505,11 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		}
 		if fetchReq.DetectionType == "" {
 			http.Error(w, `{"error": "missing detection_type parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		if !fetchReq.DetectionType.IsValid() {
+			http.Error(w, `{"error": "invalid detection_type"}`, http.StatusBadRequest)
 			return
 		}
 

@@ -1,8 +1,10 @@
 package httpserver
 
 import (
+	"fmt"
 	"go-listen/internal/auth"
 	"go-listen/internal/devutils"
+	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
@@ -56,20 +58,21 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		log.Panicf("Error on get all tenants: %v", err)
 	}
 
-	requestBody1 := `{
-		"tenant_id": "` + tenants[0].ID.String() + `",
+	det := string(models.DetectionTypePerson)
+	requestBody1 := fmt.Sprintf(`{
+		"tenant_id": "%s",
 		"camera_id": 1,
 		"start_date": "2025-01-01",
 		"end_date": "2025-02-01",
-		"detection_type": "person"
-	}`
-	requestBody2 := `{
-		"tenant_id": "` + tenants[1].ID.String() + `",
+		"detection_type": "%s"
+	}`, tenants[0].ID.String(), det)
+	requestBody2 := fmt.Sprintf(`{
+		"tenant_id": "%s",
 		"camera_id": 1,
 		"start_date": "2025-02-01",
 		"end_date": "2025-03-01",
-		"detection_type": "person"
-	}`
+		"detection_type": "%s"
+	}`, tenants[1].ID.String(), det)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -121,8 +124,8 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		}
 		startDate, _ := civil.ParseDate("2025-01-01")
 		endDate, _ := civil.ParseDate("2025-02-01")
-		for _, crossType := range []string{"Cross In", "Cross Out"} {
-			counts, err := tenantConn.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, "person")
+		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
+			counts, err := tenantConn.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 1 range query error (%s): %v", crossType, err)
 			}
@@ -150,8 +153,8 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		}
 		startDate, _ := civil.ParseDate("2025-02-01")
 		endDate, _ := civil.ParseDate("2025-03-01")
-		for _, crossType := range []string{"Cross In", "Cross Out"} {
-			counts, err := tenantConn.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, "person")
+		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
+			counts, err := tenantConn.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 2 range query error (%s): %v", crossType, err)
 			}

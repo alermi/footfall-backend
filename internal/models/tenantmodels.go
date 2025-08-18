@@ -27,8 +27,8 @@ type CameraDailyCrossCount struct {
 	CameraId      uint          `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	Camera        *Camera       `gorm:"not null;foreignKey:CameraId"`
 	Date          civil.Date    `gorm:"type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	CrossType     string        `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	DetectionType string        `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	CrossType     CrossType     `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	DetectionType DetectionType `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
 }
 

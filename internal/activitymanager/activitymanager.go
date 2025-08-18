@@ -7,7 +7,6 @@ import (
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
-	"go-listen/internal/storage"
 	"log"
 	"sync"
 	"time"
@@ -17,8 +16,8 @@ import (
 
 type CCDatesNotFetchedError struct {
 	Camera           *models.Camera
-	DetectionType    string
-	CrossType        string
+	DetectionType    models.DetectionType
+	CrossType        models.CrossType
 	MissingDateCount int
 }
 
@@ -26,11 +25,17 @@ func (e *CCDatesNotFetchedError) Error() string {
 	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: %d dates not fetched", e.Camera.ID, e.DetectionType, e.CrossType, e.MissingDateCount)
 }
 
-type ActivityManager struct {
-	tenantStorage *storage.TenantStorageConnection
+type tenantStorage interface {
+	InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error
+	GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
+	GetCameraCredentials(p2pId string) (string, string, error)
 }
 
-func NewActivityManager(storage *storage.TenantStorageConnection) *ActivityManager {
+type ActivityManager struct {
+	tenantStorage tenantStorage
+}
+
+func NewActivityManager(storage tenantStorage) *ActivityManager {
 	return &ActivityManager{storage}
 }
 
@@ -39,7 +44,7 @@ func NewActivityManager(storage *storage.TenantStorageConnection) *ActivityManag
 // }
 
 // End Date exclusive, start date inclusive
-func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
+func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
 	foundCounts, err := am.tenantStorage.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
@@ -52,7 +57,7 @@ func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civi
 }
 
 // End Date exclusive, start date inclusive
-func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]civil.Date, error) {
+func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
 	filledDates, err := am.findFilledDates(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
@@ -78,7 +83,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 	return missingDates, nil
 }
 
-func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string) error {
+func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	username, password, err := am.tenantStorage.GetCameraCredentials(camera.P2pId)
@@ -94,15 +99,15 @@ func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.Ca
 		return err
 	}
 	defer cameraHandler.Disconnect()
-	crossInError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross In")
-	crossOutError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, "Cross Out")
+	crossInError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, models.CrossTypeIn)
+	crossOutError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, models.CrossTypeOut)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
 }
 
 // TODO: Clean up this function. It is too long and has too many responsibilities
-func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType string, crossType string) error {
+func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	missingDates, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
@@ -125,7 +130,6 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 		// Track failed dates for this retry iteration
 		var errorDates []civil.Date
 		var errorDatesMutex sync.Mutex
-		var crossCountCollectorMutex sync.Mutex
 
 		k := 0
 		for j := 0; j < len(missingDates); j += batchSize {
@@ -135,7 +139,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 			if end > len(missingDates) {
 				end = len(missingDates)
 			}
-			collectedCrossCounts := make([]*models.CameraDailyCrossCount, 0, end-j)
+			collectedCrossCounts := make([]*models.CameraDailyCrossCount, end-j)
 			wg := new(sync.WaitGroup)
 			for l, date := range missingDates[j:end] {
 				wg.Add(1)
@@ -154,15 +158,15 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 						errorDatesMutex.Unlock()
 						return
 					}
-					crossCountCollectorMutex.Lock()
-					collectedCrossCounts = append(collectedCrossCounts, &models.CameraDailyCrossCount{
+					newCrossCount := &models.CameraDailyCrossCount{
 						CameraId:      cameraId,
 						CrossType:     crossType,
 						DetectionType: detectionType,
 						Date:          date,
 						HourlyData:    data,
-					})
-					crossCountCollectorMutex.Unlock()
+					}
+
+					collectedCrossCounts[index] = newCrossCount
 
 				}(date, l, camera.ID)
 			}

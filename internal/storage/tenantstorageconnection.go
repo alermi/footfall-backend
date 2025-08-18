@@ -107,7 +107,7 @@ func (s *TenantStorageConnection) InsertCameraDailyCrossCounts(data []*models.Ca
 
 // End date exclusive, start date inclusive
 // TODO: Probably change to a pointer array or pointer to an array (return type)
-func (s *TenantStorageConnection) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType string, detectionType string) ([]models.CameraDailyCrossCount, error) {
+func (s *TenantStorageConnection) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := s.db.Where(&models.CameraDailyCrossCount{
 		CameraId: camera.ID,

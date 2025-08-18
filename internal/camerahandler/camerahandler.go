@@ -182,7 +182,7 @@ type FetchResponse struct {
 	err error
 }
 
-func (ch *CameraHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType string, crossType string, timeout time.Duration, retryCount int) ([]int32, error) {
+func (ch *CameraHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error) {
 	// defer wg.Done()
 
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
@@ -241,7 +241,7 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionType string, crossType string) ([]int32, error) {
+func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
@@ -257,7 +257,7 @@ func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionTy
 				}
 			}
 		}
-	}`, ch.channelName, date.Year, date.Month, date.Day, detectionType, crossType)
+	}`, ch.channelName, date.Year, date.Month, date.Day, string(detectionType), string(crossType))
 
 	// log.Println("Sending POST request for date: ", date.Year, date.Month, date.Day)
 	response, err := sendPOSTRequest(url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)

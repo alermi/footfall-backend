@@ -133,6 +133,7 @@ func (s *Storage) createSchema(schemaName string) error {
 	}
 	// Create the schema
 	log.Println("Creating schema:", schemaName)
+	//TODO: Make sure this is sanitized
 	if err := s.baseDBConnection.Exec(fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS "%s"`, schemaName)).Error; err != nil {
 		log.Println("Failed to create schema:", err)
 		return err
@@ -152,7 +153,7 @@ func (s *Storage) DeleteSchema(schemaName string) error {
 		log.Printf("Schema %s does not exist, skipping deletion.\n", schemaName)
 		return errors.New("Schema does not exist")
 	}
-	// Drop the schema
+	//TODO: Make sure this is sanitized
 	if err := s.baseDBConnection.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS "%s" CASCADE`, schemaName)).Error; err != nil {
 		log.Println("Failed to drop schema:", err)
 		return err

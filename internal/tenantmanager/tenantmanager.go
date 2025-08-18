@@ -41,7 +41,7 @@ func InitializeTenant(tenantName string, storage *storage.Storage) (*models.Tena
 func ConnectToExistingTenants(storage *storage.Storage) {
 	tenants, err := storage.GetAllTenants()
 	if err != nil {
-		log.Panicf("Error on get all tenant ids. Code: %v", err)
+		log.Panicf("Error on get all tenants. Code: %v", err)
 	}
 	log.Printf("Tenants: %v", tenants)
 	for _, tenant := range tenants {

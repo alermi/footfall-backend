@@ -1,7 +1,11 @@
 .env
 tmp/
-docker_env_file
-rssdkwrapper.go
-rssdkwrapper_wrap.cxx
+rssdkadapter.go
+rssdkadapter_wrap.cxx
+rssdkadapter_wrap.h
 settings.json
 launch.json
+postgres-data
+postgres-infisical-data
+
+vendor/

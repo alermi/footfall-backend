@@ -1,0 +1,40 @@
+package models
+
+import (
+	"cloud.google.com/go/civil"
+	"github.com/lib/pq"
+	"gorm.io/gorm"
+)
+
+// TODO: Set index? and other gorm tags
+type Camera struct {
+	gorm.Model `json:"-"`
+	ID         uint   `gorm:"primaryKey" json:"id"`
+	P2pId      string `gorm:"not null;unique,WHERE:deleted_at IS NULL" json:"p2p_id"`
+	//TODO: Consider uint16 port
+	Port int `gorm:"not null" json:"port"`
+	//TODO: Add detect type?
+	CameraGroupingId uint            `gorm:"not null" json:"camera_grouping_id"`
+	CameraGrouping   *CameraGrouping `gorm:"not null"`
+	DdnsIdServerAddr string          `gorm:"not null" json:"ddns_id_server_addr"`
+	P2pType          string          `gorm:"not null" json:"p2p_type"`
+	OemType          string          `gorm:"not null" json:"oem_type"`
+	Protocol         string          `gorm:"not null" json:"protocol"`
+}
+
+type CameraDailyCrossCount struct {
+	gorm.Model    `json:"-"`
+	CameraId      uint          `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	Camera        *Camera       `gorm:"not null;foreignKey:CameraId"`
+	Date          civil.Date    `gorm:"type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	CrossType     CrossType     `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	DetectionType DetectionType `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
+}
+
+type CameraGrouping struct {
+	gorm.Model `json:"-"`
+	ID         uint     `gorm:"primaryKey" json:"id"`
+	Name       string   `gorm:"not null" json:"name"`
+	Cameras    []Camera `json:"cameras"`
+}

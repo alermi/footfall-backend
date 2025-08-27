@@ -2,6 +2,10 @@
 # FROM ubuntu:20.04
 # FROM golang:bullseye
 FROM golang:1.24.0-bookworm
+
+# Toggle vendoring at build time: docker build --build-arg USE_VENDOR=true
+ARG USE_VENDOR=false
+ENV USE_VENDOR=${USE_VENDOR}
 # RUN  apk add build-base
 
 RUN apt-get update
@@ -33,29 +37,51 @@ WORKDIR /go
 # https://docs.docker.com/reference/dockerfile/#copy
 WORKDIR /app
 
+COPY external/ external/
 COPY internal/ internal/
 COPY cmd/ cmd/
 
-# Download Go modules
+# Download Go modules (or use vendor if requested)
 COPY go.mod go.sum ./
-RUN go mod download
+COPY vendor/ vendor/
+RUN if [ "$USE_VENDOR" = "true" ]; then \
+      echo "Using vendor mode; skipping 'go mod download'"; \
+    else \
+      go mod download; \
+    fi
 
 # RUN ln -s /app/cmd/camera_listen/libjson-c.so.5.1.0 /app/cmd/camera_listen/libjsonc.so
-RUN ln -s /app/internal/rssdkwrapper/bin/libjson-c.so.5.1.0 /app/internal/rssdkwrapper/bin/libjson-c.so.5
+RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
 
 # Compile the jsoncpp.cpp file
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 # RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/rssdkwrapper/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 
-RUN swig -go -cgo -c++ -intgosize 64 -module rssdkwrapper /app/internal/rssdkwrapper/rssdkwrapper.i
-ENV LD_LIBRARY_PATH=/app/internal/rssdkwrapper/bin
+RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/external/rssdkadapter/rssdkadapter.i
+ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
 
 # Debugging
 # RUN go install github.com/go-delve/delve/cmd/dlv@latest
 # RUN CGO_ENABLED=1 GOOS=linux go build -gcflags "all=-N -l" -o /camera_listen ./cmd/camera_listen
 # CMD ["dlv", "--listen=:4040", "--continue", "--accept-multiclient", "--headless=true", "--api-version=2", "--log", "exec", "/camera_listen" ]
 
-# Build
-RUN CGO_ENABLED=1 GOOS=linux go build -o /camera_listen ./cmd/camera_listen
-CMD ["/camera_listen"]
+ENV CGO_ENABLED=1
+ENV GOOS=linux
+# Build (respect vendor mode when enabled)
+RUN if [ "$USE_VENDOR" = "true" ]; then \
+      GOFLAGS=-mod=vendor go build -o ./camera_listen ./cmd/camera_listen; \
+    else \
+      go build -o ./camera_listen ./cmd/camera_listen; \
+    fi
+
+# TODO: Remove seed and auto migrate
+# TODO: Move these steps to another dockerfile
+
+# RUN go build -o ./migrate ./cmd/db/migrate
+# CMD ["./migrate"]
+
+# RUN go build -o ./seed ./cmd/db/seed
+# CMD ["./seed"]
+
+CMD ["./camera_listen"]
 

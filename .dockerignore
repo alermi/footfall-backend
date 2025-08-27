@@ -1,0 +1,20 @@
+.git
+.gitignore
+.env*
+.DS_Store
+**/.DS_Store
+**/*.swp
+**/*.swo
+**/*.un~
+*.log
+
+# Local data volumes
+postgres-data/
+postgres-infisical-data/
+
+# Build outputs
+camera_listen
+build/
+dist/
+coverage/
+tmp/

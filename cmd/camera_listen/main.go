@@ -1,62 +1,77 @@
 package main
 
 import (
-	"fmt"
+	"go-listen/internal/auth"
+	"go-listen/internal/devutils"
+	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/udpserver"
+	"go-listen/internal/storage"
+	"go-listen/internal/tenantmanager"
+	"log"
+	"net/http"
+
+	"cloud.google.com/go/civil"
 )
 
-type connectionCallbackGo struct {
-	rssdkwrapper.ConnectionCallbackAbstract
-}
+// TODO: Remove
+var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 
-type ConnectionCallbackGo interface {
-	rssdkwrapper.ConnectionCallbackAbstract
-	deleteConnectionCallbackAbstract()
-	IsConnectionCallbackGo()
-}
+// var EndDate = civil.Date{Year: 2024, Month: 11, Day: 11}
+var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
-func (cb *connectionCallbackGo) deleteConnectionCallbackAbstract() {
-	rssdkwrapper.DeleteDirectorConnectionCallbackAbstract(cb.ConnectionCallbackAbstract)
-}
-
-func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
-
-type overwrittenMethodsOnConnectionCallbackAbstract struct {
-	cb rssdkwrapper.ConnectionCallbackAbstract
-}
-
-func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
-	// DirectorFooBarAbstractFoo calls the base method FooBarAbstract::Foo.
-	fmt.Println("overwrittenMethodsOnConnectionCallbackAbstract called ")
-
-	fmt.Printf("Callback called with param: %s\n", param)
-	fmt.Println("User Param: ", user_param)
-}
-
-func NewConnectionCallbackGo() ConnectionCallbackGo {
-	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
-	cb := rssdkwrapper.NewDirectorConnectionCallbackAbstract(om)
-	om.cb = cb
-	return &connectionCallbackGo{ConnectionCallbackAbstract: cb}
-}
-
-func DeleteConnectionCallbackGo(cb ConnectionCallbackGo) {
-	cb.deleteConnectionCallbackAbstract()
-}
 func main() {
-	rssdkwrapper.Rs_sdk_wrapper_init_wrapper("")
-	deviceId := rssdkwrapper.Rs_create_device()
-	fmt.Println("Device ID: ", deviceId)
+	authService := auth.NewClerkAuthService()
+	if err := authService.Initialize(); err != nil {
+		log.Panicf("Error initializing auth service: %v", err)
+	}
 
-	fmt.Println("Calling login wrapper")
+	mainSchemaName := "public"
 
-	callback := NewConnectionCallbackGo()
-	// time.AfterFunc(10*time.Second, func() {
-	errorCode := rssdkwrapper.Rs_device_login_wrapper(deviceId, callback, "", 80, "", "", "", "tutk", "default", "https")
-	fmt.Println("Error Code: ", errorCode)
-	// })
+	storage, err := storage.NewStorage(mainSchemaName)
+	if err != nil {
+		log.Panicf("Error on connect to DB. Code: %v", err)
+	}
 
-	address := "localhost:5001"
-	udpserver.StartServer(address)
+	//TODO: Remove
+	devutils.RemoveBaseSchema(storage, mainSchemaName)
+	devutils.CreateBaseSchema(storage, mainSchemaName)
+	storage.MigrateBaseSchema()
+	//TODO: Remove
+	devutils.RemoveAllTenantSchemas(storage)
+	devutils.RemoveAllTenantSecretFolders(storage)
+	devutils.SeedTenants(storage, storage.SecretsStorage)
+
+	tenantmanager.ConnectToExistingTenants(storage)
+
+	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	if err := deviceCommunicator.Init(); err != nil {
+		//TODO: Handle this panic
+		log.Panicf("Error on init SDK. Code: %v", err)
+	}
+
+	// tenantConnections := storage.GetAllTenantConnections()
+	// for _, tenantConnection := range tenantConnections {
+	// 	cameras, err := tenantConnection.GetAllCameras()
+	// 	if err != nil {
+	// 		log.Panicf("Error on get all cameras. Code: %v", err)
+	// 	}
+
+	// 	for _, camera := range cameras {
+	// 		log.Printf("Camera: %v", camera)
+	// 		cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
+	// 		activitymanager := activitymanager.NewActivityManager(tenantConnection)
+	// 		//TODO: Also fetch other types of crossing
+	// 		err := activitymanager.FetchMissingCCActivity(*cameraHandler, StartDate, EndDate, "Person")
+	// 		if err != nil {
+	// 			log.Println("Error on fetch missing activity data:", err)
+	// 		}
+	// 	}
+
+	// }
+
+	mux := httpserver.NewServer(storage, deviceCommunicator, authService)
+	log.Println("Listening on port 3001")
+	http.ListenAndServe(":3001", mux)
 }
+
+//TODO: Continue the implementation of https://grafana.com/blog/2024/02/09/how-i-write-http-services-in-go-after-13-years/

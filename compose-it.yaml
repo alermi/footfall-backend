@@ -3,6 +3,8 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
+            args:
+                USE_VENDOR: "true"
         command: go test -v ./...
         env_file:
             - .env
@@ -10,6 +12,9 @@ services:
         volumes:
             - ./cmd:/app/cmd
             - ./internal:/app/internal
+            - ./vendor:/app/vendor
+        environment:
+            - GOFLAGS=-mod=vendor
         depends_on:
             alte-postgres:
                 condition: service_started

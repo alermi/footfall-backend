@@ -30,7 +30,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	cameraHandler := camerahandler.NewCameraHandler(&camera, deviceCommunicator)
+	cameraHandler := camerahandler.NewCameraHandler(context.Background(), &camera, deviceCommunicator)
 	if err := cameraHandler.Connect(context.Background(), username1, password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
@@ -80,8 +80,8 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 
-	cameraHandler1 := camerahandler.NewCameraHandler(&camera1, deviceCommunicator)
-	cameraHandler2 := camerahandler.NewCameraHandler(&camera2, deviceCommunicator)
+	cameraHandler1 := camerahandler.NewCameraHandler(context.Background(), &camera1, deviceCommunicator)
+	cameraHandler2 := camerahandler.NewCameraHandler(context.Background(), &camera2, deviceCommunicator)
 
 	done := make(chan struct{}, 2)
 

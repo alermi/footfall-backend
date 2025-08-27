@@ -233,7 +233,7 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 func checkCameraConnection(deviceCommunicator camerahandler.DeviceCommunicator, camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 
-	cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
+	cameraHandler := camerahandler.NewCameraHandler(context.Background(), camera, deviceCommunicator)
 	defer cameraHandler.DestroyDevice()
 	err := cameraHandler.Connect(context.Background(), username, password)
 	if err != nil {
@@ -539,7 +539,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 
-		cameraHandler := camerahandler.NewCameraHandler(camera, deviceCommunicator)
+		cameraHandler := camerahandler.NewCameraHandler(context.Background(), camera, deviceCommunicator)
 		activitymanager := activitymanager.NewActivityManager(tenantConnection)
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)

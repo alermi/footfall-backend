@@ -36,13 +36,13 @@ type CameraHandler struct {
 	channelName    string
 }
 
-func NewCameraHandler(camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+// TODO: Probably move the create device outside the constructor
+func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
 	//TODO: Reconsider this
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
 	// }
-	//TODO: Reconsider initializing the context here
-	deviceId, err := communicator.CreateDevice(context.Background())
+	deviceId, err := communicator.CreateDevice(ctx)
 	if err != nil {
 		log.Println("Error on CreateDevice: ", err)
 	}

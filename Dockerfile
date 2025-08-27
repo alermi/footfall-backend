@@ -1,11 +1,8 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.6
 # FROM ubuntu:20.04
 # FROM golang:bullseye
-FROM golang:1.24.0-bookworm
+FROM golang:1.24.0-bookworm AS base
 
-# Toggle vendoring at build time: docker build --build-arg USE_VENDOR=true
-ARG USE_VENDOR=false
-ENV USE_VENDOR=${USE_VENDOR}
 # RUN  apk add build-base
 
 RUN apt-get update
@@ -37,18 +34,8 @@ WORKDIR /go
 # https://docs.docker.com/reference/dockerfile/#copy
 WORKDIR /app
 
-COPY external/ external/
-COPY internal/ internal/
-COPY cmd/ cmd/
-
-# Download Go modules (or use vendor if requested)
-COPY go.mod go.sum ./
-COPY vendor/ vendor/
-RUN if [ "$USE_VENDOR" = "true" ]; then \
-      echo "Using vendor mode; skipping 'go mod download'"; \
-    else \
-      go mod download; \
-    fi
+# Copy only the SDK first to maximize cache for SWIG step
+COPY external/rssdkadapter/ external/rssdkadapter/
 
 # RUN ln -s /app/cmd/camera_listen/libjson-c.so.5.1.0 /app/cmd/camera_listen/libjsonc.so
 RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
@@ -67,12 +54,28 @@ ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
 
 ENV CGO_ENABLED=1
 ENV GOOS=linux
-# Build (respect vendor mode when enabled)
-RUN if [ "$USE_VENDOR" = "true" ]; then \
-      GOFLAGS=-mod=vendor go build -o ./camera_listen ./cmd/camera_listen; \
-    else \
-      go build -o ./camera_listen ./cmd/camera_listen; \
-    fi
+
+# ----------------------------
+# Build using vendor modules
+# ----------------------------
+FROM base AS with-vendor
+WORKDIR /app
+COPY go.mod go.sum ./
+COPY vendor/ vendor/
+COPY internal/ internal/
+COPY cmd/ cmd/
+RUN GOFLAGS=-mod=vendor go build -o ./camera_listen ./cmd/camera_listen
+
+# --------------------------------
+# Build using downloaded modules
+# --------------------------------
+FROM base AS without-vendor
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal/ internal/
+COPY cmd/ cmd/
+RUN go build -o ./camera_listen ./cmd/camera_listen
 
 # TODO: Remove seed and auto migrate
 # TODO: Move these steps to another dockerfile

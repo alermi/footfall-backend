@@ -8,6 +8,7 @@
 #include "json.h"
 #include <map>
 #include <mutex>
+#include <iostream>
 
 %}
 
@@ -35,12 +36,11 @@
     static std::map<void*, ConnectionCallbackAbstract*> handler_map;
     static std::mutex handler_map_mutex;
     static void handler_helper(const char* param, void* user_param) {
-        printf("handler_helper swig function called\n");
+        std::cout << "handler_helper swig function called" << std::endl;
         handler_map_mutex.lock();
         auto it = handler_map.find(user_param);
         if(it == handler_map.end() || it->second == NULL) {
-            printf("WARNING: handler_ptr is NULL on connection callback\n");
-            fflush(stdout);
+            std::cerr << "WARNING: handler_ptr is NULL on connection callback" << std::endl;
             handler_map_mutex.unlock();
             return;
         }
@@ -52,14 +52,11 @@
     // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
 
     static void RSNET_CALL alarm_callback_fun(const char* alarm_type, const char* param, void* user_param) {
-        printf("alarm_callback_fun swig function called\n");
-        fflush(stdout);
+        std::cout << "alarm_callback_fun swig function called" << std::endl;
         if(alarm_type != NULL) {
-            printf("alarm type: %s\n", alarm_type);
-            fflush(stdout);
+            std::cout << "alarm type: " << alarm_type << std::endl;
         } else {
-            printf("alarm type is NULL\n");
-            fflush(stdout);
+            std::cerr << "alarm type is NULL" << std::endl;
         }
         //TODO: Implement the alarm callback function if needed
         return;
@@ -80,8 +77,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     std::string oemType,
                                     std::string protocol,
                                     void* user_param) {
-    printf("rs_device_login_wrapper swig function called\n");
-    fflush(stdout);
+    std::cout << "rs_device_login_wrapper swig function called" << std::endl;
                   
     Json::Value value;
     value.clear();
@@ -108,8 +104,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
 %}
 %inline %{
     rs_error_code rs_sdk_wrapper_init_wrapper(const char* param) {
-        printf("rs_sdk_wrapper_init_wrapper swig function called\n");
-        fflush(stdout);
+        std::cout << "rs_sdk_wrapper_init_wrapper swig function called" << std::endl;
 
         if(param != NULL && strlen(param) == 0) {
             return rs_sdk_wrapper_init(NULL);
@@ -121,8 +116,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
 
 %inline %{
     rs_error_code rs_sdk_wrapper_uninit_wrapper(const char* param) {
-        printf("rs_sdk_wrapper_uninit_wrapper swig function called\n");
-        fflush(stdout);
+        std::cout << "rs_sdk_wrapper_uninit_wrapper swig function called" << std::endl;
 
         if(param != NULL && strlen(param) == 0) {
             return rs_sdk_wrapper_uninit(NULL);

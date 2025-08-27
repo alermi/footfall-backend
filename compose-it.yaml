@@ -3,8 +3,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            args:
-                USE_VENDOR: "true"
+            target: with-vendor
         command: go test -v ./...
         env_file:
             - .env

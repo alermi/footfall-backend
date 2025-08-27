@@ -82,7 +82,7 @@ func connectBaseDB(dsn string, baseSchemaName string) (*gorm.DB, error) {
 	//TODO: Revisit this number, now that we have a connection for each tenant/schema
 	sqlDB.SetMaxOpenConns(100)
 	//TODO: Figure out if the app dies after 5 minutes
-	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+	sqlDB.SetConnMaxLifetime(1 * time.Hour)
 
 	return db, nil
 }

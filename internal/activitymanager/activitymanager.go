@@ -133,9 +133,10 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 
 		k := 0
 		for j := 0; j < len(missingDates); j += batchSize {
-			log.Println("Batch:", k)
 			k++
 			end := j + batchSize
+			log.Printf("Processing batch %d for camera %v, crossType %v, detectionType %v, dates %v to %v", k, camera.ID, crossType, detectionType, missingDates[j], missingDates[min(end-1, len(missingDates)-1)])
+
 			if end > len(missingDates) {
 				end = len(missingDates)
 			}

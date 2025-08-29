@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"log"
-	"os"
 	"sync"
 
 	"github.com/google/uuid"
@@ -17,8 +16,6 @@ type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
 	infisicalEnvironment string
 	infisicalProjectId   string
-	infisicalUrl         string
-	infisicalClientId    string
 	infisicalMutex       sync.Mutex
 }
 
@@ -28,8 +25,6 @@ func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infis
 		infisicalClient:      client,
 		infisicalEnvironment: infisicalEnvironment,
 		infisicalProjectId:   infisicalProjectId,
-		infisicalUrl:         infisicalUrl,
-		infisicalClientId:    machineClientId,
 		infisicalMutex:       sync.Mutex{},
 	}, nil
 }
@@ -42,8 +37,7 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
 
 	if err != nil {
-		log.Printf("Authentication failed: %v", err)
-		os.Exit(1)
+		log.Panicf("Authentication failed: %v", err)
 	}
 
 	return client

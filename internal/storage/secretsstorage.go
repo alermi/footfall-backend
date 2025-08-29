@@ -20,7 +20,10 @@ type SecretsStorage struct {
 }
 
 func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+	client, err := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+	if err != nil {
+		return nil, err
+	}
 	return &SecretsStorage{
 		infisicalClient:      client,
 		infisicalEnvironment: infisicalEnvironment,
@@ -29,7 +32,7 @@ func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infis
 	}, nil
 }
 
-func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {
+func connectVault(siteUrl, clientId, clientSecret string) (infisical.InfisicalClientInterface, error) {
 	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
 		SiteUrl: siteUrl,
 	})
@@ -37,10 +40,11 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
 
 	if err != nil {
-		log.Panicf("Authentication failed: %v", err)
+		log.Printf("Authentication failed: %v", err)
+		return nil, err
 	}
 
-	return client
+	return client, nil
 }
 
 func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {

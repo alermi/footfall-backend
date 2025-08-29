@@ -1,12 +1,15 @@
 package models
 
 import (
+	"errors"
+
 	"cloud.google.com/go/civil"
 	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
 // TODO: Set index? and other gorm tags
+// TODO: Set character limit to strings
 type Camera struct {
 	gorm.Model `json:"-"`
 	ID         uint   `gorm:"primaryKey" json:"id"`
@@ -20,6 +23,13 @@ type Camera struct {
 	P2pType          string          `gorm:"not null" json:"p2p_type"`
 	OemType          string          `gorm:"not null" json:"oem_type"`
 	Protocol         string          `gorm:"not null" json:"protocol"`
+}
+
+func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
+	if c.P2pId == "" {
+		return errors.New("p2p_id is required")
+	}
+	return
 }
 
 type CameraDailyCrossCount struct {
@@ -37,4 +47,11 @@ type CameraGrouping struct {
 	ID         uint     `gorm:"primaryKey" json:"id"`
 	Name       string   `gorm:"not null" json:"name"`
 	Cameras    []Camera `json:"cameras"`
+}
+
+func (c *CameraGrouping) BeforeCreate(tx *gorm.DB) (err error) {
+	if c.Name == "" {
+		return errors.New("name is required")
+	}
+	return
 }

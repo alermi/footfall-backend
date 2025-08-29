@@ -31,11 +31,11 @@ compose-down:
 	docker-compose -f $(COMPOSE_FILE) down
 
 # High-level shortcuts
-compose-dev: COMPOSE_FILE=compose-dev.yaml
-compose-dev: compose-build compose-up
+dev: COMPOSE_FILE=compose-dev.yaml
+dev: compose-build compose-up
 
-compose-it: COMPOSE_FILE=compose-it.yaml
-compose-it: compose-build compose-up
+it: COMPOSE_FILE=compose-it.yaml
+it: compose-build compose-up
 
 compose-it-race:
 	docker-compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...

@@ -61,7 +61,7 @@ ENV GOOS=linux
 FROM base AS dev
 WORKDIR /app
 COPY go.mod go.sum ./
-# Existance of vendor folder makes go build use vendor modules
+# Existence of vendor folder makes go build use vendor modules
 COPY vendor/ vendor/
 COPY .air.toml .air.toml
 # Install Air outside vendor mode so it can resolve its own module
@@ -73,7 +73,7 @@ RUN go install github.com/air-verse/air@latest
 FROM base AS with-vendor
 WORKDIR /app
 COPY go.mod go.sum ./
-# Existance of vendor folder makes go build use vendor modules
+# Existence of vendor folder makes go build use vendor modules
 COPY vendor/ vendor/
 COPY internal/ internal/
 COPY cmd/ cmd/

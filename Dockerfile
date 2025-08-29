@@ -60,14 +60,11 @@ ENV GOOS=linux
 # ----------------------------
 FROM base AS dev
 WORKDIR /app
-ENV GOFLAGS=-mod=vendor
 COPY go.mod go.sum ./
 COPY vendor/ vendor/
 COPY .air.toml .air.toml
 # Install Air outside vendor mode so it can resolve its own module
-ENV GOBIN=/usr/local/bin
-RUN GOFLAGS= GOBIN=/usr/local/bin go install github.com/air-verse/air@latest
-CMD ["air"]
+RUN go install github.com/air-verse/air@latest
 
 # ----------------------------
 # Build using vendor modules
@@ -78,7 +75,7 @@ COPY go.mod go.sum ./
 COPY vendor/ vendor/
 COPY internal/ internal/
 COPY cmd/ cmd/
-RUN GOFLAGS=-mod=vendor go build -o ./camera_listen ./cmd/camera_listen
+RUN go build -o ./camera_listen ./cmd/camera_listen
 
 # --------------------------------
 # Build using downloaded modules

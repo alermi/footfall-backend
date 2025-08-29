@@ -37,5 +37,5 @@ dev: compose-build compose-up
 it: COMPOSE_FILE=compose-it.yaml
 it: compose-build compose-up
 
-compose-it-race:
+it-race:
 	docker-compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...

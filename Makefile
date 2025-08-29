@@ -1,3 +1,4 @@
+COMPOSE_FILE ?= compose-dev.yaml
 
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
@@ -18,31 +19,23 @@ build-no-cache:
 
 all-no-cache: build-no-cache run
 
+# Generic docker-compose helpers; override COMPOSE_FILE to select compose file
+compose-build:
+	docker-compose -f $(COMPOSE_FILE) build
+
 compose-up: 
-	docker-compose -f compose.yaml up -d
-	docker-compose logs -f alte-listen
+	docker-compose -f $(COMPOSE_FILE) up -d
+	docker-compose -f $(COMPOSE_FILE) logs -f alte-listen
 
 compose-down:
-	docker-compose -f compose.yaml down
-	
-compose-build:
-	docker-compose -f compose.yaml build
+	docker-compose -f $(COMPOSE_FILE) down
 
-compose-it-build:
-	docker-compose -f compose-it.yaml build
+# High-level shortcuts
+dev: COMPOSE_FILE=compose-dev.yaml
+dev: compose-build compose-up
 
-compose-it-up:
-	docker-compose -f compose-it.yaml up -d
-	docker-compose -f compose-it.yaml logs -f alte-listen
+it: COMPOSE_FILE=compose-it.yaml
+it: compose-build compose-up
 
-compose-it-down:
-	docker-compose -f compose-it.yaml down
-
-compose-it: compose-it-build compose-it-up
-
-compose-all: compose-build compose-up
-
-it: build 
-
-compose-it-race: compose-it-build
+it-race:
 	docker-compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...

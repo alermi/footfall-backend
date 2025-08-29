@@ -29,7 +29,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	storage, err := storage.NewStorage(mainSchemaName)
 	if err != nil {
-		log.Panicf("Error on connect to DB. Code: %v", err)
+		log.Panicf("Error on storage initialization. Code: %v", err)
 	}
 
 	//TODO: Remove

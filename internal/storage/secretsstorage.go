@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"log"
-	"os"
 	"sync"
 
 	"github.com/google/uuid"
@@ -17,24 +16,23 @@ type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
 	infisicalEnvironment string
 	infisicalProjectId   string
-	infisicalUrl         string
-	infisicalClientId    string
 	infisicalMutex       sync.Mutex
 }
 
 func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+	client, err := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+	if err != nil {
+		return nil, err
+	}
 	return &SecretsStorage{
 		infisicalClient:      client,
 		infisicalEnvironment: infisicalEnvironment,
 		infisicalProjectId:   infisicalProjectId,
-		infisicalUrl:         infisicalUrl,
-		infisicalClientId:    machineClientId,
 		infisicalMutex:       sync.Mutex{},
 	}, nil
 }
 
-func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalClientInterface {
+func connectVault(siteUrl, clientId, clientSecret string) (infisical.InfisicalClientInterface, error) {
 	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
 		SiteUrl: siteUrl,
 	})
@@ -43,10 +41,10 @@ func connectVault(siteUrl, clientId, clientSecret string) infisical.InfisicalCli
 
 	if err != nil {
 		log.Printf("Authentication failed: %v", err)
-		os.Exit(1)
+		return nil, err
 	}
 
-	return client
+	return client, nil
 }
 
 func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {

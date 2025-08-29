@@ -56,15 +56,28 @@ ENV CGO_ENABLED=1
 ENV GOOS=linux
 
 # ----------------------------
+# Dev target (Air + vendored modules)
+# ----------------------------
+FROM base AS dev
+WORKDIR /app
+COPY go.mod go.sum ./
+# Existence of vendor folder makes go build use vendor modules
+COPY vendor/ vendor/
+COPY .air.toml .air.toml
+# Install Air outside vendor mode so it can resolve its own module
+RUN go install github.com/air-verse/air@latest
+
+# ----------------------------
 # Build using vendor modules
 # ----------------------------
 FROM base AS with-vendor
 WORKDIR /app
 COPY go.mod go.sum ./
+# Existence of vendor folder makes go build use vendor modules
 COPY vendor/ vendor/
 COPY internal/ internal/
 COPY cmd/ cmd/
-RUN GOFLAGS=-mod=vendor go build -o ./camera_listen ./cmd/camera_listen
+RUN go build -o ./camera_listen ./cmd/camera_listen
 
 # --------------------------------
 # Build using downloaded modules

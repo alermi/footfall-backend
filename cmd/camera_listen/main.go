@@ -25,16 +25,16 @@ func main() {
 		log.Panicf("Error initializing auth service: %v", err)
 	}
 
-	mainSchemaName := "public"
+	baseSchemaName := "base"
 
-	storage, err := storage.NewStorage(mainSchemaName)
+	storage, err := storage.NewStorage(baseSchemaName)
 	if err != nil {
 		log.Panicf("Error on storage initialization. Code: %v", err)
 	}
 
 	//TODO: Remove
-	devutils.RemoveBaseSchema(storage, mainSchemaName)
-	devutils.CreateBaseSchema(storage, mainSchemaName)
+	devutils.RemoveBaseSchema(storage, baseSchemaName)
+	devutils.CreateBaseSchema(storage, baseSchemaName)
 	storage.MigrateBaseSchema()
 	//TODO: Remove
 	devutils.RemoveAllTenantSchemas(storage)

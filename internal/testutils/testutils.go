@@ -48,5 +48,4 @@ func ClearTestStorage() error {
 
 func NewTestStorageConnection() (*storage.Storage, error) {
 	return storage.NewStorage(constants.TEST_BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
-
 }

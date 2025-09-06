@@ -78,9 +78,7 @@ COPY vendor/ vendor/
 COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
-RUN go build -o ./initialize ./cmd/db/initialize
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
-RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
 RUN go build -o ./seed ./cmd/db/seed
 
 # --------------------------------
@@ -93,9 +91,7 @@ RUN go mod download
 COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
-RUN go build -o ./initialize ./cmd/db/initialize
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
-RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
 RUN go build -o ./seed ./cmd/db/seed
 
 # TODO: Remove seed and auto migrate
@@ -108,7 +104,9 @@ RUN go build -o ./seed ./cmd/db/seed
 # CMD ["./seed"]
 
 FROM without-vendor AS init-base-schema
-CMD ["sh", "-c", "./initialize && ./migratebaseschema"]
+RUN go build -o ./initialize ./cmd/db/initialize
+RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
+# CMD ["sh", "-c", "./initialize && ./migratebaseschema"]
 
 FROM without-vendor AS app
 CMD ["./camera_listen"]

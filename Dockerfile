@@ -108,6 +108,6 @@ RUN go build -o ./initialize ./cmd/db/initialize
 RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
 # CMD ["sh", "-c", "./initialize && ./migratebaseschema"]
 
-FROM without-vendor AS app
-CMD ["./camera_listen"]
+# FROM without-vendor AS app
+# CMD ["./camera_listen"]
 

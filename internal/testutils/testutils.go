@@ -23,7 +23,10 @@ func InitializeTestStorage() error {
 	}
 
 	devutils.CreateBaseSchema(storage, constants.TEST_BASE_SCHEMA_NAME)
-	storage.MigrateBaseSchema()
+	err = storage.MigrateBaseSchema()
+	if err != nil {
+		return err
+	}
 
 	log.Println("Test storage initialized successfully")
 	return nil

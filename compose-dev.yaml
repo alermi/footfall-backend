@@ -29,6 +29,7 @@ services:
             - .env
         environment:
             - REDIS_URL=redis://host.docker.internal:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@host.docker.internal:8083/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:

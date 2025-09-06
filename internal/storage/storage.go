@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"sync"
 	"time"
 
@@ -24,16 +23,11 @@ type Storage struct {
 	tenantDBConnectionsMap      map[uuid.UUID]*TenantStorageConnection
 	tenantDBConnectionsMapMutex sync.Mutex
 	SecretsStorage              *SecretsStorage
+	dsn                         string
 	//TODO: Probably also separate the secrets by tenant. Can do it by the inifiscalProjectId
 }
 
-func NewStorage(baseSchemaName string) (*Storage, error) {
-	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
-	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
-	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
-	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
-	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
-	dsn, _ := os.LookupEnv("GORM_DSN")
+func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineClientId string, machineClientSecret string, infisicalEnvironment string, infisicalProjectId string) (*Storage, error) {
 	//TODO: Delete
 	log.Println("Connecting to database with DSN:", dsn)
 	baseDBConnection, err := connectBaseDB(dsn, baseSchemaName)
@@ -57,6 +51,7 @@ func NewStorage(baseSchemaName string) (*Storage, error) {
 		tenantDBConnectionsMap:      make(map[uuid.UUID]*TenantStorageConnection), //TODO: Initialize tenantDBConnection with connections for each tenant
 		tenantDBConnectionsMapMutex: sync.Mutex{},
 		SecretsStorage:              secretsStorage,
+		dsn:                         dsn,
 	}, nil
 }
 
@@ -296,12 +291,8 @@ func (s *Storage) AddTenantConnection(tenantID uuid.UUID) (*TenantStorageConnect
 	if !exists {
 		return nil, fmt.Errorf("Schema not found for tenantID: %s", tenantID)
 	}
-	dsn, exists := os.LookupEnv("GORM_DSN")
-	if !exists {
-		return nil, errors.New("DSN not found in environment variables")
-	}
 
-	tenantDBConnection, err := NewTenantStorageConnection(tenantID, dsn, s.SecretsStorage)
+	tenantDBConnection, err := NewTenantStorageConnection(tenantID, s.dsn, s.SecretsStorage)
 	if err != nil {
 		log.Println("Error creating tenant DB connection:", err)
 		return nil, err
@@ -333,9 +324,9 @@ func (s *Storage) RemoveAllTenantConnections() {
 }
 
 // TODO: Get rid of auto migrate
-func (s *Storage) MigrateBaseSchema() {
-	log.Println("Migrating database...")
-	s.baseDBConnection.AutoMigrate(
+func (s *Storage) MigrateBaseSchema() error {
+	log.Println("Migrating base schema...")
+	return s.baseDBConnection.AutoMigrate(
 		models.Tenant{},
 	)
 }

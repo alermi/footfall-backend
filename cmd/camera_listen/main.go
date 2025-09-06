@@ -2,13 +2,15 @@ package main
 
 import (
 	"go-listen/internal/auth"
-	"go-listen/internal/devutils"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
 	"log"
 	"net/http"
+	"os"
+
+	"go-listen/internal/constants"
 
 	"cloud.google.com/go/civil"
 )
@@ -24,22 +26,16 @@ func main() {
 	if err := authService.Initialize(); err != nil {
 		log.Panicf("Error initializing auth service: %v", err)
 	}
-
-	mainSchemaName := "public"
-
-	storage, err := storage.NewStorage(mainSchemaName)
+	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
+	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
+	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
+	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
+	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
+	dsn, _ := os.LookupEnv("GORM_DSN")
+	storage, err := storage.NewStorage(constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		log.Panicf("Error on storage initialization. Code: %v", err)
 	}
-
-	//TODO: Remove
-	devutils.RemoveBaseSchema(storage, mainSchemaName)
-	devutils.CreateBaseSchema(storage, mainSchemaName)
-	storage.MigrateBaseSchema()
-	//TODO: Remove
-	devutils.RemoveAllTenantSchemas(storage)
-	devutils.RemoveAllTenantSecretFolders(storage)
-	devutils.SeedTenants(storage, storage.SecretsStorage)
 
 	tenantmanager.ConnectToExistingTenants(storage)
 

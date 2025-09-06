@@ -7,5 +7,7 @@ settings.json
 launch.json
 postgres-data
 postgres-infisical-data
+postgres-test-data
+postgres-test-infisical-data
 
 vendor/

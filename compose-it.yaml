@@ -15,55 +15,56 @@ services:
         environment:
             - GOFLAGS=-mod=vendor
         depends_on:
-            alte-postgres:
+            alte-test-postgres:
                 condition: service_started
-            alte-infisical:
+            alte-test-infisical:
                 condition: service_healthy
         ports:
-            - 3001:3001
+            - 3002:3001
     # TODO: Move postgres to docker as well
-    alte-infisical:
+    alte-test-infisical:
         #TODO: Set fixed version here and on deployment environment
         image: infisical/infisical:latest-postgres
         ports:
-            - "8080:8080"
+            - "8090:8080"
         env_file:
             - .env
         environment:
-            - REDIS_URL=redis://host.docker.internal:6379
+            - REDIS_URL=redis://host.docker.internal:6399
+            - DB_CONNECTION_URI=postgresql://postgres:password@host.docker.internal:8093/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:
-            - alte-redis
-            - alte-postgres-infisical
+            - alte-test-redis
+            - alte-test-postgres-infisical
         healthcheck:
             test: ["CMD", "curl", "-f", "http://localhost:8080"]
             interval: 5s
             timeout: 10s
             retries: 5
-    alte-redis:
+    alte-test-redis:
         #TODO: Set fixed version here and on deployment environment
         image: redis:latest
         ports:
-            - "6379:6379"
-    alte-postgres:
+            - "6399:6379"
+    alte-test-postgres:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8082:5432"
+            - "8092:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
         volumes:
-            - ./postgres-data:/var/lib/postgresql/data
-    alte-postgres-infisical:
+            - ./postgres-test-data:/var/lib/postgresql/data
+    alte-test-postgres-infisical:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8083:5432"
+            - "8093:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
-            POSTGRES_DB: postgres-infisical
+            POSTGRES_DB: postgres-test-infisical
         volumes:
-            - ./postgres-infisical-data:/var/lib/postgresql/data
+            - ./postgres-test-infisical-data:/var/lib/postgresql/data

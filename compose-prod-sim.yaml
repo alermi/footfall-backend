@@ -1,0 +1,67 @@
+services:
+    alte-listen:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: without-vendor
+        command: sh -c "./initialize && ./migratebaseschema && ./seed && ./migratealltenants && ./camera_listen"
+        env_file:
+            - .env
+        restart: no
+        volumes:
+            - ./cmd:/app/cmd
+            - ./internal:/app/internal
+        depends_on:
+            alte-postgres:
+                condition: service_started
+            alte-infisical:
+                condition: service_healthy
+        ports:
+            - 3001:3001
+    # TODO: Move postgres to docker as well
+    alte-infisical:
+        #TODO: Set fixed version here and on deployment environment
+        image: infisical/infisical:latest-postgres
+        ports:
+            - "8080:8080"
+        env_file:
+            - .env
+        environment:
+            - REDIS_URL=redis://host.docker.internal:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@host.docker.internal:8083/postgres
+            - TELEMETRY_ENABLED=false
+            # - SITE_URL=host.docker.internal:80
+        depends_on:
+            - alte-redis
+            - alte-postgres-infisical
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost:8080"]
+            interval: 5s
+            timeout: 10s
+            retries: 5
+    alte-redis:
+        #TODO: Set fixed version here and on deployment environment
+        image: redis:latest
+        ports:
+            - "6379:6379"
+    alte-postgres:
+        image: postgres:16-alpine
+        restart: always
+        ports:
+            - "8082:5432"
+        environment:
+            POSTGRES_PASSWORD: password
+            POSTGRES_USER: postgres
+        volumes:
+            - ./postgres-data:/var/lib/postgresql/data
+    alte-postgres-infisical:
+        image: postgres:16-alpine
+        restart: always
+        ports:
+            - "8083:5432"
+        environment:
+            POSTGRES_PASSWORD: password
+            POSTGRES_USER: postgres
+            POSTGRES_DB: postgres-infisical
+        volumes:
+            - ./postgres-infisical-data:/var/lib/postgresql/data

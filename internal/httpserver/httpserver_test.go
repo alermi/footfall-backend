@@ -6,8 +6,8 @@ import (
 	"go-listen/internal/devutils"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
+	"go-listen/internal/testutils"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -25,20 +25,10 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		log.Panicf("Error initializing auth service: %v", err)
 	}
 
-	mainSchemaName := "public"
-
-	storage, err := storage.NewStorage(mainSchemaName)
+	storage, err := testutils.NewTestStorageConnection()
 	if err != nil {
-		log.Panicf("Error on storage initialization. Code: %v", err)
+		t.Fatalf("Error on new test storage connection: %v", err)
 	}
-
-	//TODO: Remove
-	devutils.RemoveBaseSchema(storage, mainSchemaName)
-	devutils.CreateBaseSchema(storage, mainSchemaName)
-	storage.MigrateBaseSchema()
-	//TODO: Remove
-	devutils.RemoveAllTenantSchemas(storage)
-	devutils.RemoveAllTenantSecretFolders(storage)
 	devutils.SeedTenants(storage, storage.SecretsStorage)
 
 	tenantmanager.ConnectToExistingTenants(storage)
@@ -46,7 +36,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
 		//TODO: Handle this panic
-		log.Panicf("Error on init SDK. Code: %v", err)
+		t.Fatalf("Error on init SDK. Code: %v", err)
 	}
 
 	handler := fetchMissingCameraCCActivityHandler(storage, deviceCommunicator, authService)
@@ -55,7 +45,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	tenants, err := storage.GetAllTenants()
 	if err != nil {
-		log.Panicf("Error on get all tenants: %v", err)
+		t.Fatalf("Error on get all tenants: %v", err)
 	}
 
 	det := string(models.DetectionTypePerson)

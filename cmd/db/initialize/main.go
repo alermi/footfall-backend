@@ -4,10 +4,17 @@ import (
 	"errors"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
+	"os"
 )
 
 func main() {
-	storage, err := storage.NewStorage(constants.BASE_SCHEMA_NAME)
+	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
+	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
+	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
+	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
+	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
+	dsn, _ := os.LookupEnv("GORM_DSN")
+	storage, err := storage.NewStorage(constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		panic(err)
 	}

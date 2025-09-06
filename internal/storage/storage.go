@@ -28,8 +28,6 @@ type Storage struct {
 }
 
 func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineClientId string, machineClientSecret string, infisicalEnvironment string, infisicalProjectId string) (*Storage, error) {
-	//TODO: Delete
-	log.Println("Connecting to database with DSN:", dsn)
 	baseDBConnection, err := connectBaseDB(dsn, baseSchemaName)
 
 	//TODO: Find a better wayy to create the initial schema

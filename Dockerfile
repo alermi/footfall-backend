@@ -107,8 +107,8 @@ RUN go build -o ./seed ./cmd/db/seed
 # RUN go build -o ./seed ./cmd/db/seed
 # CMD ["./seed"]
 
-FROM without-vendor AS init-migrate-seed
-CMD ["sh", "-c", "./initialize && ./migratebaseschema && ./seed"]
+FROM without-vendor AS init-base-schema
+CMD ["sh", "-c", "./initialize && ./migratebaseschema"]
 
 FROM without-vendor AS app
 CMD ["./camera_listen"]

@@ -49,7 +49,7 @@ func NewTenantStorageConnection(tenantId uuid.UUID, dsn string, secretsStorage *
 
 // TODO: Delete this
 func (s *TenantStorageConnection) MigrateDB() error {
-	log.Println("Migrating database...")
+	log.Println("Migrating tenant schema...")
 	err := s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
@@ -59,7 +59,7 @@ func (s *TenantStorageConnection) MigrateDB() error {
 		log.Printf("Error on migrate DB. Code: %v", err)
 		return err
 	}
-	log.Println("Database migrated successfully.")
+	log.Println("Tenant schema migrated successfully.")
 	return nil
 }
 

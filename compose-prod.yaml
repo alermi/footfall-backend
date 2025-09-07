@@ -30,4 +30,4 @@ services:
             INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
             GORM_DSN: ${GORM_DSN}
         command: sh -c "./initialize && ./migratebaseschema"
-        restart: "no"
+        restart: no

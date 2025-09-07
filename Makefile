@@ -1,4 +1,5 @@
 COMPOSE_FILE ?= compose-dev.yaml
+SERVICE ?=
 
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
@@ -20,25 +21,35 @@ build-no-cache:
 all-no-cache: build-no-cache run
 
 # Generic docker-compose helpers; override COMPOSE_FILE to select compose file
+# Load .env file into shell environment for variable substitution
+include .env
+export
+
 compose-build:
-	docker-compose -f $(COMPOSE_FILE) build
+	docker compose -f $(COMPOSE_FILE) build $(SERVICE)
 
 compose-up: 
-	docker-compose -f $(COMPOSE_FILE) up -d
-	docker-compose -f $(COMPOSE_FILE) logs -f alte-listen
+	docker compose -f $(COMPOSE_FILE) up -d $(SERVICE)
+	docker compose -f $(COMPOSE_FILE) logs -f $(SERVICE)
 
 compose-down:
-	docker-compose -f $(COMPOSE_FILE) down
+	docker compose -f $(COMPOSE_FILE) down
 
 # High-level shortcuts
-dev: COMPOSE_FILE=compose-dev.yaml
-dev: compose-build compose-up
+dev:
+	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
 
-test: COMPOSE_FILE=compose-it.yaml
-test: compose-build compose-up
+test:
+	$(MAKE) COMPOSE_FILE=compose-it.yaml SERVICE=alte-listen compose-build compose-up
 
-prod-sim: COMPOSE_FILE=compose-prod-sim.yaml
-prod-sim: compose-build compose-up
+prod-sim:
+	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up
 
 test-race:
-	docker-compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...
+	docker compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...
+
+init-db:
+	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-init compose-build compose-up
+
+prod:
+	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=alte-listen compose-build compose-up

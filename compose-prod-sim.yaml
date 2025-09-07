@@ -4,7 +4,7 @@ services:
             context: .
             dockerfile: Dockerfile
             target: without-vendor
-        command: sh -c "./initialize && ./migratebaseschema && ./seed && ./migratealltenants && ./camera_listen"
+        command: ./camera_listen
         env_file:
             - .env
         restart: no

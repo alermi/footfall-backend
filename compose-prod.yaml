@@ -1,0 +1,33 @@
+services:
+    alte-listen:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: without-vendor
+        environment:
+            INFISICAL_URL: ${INFISICAL_URL}
+            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
+            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
+            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
+            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+            GORM_DSN: ${GORM_DSN}
+            CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+            SYSTEM_ADMIN_ORG_ID: ${SYSTEM_ADMIN_ORG_ID}
+        command: ./camera_listen
+        restart: always
+        ports:
+            - 3001:3001
+    db-init:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: init-base-schema
+        environment:
+            INFISICAL_URL: ${INFISICAL_URL}
+            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
+            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
+            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
+            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+            GORM_DSN: ${GORM_DSN}
+        command: sh -c "./initialize && ./migratebaseschema"
+        restart: "no"

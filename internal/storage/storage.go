@@ -33,7 +33,7 @@ func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineC
 	//TODO: Find a better wayy to create the initial schema
 
 	if err != nil {
-		log.Println("Failed to connect to the database. Error: ", err)
+		log.Printf("Failed to connect to the database. Error: %v", err)
 		return nil, err
 	}
 	log.Println("Connected to database successfully")
@@ -63,12 +63,12 @@ func connectBaseDB(dsn string, baseSchemaName string) (*gorm.DB, error) {
 		},
 	})
 	if err != nil {
-		log.Println("Failed to connect to the database. Error: ", err)
+		log.Printf("Failed to connect to the database. Error: %v", err)
 		return nil, err
 	}
 	sqlDB, err := db.DB()
 	if err != nil {
-		log.Println("Failed to get database connection. Error: ", err)
+		log.Printf("Failed to get database connection. Error: %v", err)
 		return nil, err
 	}
 

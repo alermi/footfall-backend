@@ -63,10 +63,12 @@ func connectBaseDB(dsn string, baseSchemaName string) (*gorm.DB, error) {
 		},
 	})
 	if err != nil {
+		log.Println("Failed to connect to the database. Error: ", err)
 		return nil, err
 	}
 	sqlDB, err := db.DB()
 	if err != nil {
+		log.Println("Failed to get database connection. Error: ", err)
 		return nil, err
 	}
 

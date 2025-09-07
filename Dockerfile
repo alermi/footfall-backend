@@ -9,16 +9,12 @@ RUN apt-get update
 # TODO: Get rid of unnecessary packages
 RUN apt-get install -y build-essential libjsoncpp-dev checkinstall zlib1g-dev make gcc wget git g++ swig openssl libcurl4-openssl-dev build-essential libpthread-stubs0-dev libc6
 
-# TODO: Find a way around this installation
-WORKDIR  /usr/local/src/
-RUN wget https://www.openssl.org/source/openssl-1.1.1k.tar.gz
-RUN tar -xf openssl-1.1.1k.tar.gz
-WORKDIR /usr/local/src/openssl-1.1.1k
-RUN ./config --prefix=/usr/local/ssl --openssldir=/usr/local/ssl shared zlib
-RUN make
-RUN make install
-RUN echo "\n/usr/local/ssl/lib" >> /etc/ld.so.conf.d/openssl-1.1.1k.conf
-RUN ldconfig -v
+## Provide OpenSSL 1.1 runtime for vendor SDK libs (bookworm defaults to OpenSSL 3)
+RUN echo "deb http://deb.debian.org/debian bullseye main" > /etc/apt/sources.list.d/bullseye.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libssl1.1 \
+    && rm -f /etc/apt/sources.list.d/bullseye.list \
+    && apt-get update
 
 WORKDIR /go
 # ENV GO_VERSION=1.23.5

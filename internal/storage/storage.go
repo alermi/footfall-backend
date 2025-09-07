@@ -33,7 +33,7 @@ func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineC
 	//TODO: Find a better wayy to create the initial schema
 
 	if err != nil {
-		log.Println("Failed to connect to the database")
+		log.Println("Failed to connect to the database. Error: ", err)
 		return nil, err
 	}
 	log.Println("Connected to database successfully")

@@ -18,6 +18,20 @@ services:
                 condition: service_healthy
         ports:
             - 3001:3001
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "--no-verbose",
+                    "--tries=1",
+                    "--spider",
+                    "http://localhost:3001/health",
+                ]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 40s
     # TODO: Move postgres to docker as well
     alte-infisical:
         #TODO: Set fixed version here and on deployment environment

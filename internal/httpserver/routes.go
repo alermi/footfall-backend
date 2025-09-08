@@ -21,6 +21,8 @@ import (
 func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) {
 	systemAdminMiddleware := authService.WithAdminAuthorization()
 
+	mux.HandleFunc("GET /health", healthCheckHandler)
+
 	// Regular routes with standard authentication
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage, authService))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage, authService))
@@ -565,4 +567,10 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		w.Write([]byte(`{"message": "Missing CC activity fetched successfully"}`))
 		log.Printf("Missing CC activity fetched successfully for camera %v", *fetchReq.CameraId)
 	}
+}
+
+func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(`{"status": "healthy", "service": "alte-listen"}`))
 }

@@ -4,7 +4,6 @@ services:
             context: .
             dockerfile: Dockerfile
             target: with-vendor
-        command: go test -v ./...
         env_file:
             - .env
         restart: no

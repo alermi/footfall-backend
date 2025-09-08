@@ -27,7 +27,7 @@ func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator 
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage, authService))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage, authService))
 	mux.Handle("POST /add_camera", addCameraHandler(storage, deviceCommunicator, authService))
-	mux.Handle("GET /get_grouped_cameras", getGroupedCamerasHandler(storage, authService))
+	mux.Handle("GET /get_camera_groupings", getCameraGroupingsHandler(storage, authService))
 
 	// Routes that need admin access
 	mux.Handle("GET /get_all_tenants", systemAdminMiddleware(getAllTenantsHandler(storage)))
@@ -176,7 +176,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 	}
 }
 
-func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		usr, err := authService.GetClerkUserFromRequest(r)
 		if err != nil {
@@ -214,10 +214,10 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
 			return
 		}
-		cameraGroupings, err := tenantConnection.GetAllGroupedCameras()
+		cameraGroupings, err := tenantConnection.GetAllCameraGroups()
 		if err != nil {
-			log.Println("Error fetching grouped cameras: ", err)
-			http.Error(w, `{"error": "could not fetch grouped cameras"}`, http.StatusInternalServerError)
+			log.Println("Error fetching camera groups: ", err)
+			http.Error(w, `{"error": "could not fetch camera groups"}`, http.StatusInternalServerError)
 			return
 		}
 

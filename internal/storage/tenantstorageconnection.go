@@ -87,7 +87,7 @@ func (s *TenantStorageConnection) GetAllCameras() ([]*models.Camera, error) {
 	return cameras, nil
 }
 
-func (s *TenantStorageConnection) GetAllGroupedCameras() ([]models.CameraGrouping, error) {
+func (s *TenantStorageConnection) GetAllCameraGroups() ([]models.CameraGrouping, error) {
 	var cameraGroupings []models.CameraGrouping
 	if err := s.db.Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
 		return nil, err

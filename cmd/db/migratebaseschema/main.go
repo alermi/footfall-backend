@@ -20,8 +20,10 @@ func main() {
 	if err != nil {
 		log.Panicf("Error on storage initialization. Code: %v", err)
 	}
+	log.Println("Starting to migrate base schema...")
 	err = storage.MigrateBaseSchema()
 	if err != nil {
 		log.Panicf("Error on migrate base schema. Code: %v", err)
 	}
+	log.Println("Base schema migrated successfully")
 }

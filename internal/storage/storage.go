@@ -325,7 +325,6 @@ func (s *Storage) RemoveAllTenantConnections() {
 
 // TODO: Get rid of auto migrate
 func (s *Storage) MigrateBaseSchema() error {
-	log.Println("Migrating base schema...")
 	return s.baseDBConnection.AutoMigrate(
 		models.Tenant{},
 	)

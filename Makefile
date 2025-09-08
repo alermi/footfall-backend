@@ -32,6 +32,9 @@ compose-up:
 	docker compose -f $(COMPOSE_FILE) up -d $(SERVICE)
 	docker compose -f $(COMPOSE_FILE) logs -f $(SERVICE)
 
+compose-run:
+	docker compose -f $(COMPOSE_FILE) run --rm $(SERVICE) $(CMD)
+
 compose-down:
 	docker compose -f $(COMPOSE_FILE) down
 
@@ -40,13 +43,13 @@ dev:
 	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
 
 test:
-	$(MAKE) COMPOSE_FILE=compose-it.yaml SERVICE=alte-listen compose-build compose-up
-
-prod-sim:
-	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up
+	docker compose -f compose-it.yaml run --rm alte-listen go test -v ./...
 
 test-race:
 	docker compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...
+
+prod-sim:
+	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up
 
 init-db:
 	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-init compose-build compose-up

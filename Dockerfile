@@ -61,7 +61,8 @@ COPY go.mod go.sum ./
 COPY vendor/ vendor/
 COPY .air.toml .air.toml
 # Install Air outside vendor mode so it can resolve its own module
-RUN go install github.com/air-verse/air@latest
+#TODO: Change this to latest after we upgrade the go version to latest
+RUN go install github.com/air-verse/air@v1.62.0
 
 # ----------------------------
 # Build using vendor modules

@@ -248,12 +248,12 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 
 		var cameraGroupingReq AddCameraGroupingRequest
 		decoder := json.NewDecoder(r.Body)
+		defer r.Body.Close()
 		if err := decoder.Decode(&cameraGroupingReq); err != nil {
 			log.Println("Error parsing request body:", err)
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 
 		// Validate required fields
 		if cameraGroupingReq.TenantID == uuid.Nil {
@@ -343,12 +343,12 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler
 
 		var cameraReq AddCameraRequest
 		decoder := json.NewDecoder(r.Body)
+		defer r.Body.Close()
 		if err := decoder.Decode(&cameraReq); err != nil {
 			log.Println("Error parsing request body:", err)
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 
 		// Validate required fields
 		if cameraReq.TenantID == uuid.Nil {
@@ -503,12 +503,12 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 
 		var tenantReq TenantRequest
 		decoder := json.NewDecoder(r.Body)
+		defer r.Body.Close()
 		if err := decoder.Decode(&tenantReq); err != nil {
 			log.Println("Error parsing request body:", err)
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 
 		if tenantReq.Name == "" {
 			http.Error(w, `{"error": "missing tenant_name parameter"}`, http.StatusBadRequest)
@@ -554,12 +554,12 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 
 		var fetchReq FetchMissingCameraCCActivityRequest
 		decoder := json.NewDecoder(r.Body)
+		defer r.Body.Close()
 		if err := decoder.Decode(&fetchReq); err != nil {
 			log.Println("Error parsing request body:", err)
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 		if fetchReq.TenantID == uuid.Nil {
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
 			return

@@ -4,12 +4,20 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
+	"log"
 	"os"
 )
 
 // TODO: Make sure this never runs on production
 // This is only for testing purposes
 func main() {
+	log.Println("Seeding database...")
+	isDevMode, _ := os.LookupEnv("DEV_MODE")
+	if isDevMode != "true" {
+		log.Println("Not in dev mode. Exiting...")
+		return
+	}
+
 	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
 	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
 	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")

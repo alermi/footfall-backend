@@ -4,7 +4,7 @@ services:
             context: .
             dockerfile: Dockerfile
             target: dev
-        command: air
+        command: sh -c "./clear && ./initialize && ./migratebaseschema && ./seed && air"
         env_file:
             - .env
         restart: always

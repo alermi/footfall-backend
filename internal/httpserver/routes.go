@@ -27,7 +27,8 @@ func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator 
 	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage, authService))
 	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage, authService))
 	mux.Handle("POST /add_camera", addCameraHandler(storage, deviceCommunicator, authService))
-	mux.Handle("GET /get_grouped_cameras", getGroupedCamerasHandler(storage, authService))
+	mux.Handle("GET /get_camera_groupings", getCameraGroupingsHandler(storage, authService))
+	mux.Handle("POST /add_camera_grouping", addCameraGroupingHandler(storage, authService))
 
 	// Routes that need admin access
 	mux.Handle("GET /get_all_tenants", systemAdminMiddleware(getAllTenantsHandler(storage)))
@@ -176,7 +177,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 	}
 }
 
-func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		usr, err := authService.GetClerkUserFromRequest(r)
 		if err != nil {
@@ -214,10 +215,10 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
 			return
 		}
-		cameraGroupings, err := tenantConnection.GetAllGroupedCameras()
+		cameraGroupings, err := tenantConnection.GetAllCameraGroups()
 		if err != nil {
-			log.Println("Error fetching grouped cameras: ", err)
-			http.Error(w, `{"error": "could not fetch grouped cameras"}`, http.StatusInternalServerError)
+			log.Println("Error fetching camera groups: ", err)
+			http.Error(w, `{"error": "could not fetch camera groups"}`, http.StatusInternalServerError)
 			return
 		}
 
@@ -228,6 +229,75 @@ func getGroupedCamerasHandler(storage *storage.Storage, authService auth.AuthSer
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+	}
+}
+
+func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		usr, err := authService.GetClerkUserFromRequest(r)
+		if err != nil {
+			log.Println("Error getting clerk user from request: ", err)
+			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		// Parse JSON request body
+		type AddCameraGroupingRequest struct {
+			TenantID uuid.UUID `json:"tenant_id"`
+			Name     string    `json:"name"`
+		}
+
+		var cameraGroupingReq AddCameraGroupingRequest
+		decoder := json.NewDecoder(r.Body)
+		if err := decoder.Decode(&cameraGroupingReq); err != nil {
+			log.Println("Error parsing request body:", err)
+			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+			return
+		}
+
+		// Validate required fields
+		if cameraGroupingReq.TenantID == uuid.Nil {
+			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, cameraGroupingReq.TenantID)
+		if err != nil {
+			log.Println("Error checking user access to tenant: ", err)
+			http.Error(w, `{"error": "error checking user access"}`, http.StatusInternalServerError)
+			return
+		}
+		if !userHasAccess {
+			log.Println("User does not have access to tenant: ", cameraGroupingReq.TenantID)
+			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
+			return
+		}
+
+		if cameraGroupingReq.Name == "" {
+			http.Error(w, `{"error": "missing name parameter"}`, http.StatusBadRequest)
+			return
+		}
+
+		tenantConnection, err := storage.GetTenantConnection(cameraGroupingReq.TenantID)
+		if err != nil {
+			log.Println("Error fetching tenant connection: ", err)
+			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			return
+		}
+
+		err = tenantConnection.InsertCameraGrouping(&models.CameraGrouping{
+			Name: cameraGroupingReq.Name,
+		})
+		if err != nil {
+			log.Println("Error inserting camera grouping: ", err)
+			http.Error(w, `{"error": "could not insert camera grouping"}`, http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"message": "Camera grouping added successfully"}`))
+		log.Printf("Camera grouping %v added successfully to tenant %v", cameraGroupingReq.Name, cameraGroupingReq.TenantID)
+
 	}
 }
 
@@ -277,7 +347,6 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 
 		// Validate required fields
 		if cameraReq.TenantID == uuid.Nil {
@@ -437,7 +506,6 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 
 		if tenantReq.Name == "" {
 			http.Error(w, `{"error": "missing tenant_name parameter"}`, http.StatusBadRequest)
@@ -488,7 +556,6 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
 			return
 		}
-		defer r.Body.Close()
 		if fetchReq.TenantID == uuid.Nil {
 			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
 			return

@@ -61,7 +61,16 @@ COPY go.mod go.sum ./
 COPY vendor/ vendor/
 COPY .air.toml .air.toml
 # Install Air outside vendor mode so it can resolve its own module
-RUN go install github.com/air-verse/air@latest
+#TODO: Change this to latest after we upgrade the go version to latest
+RUN go install github.com/air-verse/air@v1.62.0
+
+# Build db clear tool for dev target only
+COPY internal/ internal/
+COPY cmd/ cmd/
+RUN go build -o ./clear ./cmd/db/clear
+RUN go build -o ./seed ./cmd/db/seed
+RUN go build -o ./initialize ./cmd/db/initialize
+RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
 
 # ----------------------------
 # Build using vendor modules
@@ -88,7 +97,6 @@ COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
-RUN go build -o ./seed ./cmd/db/seed
 
 # TODO: Remove seed and auto migrate
 # TODO: Move these steps to another dockerfile

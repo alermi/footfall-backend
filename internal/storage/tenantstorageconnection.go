@@ -102,7 +102,17 @@ func (s *TenantStorageConnection) InsertCameraDailyCrossCount(data *models.Camer
 
 // TODO: Reconsider the batch size. Is it even necessary?
 func (s *TenantStorageConnection) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
-	return s.db.CreateInBatches(data, 100).Error
+	// Filter out nil entries defensively before attempting a batch insert
+	filtered := make([]*models.CameraDailyCrossCount, 0, len(data))
+	for _, d := range data {
+		if d != nil {
+			filtered = append(filtered, d)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	return s.db.CreateInBatches(filtered, 100).Error
 }
 
 // End date exclusive, start date inclusive

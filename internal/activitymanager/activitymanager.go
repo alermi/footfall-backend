@@ -175,10 +175,13 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 			log.Println("collectedCrossCounts", collectedCrossCounts)
 			log.Println("Inserting for dates: ", missingDates[j:end])
 			//TODO: Dont make the rest of the flow to wait for this to finish
-			//Be careful. There might be null values in the slice, for those dates that were not fetched successfully
 			if err := am.tenantStorage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
 				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
-				//TODO: Handle this error better
+				// Treat insert failure as a failure for this sub-batch's dates so they are retried
+				errorDatesMutex.Lock()
+				defer errorDatesMutex.Unlock()
+				errorDates = append(errorDates, missingDates[j:end]...)
+
 			}
 
 		}

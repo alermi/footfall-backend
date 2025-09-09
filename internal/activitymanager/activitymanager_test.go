@@ -3,7 +3,7 @@ package activitymanager
 import (
 	"context"
 	"errors"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"io"
@@ -105,7 +105,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
+	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
 
 	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 

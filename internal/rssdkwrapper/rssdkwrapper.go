@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"go-listen/external/rssdkadapter"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"log"
 	"sync"
 	"time"
@@ -81,7 +81,7 @@ func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
 
 type overwrittenMethodsOnConnectionCallbackAbstract struct {
 	cb       rssdkadapter.ConnectionCallbackAbstract
-	callback camerahandler.ConnectionCallbackFunc
+	callback cameraactivity.ConnectionCallbackFunc
 }
 
 func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
@@ -89,7 +89,7 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 }
 
 // TODO: Decide if the SetFinalizer or Delete function should be used
-func NewConnectionCallbackGo(callback camerahandler.ConnectionCallbackFunc) ConnectionCallbackGo {
+func NewConnectionCallbackGo(callback cameraactivity.ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
@@ -189,7 +189,7 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 	return nil
 }
 
-func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)

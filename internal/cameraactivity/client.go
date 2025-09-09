@@ -1,4 +1,4 @@
-package camerahandler
+package cameraactivity
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ type DeviceCommunicator interface {
 	DeviceLogout(ctx context.Context, deviceId uintptr) error
 }
 
-type CameraHandler struct {
+type CameraActivityClient struct {
 	camera         *models.Camera
 	communicator   DeviceCommunicator
 	deviceId       uintptr
@@ -37,7 +37,7 @@ type CameraHandler struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraActivityClient {
 	//TODO: Reconsider this
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
@@ -46,10 +46,10 @@ func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator D
 	if err != nil {
 		log.Println("Error on CreateDevice: ", err)
 	}
-	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
+	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
-func (ch *CameraHandler) DestroyDevice(ctx context.Context) error {
+func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
 	//TODO: Reconsider initializing the context here
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
@@ -60,12 +60,12 @@ func (ch *CameraHandler) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraHandler) GetCameraModel() models.Camera {
+func (ch *CameraActivityClient) GetCameraModel() models.Camera {
 	return *ch.camera
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func (ch *CameraHandler) Connect(ctx context.Context, username string, password string) error {
+func (ch *CameraActivityClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	loginChannel := make(chan LoginResponse)
@@ -164,7 +164,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 	}
 }
 
-func (ch *CameraHandler) Disconnect(ctx context.Context) error {
+func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
 	//TODO: Reconsider initializing the context here
 	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
 	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
@@ -182,7 +182,7 @@ type FetchResponse struct {
 	err error
 }
 
-func (ch *CameraHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error) {
+func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error) {
 	// defer wg.Done()
 
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
@@ -241,7 +241,7 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
+func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https

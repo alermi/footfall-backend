@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"os"
@@ -31,7 +31,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := camerahandler.NewCameraHandler(ctx, &camera, deviceCommunicator)
+	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, &camera, deviceCommunicator)
 	if err := cameraHandler.Connect(ctx, username1, password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
@@ -82,8 +82,8 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	cameraHandler1 := camerahandler.NewCameraHandler(ctx, &camera1, deviceCommunicator)
-	cameraHandler2 := camerahandler.NewCameraHandler(ctx, &camera2, deviceCommunicator)
+	cameraHandler1 := cameraactivity.NewCameraActivityClient(ctx, &camera1, deviceCommunicator)
+	cameraHandler2 := cameraactivity.NewCameraActivityClient(ctx, &camera2, deviceCommunicator)
 
 	done := make(chan struct{}, 2)
 

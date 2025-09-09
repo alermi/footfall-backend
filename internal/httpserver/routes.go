@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"go-listen/internal/activitymanager"
 	"go-listen/internal/auth"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
@@ -19,7 +19,7 @@ import (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) {
+func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) {
 	systemAdminMiddleware := authService.WithAdminAuthorization()
 
 	mux.HandleFunc("GET /health", healthCheckHandler)
@@ -303,10 +303,10 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func checkCameraConnection(ctx context.Context, deviceCommunicator camerahandler.DeviceCommunicator, camera *models.Camera, username string, password string) error {
+func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivity.DeviceCommunicator, camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 
-	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
+	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
 	defer cameraHandler.DestroyDevice(ctx)
 	err := cameraHandler.Connect(ctx, username, password)
 	if err != nil {
@@ -318,7 +318,7 @@ func checkCameraConnection(ctx context.Context, deviceCommunicator camerahandler
 	return nil
 
 }
-func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
+func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		usr, err := authService.GetClerkUserFromRequest(r)
 		if err != nil {
@@ -532,7 +532,7 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
-func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
+func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		usr, err := authService.GetClerkUserFromRequest(r)
 		if err != nil {
@@ -609,7 +609,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 
-		cameraHandler := camerahandler.NewCameraHandler(r.Context(), camera, deviceCommunicator)
+		cameraHandler := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
 		activitymanager := activitymanager.NewActivityManager(tenantConnection)
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)

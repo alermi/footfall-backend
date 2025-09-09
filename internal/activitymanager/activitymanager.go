@@ -147,7 +147,8 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 			}
 			collectedCrossCounts := make([]*models.CameraDailyCrossCount, end-j)
 			wg := new(sync.WaitGroup)
-			for l, date := range missingDates[j:end] {
+			currentChunk := missingDates[j:end]
+			for l, date := range currentChunk {
 				wg.Add(1)
 				go func(date civil.Date, index int, cameraId uint) {
 					defer wg.Done()
@@ -179,14 +180,14 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 			wg.Wait()
 
 			log.Println("collectedCrossCounts", collectedCrossCounts)
-			log.Println("Inserting for dates: ", missingDates[j:end])
+			log.Println("Inserting for dates: ", currentChunk)
 			//TODO: Dont make the rest of the flow to wait for this to finish
 			if err := am.tenantStorage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
 				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
 				// Treat insert failure as a failure for this sub-batch's dates so they are retried
 				errorDatesMutex.Lock()
-				defer errorDatesMutex.Unlock()
-				errorDates = append(errorDates, missingDates[j:end]...)
+				errorDates = append(errorDates, currentChunk...)
+				errorDatesMutex.Unlock()
 
 			}
 

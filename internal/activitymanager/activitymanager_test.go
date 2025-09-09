@@ -6,9 +6,11 @@ import (
 	"go-listen/internal/camerahandler"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
+	"io"
 	"os"
 	"strconv"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/civil"
 )
@@ -105,7 +107,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	ctx := context.Background()
 	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
 
-	activityManager.FetchMissingCCActivity(ctx, *cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
 	byCamera := mockStore.existingCounts[testCameraId]
 	if byCamera == nil {
@@ -143,4 +145,68 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		}
 	}
 
+}
+
+// mock camera handler that can simulate EOF for a specific date once, then succeed
+type mockHandler struct {
+	camera models.Camera
+	failOn civil.Date
+	failed bool
+}
+
+func (m *mockHandler) GetCameraModel() models.Camera                                { return m.camera }
+func (m *mockHandler) Connect(ctx context.Context, username, password string) error { return nil }
+func (m *mockHandler) Disconnect(ctx context.Context) error                         { return nil }
+func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration, _ int) ([]int32, error) {
+	if date == m.failOn && !m.failed {
+		m.failed = true
+		return nil, io.EOF
+	}
+	return make([]int32, 24), nil
+}
+
+func TestFetchWithEOFRetry(t *testing.T) {
+	startDate := civil.Date{Year: 2025, Month: 9, Day: 2}
+	endDate := civil.Date{Year: 2025, Month: 9, Day: 9} // exclusive
+
+	mockStore := NewMockTenantStorage()
+	cam := models.Camera{ID: 1, P2pId: "p2p", Port: 0}
+	mockStore.SetCameraCredentials(cam.P2pId, "u", "p")
+	am := NewActivityManager(mockStore)
+
+	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
+
+	ctx := context.Background()
+	if err := am.FetchMissingCCActivity(ctx, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	byCamera := mockStore.existingCounts[cam.ID]
+	if byCamera == nil {
+		t.Fatalf("no data stored for camera")
+	}
+	byDet := byCamera[models.DetectionTypePerson]
+	if byDet == nil {
+		t.Fatalf("no data stored for detection type")
+	}
+	for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
+		stored := byDet[crossType]
+		if stored == nil {
+			t.Fatalf("no data for cross type %v", crossType)
+		}
+		// expect all 7 days inserted since EOF happens once and then succeeds on retry
+		wantDays := endDate.DaysSince(startDate)
+		if len(stored) != wantDays {
+			t.Fatalf("expected %d days, got %d", wantDays, len(stored))
+		}
+		for d := startDate; d.Compare(endDate) == -1; d = d.AddDays(1) {
+			vals, ok := stored[d]
+			if !ok {
+				t.Fatalf("missing data for %v", d)
+			}
+			if len(vals) != 24 {
+				t.Fatalf("expected 24 hourly values, got %d", len(vals))
+			}
+		}
+	}
 }

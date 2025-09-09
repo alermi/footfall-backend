@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/camerahandler"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"log"
@@ -19,6 +18,13 @@ type CCDatesNotFetchedError struct {
 	DetectionType    models.DetectionType
 	CrossType        models.CrossType
 	MissingDateCount int
+}
+
+type cameraActivityClient interface {
+	GetCameraModel() models.Camera
+	Connect(ctx context.Context, username string, password string) error
+	Disconnect(ctx context.Context) error
+	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error)
 }
 
 func (e *CCDatesNotFetchedError) Error() string {
@@ -83,7 +89,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 	return missingDates, nil
 }
 
-func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	username, password, err := am.tenantStorage.GetCameraCredentials(camera.P2pId)
@@ -107,7 +113,7 @@ func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHan
 }
 
 // TODO: Clean up this function. It is too long and has too many responsibilities
-func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
+func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	missingDates, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)

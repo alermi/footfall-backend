@@ -624,7 +624,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 		//TODO: Also fetch other types of crossing
-		err = activitymanager.FetchMissingCCActivity(r.Context(), *cameraHandler, startDate, endDate, fetchReq.DetectionType)
+		err = activitymanager.FetchMissingCCActivity(r.Context(), cameraHandler, startDate, endDate, fetchReq.DetectionType)
 		if err != nil {
 			log.Println("Error fetching missing activity data: ", err)
 			http.Error(w, `{"error": "could not fetch missing activity data"}`, http.StatusInternalServerError)

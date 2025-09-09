@@ -49,9 +49,9 @@ func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator D
 	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
-func (ch *CameraHandler) DestroyDevice() error {
+func (ch *CameraHandler) DestroyDevice(ctx context.Context) error {
 	//TODO: Reconsider initializing the context here
-	destroyDeviceErr := ch.communicator.DestroyDevice(context.Background(), ch.deviceId)
+	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
 	if destroyDeviceErr != nil {
 		log.Println("Error on DestroyDevice: ", destroyDeviceErr)
@@ -71,7 +71,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
 	//TODO: Reconsider initializing the context here
-	err := ch.communicator.DeviceLogin(context.Background(), ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol)
+	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol)
 	if err != nil {
 		log.Println("Error on DeviceLogin: ", err)
 		return err
@@ -164,9 +164,9 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 	}
 }
 
-func (ch *CameraHandler) Disconnect() error {
+func (ch *CameraHandler) Disconnect(ctx context.Context) error {
 	//TODO: Reconsider initializing the context here
-	logOutErr := ch.communicator.DeviceLogout(context.Background(), ch.deviceId)
+	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
 	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
 
 	if logOutErr != nil {

@@ -83,7 +83,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 	return missingDates, nil
 }
 
-func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	username, password, err := am.tenantStorage.GetCameraCredentials(camera.P2pId)
@@ -91,23 +91,23 @@ func (am *ActivityManager) FetchMissingCCActivity(cameraHandler camerahandler.Ca
 		return err
 	}
 	//TODO: Probably get this context from the caller
-	if err := cameraHandler.Connect(context.Background(), username, password); err != nil {
+	if err := cameraHandler.Connect(ctx, username, password); err != nil {
 		log.Printf("Error on camera connect: %v", err)
 		//TODO: Handle
 		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
-		cameraHandler.Disconnect()
+		cameraHandler.Disconnect(ctx)
 		return err
 	}
-	defer cameraHandler.Disconnect()
-	crossInError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, models.CrossTypeIn)
-	crossOutError := am.fetchAndStoreMissingCCType(cameraHandler, startDate, endDate, detectionType, models.CrossTypeOut)
+	defer cameraHandler.Disconnect(ctx)
+	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, startDate, endDate, detectionType, models.CrossTypeIn)
+	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, startDate, endDate, detectionType, models.CrossTypeOut)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
 }
 
 // TODO: Clean up this function. It is too long and has too many responsibilities
-func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
+func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler camerahandler.CameraHandler, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
 	camera := cameraHandler.GetCameraModel()
 
 	missingDates, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
@@ -116,7 +116,6 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(cameraHandler camerahandle
 	}
 	startTime := time.Now()
 	numRetries := 3
-	ctx := context.Background()
 	batchSize := 100
 
 	for i := 0; i < numRetries; i++ {

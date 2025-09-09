@@ -17,6 +17,7 @@ import (
 	"cloud.google.com/go/civil"
 )
 
+// TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
 func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator camerahandler.DeviceCommunicator, authService auth.AuthService) {
 	systemAdminMiddleware := authService.WithAdminAuthorization()
@@ -59,7 +60,7 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 			http.Error(w, `{"error": "invalid tenant_id parameter"}`, http.StatusBadRequest)
 			return
 		}
-		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, tenantId)
+		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, tenantId)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, "Error checking user access", http.StatusInternalServerError)
@@ -148,7 +149,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToClerkOrganization(clerkOrgID, usr.ID)
+		userHasAccess, err := authService.CheckUserAccessToClerkOrganization(r.Context(), clerkOrgID, usr.ID)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, "Error checking user access", http.StatusInternalServerError)
@@ -197,7 +198,7 @@ func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthSe
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, tenantId)
+		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, tenantId)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, "Error checking user access", http.StatusInternalServerError)
@@ -260,7 +261,7 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, cameraGroupingReq.TenantID)
+		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, cameraGroupingReq.TenantID)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, `{"error": "error checking user access"}`, http.StatusInternalServerError)
@@ -302,17 +303,17 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func checkCameraConnection(deviceCommunicator camerahandler.DeviceCommunicator, camera *models.Camera, username string, password string) error {
+func checkCameraConnection(ctx context.Context, deviceCommunicator camerahandler.DeviceCommunicator, camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 
-	cameraHandler := camerahandler.NewCameraHandler(context.Background(), camera, deviceCommunicator)
-	defer cameraHandler.DestroyDevice()
-	err := cameraHandler.Connect(context.Background(), username, password)
+	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
+	defer cameraHandler.DestroyDevice(ctx)
+	err := cameraHandler.Connect(ctx, username, password)
 	if err != nil {
 		log.Println("Error on camera connect: ", err)
 		return err
 	}
-	defer cameraHandler.Disconnect()
+	defer cameraHandler.Disconnect(ctx)
 	log.Println("Camera connection successful")
 	return nil
 
@@ -354,7 +355,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, cameraReq.TenantID)
+		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, cameraReq.TenantID)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, `{"error": "error checking user access"}`, http.StatusInternalServerError)
@@ -419,7 +420,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator camerahandler
 			return
 		}
 
-		err = checkCameraConnection(deviceCommunicator, &models.Camera{
+		err = checkCameraConnection(r.Context(), deviceCommunicator, &models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,
@@ -582,7 +583,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToTenant(storage, usr.ID, fetchReq.TenantID)
+		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, fetchReq.TenantID)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
 			http.Error(w, "Error checking user access", http.StatusInternalServerError)
@@ -608,7 +609,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 
-		cameraHandler := camerahandler.NewCameraHandler(context.Background(), camera, deviceCommunicator)
+		cameraHandler := camerahandler.NewCameraHandler(r.Context(), camera, deviceCommunicator)
 		activitymanager := activitymanager.NewActivityManager(tenantConnection)
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
@@ -623,7 +624,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 			return
 		}
 		//TODO: Also fetch other types of crossing
-		err = activitymanager.FetchMissingCCActivity(*cameraHandler, startDate, endDate, fetchReq.DetectionType)
+		err = activitymanager.FetchMissingCCActivity(r.Context(), *cameraHandler, startDate, endDate, fetchReq.DetectionType)
 		if err != nil {
 			log.Println("Error fetching missing activity data: ", err)
 			http.Error(w, `{"error": "could not fetch missing activity data"}`, http.StatusInternalServerError)

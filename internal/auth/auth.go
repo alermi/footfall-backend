@@ -20,9 +20,9 @@ type AuthService interface {
 	Initialize() error
 	WithHeaderAuthorization() func(http.Handler) http.Handler
 	WithAdminAuthorization() func(http.Handler) http.Handler
-	CheckIfUserIsSystemAdmin(userID string) (bool, error)
-	CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
-	CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error)
+	CheckIfUserIsSystemAdmin(ctx context.Context, userID string) (bool, error)
+	CheckUserAccessToTenant(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
+	CheckUserAccessToClerkOrganization(ctx context.Context, organizationID string, userID string) (bool, error)
 	GetClerkUserFromRequest(r *http.Request) (*clerk.User, error)
 }
 
@@ -64,7 +64,7 @@ func (c *ClerkAuthService) WithAdminAuthorization() func(http.Handler) http.Hand
 				return
 			}
 
-			isSystemAdmin, err := c.CheckIfUserIsSystemAdmin(usr.ID)
+			isSystemAdmin, err := c.CheckIfUserIsSystemAdmin(r.Context(), usr.ID)
 			if err != nil {
 				log.Println("Error checking if user is system admin: ", err)
 				http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
@@ -81,13 +81,13 @@ func (c *ClerkAuthService) WithAdminAuthorization() func(http.Handler) http.Hand
 }
 
 // TODO: Validate that this function works as expected
-func (c *ClerkAuthService) checkIfUserIsMemberOfOrganization(organizationID string, userID string) (bool, error) {
+func (c *ClerkAuthService) checkIfUserIsMemberOfOrganization(ctx context.Context, organizationID string, userID string) (bool, error) {
 	params := &organizationmembership.ListParams{
 		OrganizationID: organizationID,
 		UserIDs:        []string{userID},
 	}
 
-	memberships, err := organizationmembership.List(context.Background(), params)
+	memberships, err := organizationmembership.List(ctx, params)
 	if err != nil {
 		return false, err
 	}
@@ -99,13 +99,13 @@ func (c *ClerkAuthService) checkIfUserIsMemberOfOrganization(organizationID stri
 	return false, nil
 }
 
-func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error) {
+func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(ctx context.Context, userID string) (bool, error) {
 	systemAdminOrganizationID := os.Getenv("SYSTEM_ADMIN_ORG_ID")
 	if systemAdminOrganizationID == "" {
 		log.Panic("SYSTEM_ADMIN_ORG_ID environment variable is not set")
 	}
 
-	isMember, err := c.checkIfUserIsMemberOfOrganization(systemAdminOrganizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, systemAdminOrganizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, err
@@ -113,8 +113,8 @@ func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error)
 	return isMember, nil
 }
 
-func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
-	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(userID)
+func (c *ClerkAuthService) CheckUserAccessToTenant(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
+	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(ctx, userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, errors.New("User access could not be verified")
@@ -128,7 +128,7 @@ func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, use
 		return false, err
 	}
 
-	isMember, err := c.checkIfUserIsMemberOfOrganization(tenantOrganizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, tenantOrganizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user has access to tenant: %v", err)
 		return false, err
@@ -136,8 +136,8 @@ func (c *ClerkAuthService) CheckUserAccessToTenant(storage *storage.Storage, use
 	return isMember, nil
 }
 
-func (c *ClerkAuthService) CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error) {
-	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(userID)
+func (c *ClerkAuthService) CheckUserAccessToClerkOrganization(ctx context.Context, organizationID string, userID string) (bool, error) {
+	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(ctx, userID)
 	if err != nil {
 		log.Printf("Error checking if user is system admin: %v", err)
 		return false, errors.New("User access could not be verified")
@@ -146,7 +146,7 @@ func (c *ClerkAuthService) CheckUserAccessToClerkOrganization(organizationID str
 		return true, nil
 	}
 
-	isMember, err := c.checkIfUserIsMemberOfOrganization(organizationID, userID)
+	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, organizationID, userID)
 	if err != nil {
 		log.Printf("Error checking if user has access to organization: %v", err)
 		return false, err

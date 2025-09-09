@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"go-listen/internal/storage"
 	"net/http"
 
@@ -12,9 +13,9 @@ import (
 type MockAuthService struct {
 	// Mock behavior controls
 	InitializeFunc                         func() error
-	CheckIfUserIsSystemAdminFunc           func(userID string) (bool, error)
-	CheckUserAccessToTenantFunc            func(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
-	CheckUserAccessToClerkOrganizationFunc func(organizationID string, userID string) (bool, error)
+	CheckIfUserIsSystemAdminFunc           func(ctx context.Context, userID string) (bool, error)
+	CheckUserAccessToTenantFunc            func(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
+	CheckUserAccessToClerkOrganizationFunc func(ctx context.Context, organizationID string, userID string) (bool, error)
 	GetClerkUserFromRequestFunc            func(r *http.Request) (*clerk.User, error)
 }
 
@@ -24,13 +25,13 @@ func NewMockAuthService() *MockAuthService {
 		InitializeFunc: func() error {
 			return nil
 		},
-		CheckIfUserIsSystemAdminFunc: func(userID string) (bool, error) {
+		CheckIfUserIsSystemAdminFunc: func(ctx context.Context, userID string) (bool, error) {
 			return true, nil
 		},
-		CheckUserAccessToTenantFunc: func(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
+		CheckUserAccessToTenantFunc: func(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
 			return true, nil
 		},
-		CheckUserAccessToClerkOrganizationFunc: func(organizationID string, userID string) (bool, error) {
+		CheckUserAccessToClerkOrganizationFunc: func(ctx context.Context, organizationID string, userID string) (bool, error) {
 			return true, nil
 		},
 		GetClerkUserFromRequestFunc: func(r *http.Request) (*clerk.User, error) {
@@ -59,16 +60,16 @@ func (m *MockAuthService) WithAdminAuthorization() func(http.Handler) http.Handl
 	}
 }
 
-func (m *MockAuthService) CheckIfUserIsSystemAdmin(userID string) (bool, error) {
-	return m.CheckIfUserIsSystemAdminFunc(userID)
+func (m *MockAuthService) CheckIfUserIsSystemAdmin(ctx context.Context, userID string) (bool, error) {
+	return m.CheckIfUserIsSystemAdminFunc(ctx, userID)
 }
 
-func (m *MockAuthService) CheckUserAccessToTenant(storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
-	return m.CheckUserAccessToTenantFunc(storage, userID, tenantID)
+func (m *MockAuthService) CheckUserAccessToTenant(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
+	return m.CheckUserAccessToTenantFunc(ctx, storage, userID, tenantID)
 }
 
-func (m *MockAuthService) CheckUserAccessToClerkOrganization(organizationID string, userID string) (bool, error) {
-	return m.CheckUserAccessToClerkOrganizationFunc(organizationID, userID)
+func (m *MockAuthService) CheckUserAccessToClerkOrganization(ctx context.Context, organizationID string, userID string) (bool, error) {
+	return m.CheckUserAccessToClerkOrganizationFunc(ctx, organizationID, userID)
 }
 
 func (m *MockAuthService) GetClerkUserFromRequest(r *http.Request) (*clerk.User, error) {

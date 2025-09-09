@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"go-listen/internal/auth"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
@@ -22,6 +23,7 @@ var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
+	ctx := context.Background()
 	authService := auth.NewClerkAuthService()
 	if err := authService.Initialize(); err != nil {
 		log.Panicf("Error initializing auth service: %v", err)
@@ -32,7 +34,7 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	storage, err := storage.NewStorage(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		log.Panicf("Error on storage initialization. Code: %v", err)
 	}

@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"fmt"
 	"go-listen/internal/auth"
 	"go-listen/internal/devutils"
@@ -19,13 +20,14 @@ import (
 )
 
 func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
+	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 
 	if err := authService.Initialize(); err != nil {
 		log.Panicf("Error initializing auth service: %v", err)
 	}
 
-	storage, err := testutils.NewTestStorageConnection()
+	storage, err := testutils.NewTestStorageConnection(ctx)
 	if err != nil {
 		t.Fatalf("Error on new test storage connection: %v", err)
 	}

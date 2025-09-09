@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -27,7 +28,7 @@ type Storage struct {
 	//TODO: Probably also separate the secrets by tenant. Can do it by the inifiscalProjectId
 }
 
-func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineClientId string, machineClientSecret string, infisicalEnvironment string, infisicalProjectId string) (*Storage, error) {
+func NewStorage(ctx context.Context, baseSchemaName string, dsn string, infisicalUrl string, machineClientId string, machineClientSecret string, infisicalEnvironment string, infisicalProjectId string) (*Storage, error) {
 	baseDBConnection, err := connectBaseDB(dsn, baseSchemaName)
 
 	//TODO: Find a better wayy to create the initial schema
@@ -38,7 +39,7 @@ func NewStorage(baseSchemaName string, dsn string, infisicalUrl string, machineC
 	}
 	log.Println("Connected to database successfully")
 
-	secretsStorage, err := NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	secretsStorage, err := NewSecretsStorage(ctx, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		log.Println("Failed to connect to Infisical")
 		return nil, err

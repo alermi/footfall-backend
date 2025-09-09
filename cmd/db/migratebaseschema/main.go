@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
 	"log"
@@ -16,7 +17,7 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		log.Panicf("Error on storage initialization. Code: %v", err)
 	}

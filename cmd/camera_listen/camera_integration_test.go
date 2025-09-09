@@ -30,16 +30,17 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	cameraHandler := camerahandler.NewCameraHandler(context.Background(), &camera, deviceCommunicator)
-	if err := cameraHandler.Connect(context.Background(), username1, password1); err != nil {
+	ctx := context.Background()
+	cameraHandler := camerahandler.NewCameraHandler(ctx, &camera, deviceCommunicator)
+	if err := cameraHandler.Connect(ctx, username1, password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
 	t.Log("Camera connected")
-	if err := cameraHandler.Disconnect(); err != nil {
+	if err := cameraHandler.Disconnect(ctx); err != nil {
 		t.Fatalf("Error disconnecting camera: %v", err)
 	}
 	t.Log("Camera disconnected")
-	if err := cameraHandler.DestroyDevice(); err != nil {
+	if err := cameraHandler.DestroyDevice(ctx); err != nil {
 		t.Fatalf("Error destroying camera: %v", err)
 	}
 	t.Log("Camera destroyed")
@@ -79,23 +80,24 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
+	ctx := context.Background()
 
-	cameraHandler1 := camerahandler.NewCameraHandler(context.Background(), &camera1, deviceCommunicator)
-	cameraHandler2 := camerahandler.NewCameraHandler(context.Background(), &camera2, deviceCommunicator)
+	cameraHandler1 := camerahandler.NewCameraHandler(ctx, &camera1, deviceCommunicator)
+	cameraHandler2 := camerahandler.NewCameraHandler(ctx, &camera2, deviceCommunicator)
 
 	done := make(chan struct{}, 2)
 
 	go func() {
 		t.Log("Connecting camera 1")
-		if err := cameraHandler1.Connect(context.Background(), username1, password1); err != nil {
+		if err := cameraHandler1.Connect(ctx, username1, password1); err != nil {
 			t.Fatalf("Error connecting camera: %v", err)
 		}
 		t.Log("Camera 1 connected")
-		if err := cameraHandler1.Disconnect(); err != nil {
+		if err := cameraHandler1.Disconnect(ctx); err != nil {
 			t.Fatalf("Error disconnecting camera: %v", err)
 		}
 		t.Log("Camera 1 disconnected")
-		if err := cameraHandler1.DestroyDevice(); err != nil {
+		if err := cameraHandler1.DestroyDevice(ctx); err != nil {
 			t.Fatalf("Error destroying camera: %v", err)
 		}
 		t.Log("Camera 1 destroyed")
@@ -104,15 +106,15 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		t.Log("Connecting camera 2")
-		if err := cameraHandler2.Connect(context.Background(), username2, password2); err != nil {
+		if err := cameraHandler2.Connect(ctx, username2, password2); err != nil {
 			t.Fatalf("Error connecting camera: %v", err)
 		}
 		t.Log("Camera 2 connected")
-		if err := cameraHandler2.Disconnect(); err != nil {
+		if err := cameraHandler2.Disconnect(ctx); err != nil {
 			t.Fatalf("Error disconnecting camera: %v", err)
 		}
 		t.Log("Camera 2 disconnected")
-		if err := cameraHandler2.DestroyDevice(); err != nil {
+		if err := cameraHandler2.DestroyDevice(ctx); err != nil {
 			t.Fatalf("Error destroying camera: %v", err)
 		}
 		t.Log("Camera 2 destroyed")

@@ -102,10 +102,10 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
+	ctx := context.Background()
+	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
 
-	cameraHandler := camerahandler.NewCameraHandler(context.Background(), camera, deviceCommunicator)
-
-	activityManager.FetchMissingCCActivity(*cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	activityManager.FetchMissingCCActivity(ctx, *cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
 	byCamera := mockStore.existingCounts[testCameraId]
 	if byCamera == nil {

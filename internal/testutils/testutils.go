@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
@@ -15,9 +16,9 @@ var infisicalEnvironment string = os.Getenv("TEST_INFISICAL_ENVIRONMENT")
 var infisicalProjectId string = os.Getenv("TEST_INFISICAL_PROJECT_ID")
 var dsn string = os.Getenv("TEST_GORM_DSN")
 
-func InitializeTestStorage() error {
+func InitializeTestStorage(ctx context.Context) error {
 	log.Println("Initializing test storage...")
-	storage, err := NewTestStorageConnection()
+	storage, err := NewTestStorageConnection(ctx)
 	if err != nil {
 		return err
 	}
@@ -33,9 +34,9 @@ func InitializeTestStorage() error {
 	return nil
 }
 
-func ClearTestStorage() error {
+func ClearTestStorage(ctx context.Context) error {
 	log.Println("Clearing test storage...")
-	storage, err := NewTestStorageConnection()
+	storage, err := NewTestStorageConnection(ctx)
 	if err != nil {
 		return err
 	}
@@ -47,6 +48,6 @@ func ClearTestStorage() error {
 	return nil
 }
 
-func NewTestStorageConnection() (*storage.Storage, error) {
-	return storage.NewStorage(constants.TEST_BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+func NewTestStorageConnection(ctx context.Context) (*storage.Storage, error) {
+	return storage.NewStorage(ctx, constants.TEST_BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 }

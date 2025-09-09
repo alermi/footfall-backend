@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/testutils"
 	"log"
@@ -9,11 +10,12 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	err := testutils.ClearTestStorage()
+	ctx := context.Background()
+	err := testutils.ClearTestStorage(ctx)
 	if err != nil {
 		log.Fatalf("Error on clear test storage: %v", err)
 	}
-	err = testutils.InitializeTestStorage()
+	err = testutils.InitializeTestStorage(ctx)
 	if err != nil {
 		log.Fatalf("Error on initialize test storage: %v", err)
 	}
@@ -24,7 +26,7 @@ func TestMain(m *testing.M) {
 		_ = wrapper.Uninit()
 	}
 
-	err = testutils.ClearTestStorage()
+	err = testutils.ClearTestStorage(ctx)
 	if err != nil {
 		log.Fatalf("Error on clear test storage: %v", err)
 	}

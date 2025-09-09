@@ -19,8 +19,8 @@ type SecretsStorage struct {
 	infisicalMutex       sync.Mutex
 }
 
-func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client, err := connectVault(infisicalUrl, machineClientId, machineClientSecret)
+func NewSecretsStorage(ctx context.Context, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
+	client, err := connectVault(ctx, infisicalUrl, machineClientId, machineClientSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -32,8 +32,8 @@ func NewSecretsStorage(infisicalUrl, machineClientId, machineClientSecret, infis
 	}, nil
 }
 
-func connectVault(siteUrl, clientId, clientSecret string) (infisical.InfisicalClientInterface, error) {
-	client := infisical.NewInfisicalClient(context.Background(), infisical.Config{
+func connectVault(ctx context.Context, siteUrl, clientId, clientSecret string) (infisical.InfisicalClientInterface, error) {
+	client := infisical.NewInfisicalClient(ctx, infisical.Config{
 		SiteUrl: siteUrl,
 	})
 

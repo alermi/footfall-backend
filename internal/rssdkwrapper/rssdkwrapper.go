@@ -112,6 +112,9 @@ var adapterCallbacks map[uintptr]ConnectionCallbackGo
 type SDKWrapper struct {
 }
 
+// Compile-time assertion that SDKWrapper implements cameraactivity.DeviceCommunicator
+var _ cameraactivity.DeviceCommunicator = (*SDKWrapper)(nil)
+
 func (_ *SDKWrapper) IsInitialized() bool {
 	return isSDKInitialized
 }

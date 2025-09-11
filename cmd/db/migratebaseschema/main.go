@@ -19,12 +19,12 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Panicf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
 	log.Println("Starting to migrate base schema...")
 	err = storage.MigrateBaseSchema()
 	if err != nil {
-		log.Panicf("Error on migrate base schema. Code: %v", err)
+		log.Fatalf("Error on migrate base schema. Code: %v", err)
 	}
 	log.Println("Base schema migrated successfully")
 }

@@ -20,7 +20,7 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Panicf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
 
 	tenantmanager.ConnectToExistingTenants(storage)
@@ -29,8 +29,9 @@ func main() {
 	for _, tenantConnection := range tenantConnections {
 		err := tenantConnection.MigrateDB()
 		if err != nil {
-			log.Panicf("Error on migrate DB. Code: %v", err)
+			log.Fatalf("Error on migrate DB for tenant %v. Code: %v", tenantConnection.TenantId.String(), err)
 		}
+		log.Printf("Tenant %v migrated successfully", tenantConnection.TenantId.String())
 	}
-
+	log.Println("Tenant schemas migrated successfully")
 }

@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
+	"log"
 	"os"
 )
 
@@ -17,20 +17,21 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		panic(err)
+		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
 
 	exists, err := storage.CheckSchemaExists(constants.BASE_SCHEMA_NAME)
 	if err != nil {
-		panic(err)
+		log.Fatalf("Error on check schema exists. Code: %v", err)
 	}
 
 	if exists {
-		panic(errors.New("base schema already exists"))
+		log.Fatalf("Base schema already exists")
 	}
 
 	err = storage.CreateBaseSchema()
 	if err != nil {
-		panic(err)
+		log.Fatalf("Error on create base schema. Code: %v", err)
 	}
+	log.Println("Base schema created successfully")
 }

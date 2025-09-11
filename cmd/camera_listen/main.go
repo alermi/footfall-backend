@@ -26,7 +26,7 @@ func main() {
 	ctx := context.Background()
 	authService := auth.NewClerkAuthService()
 	if err := authService.Initialize(); err != nil {
-		log.Panicf("Error initializing auth service: %v", err)
+		log.Fatalf("Error initializing auth service: %v", err)
 	}
 	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
 	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
@@ -36,7 +36,7 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	storage, err := storage.NewStorage(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Panicf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
 
 	tenantmanager.ConnectToExistingTenants(storage)
@@ -44,7 +44,7 @@ func main() {
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
 		//TODO: Handle this panic
-		log.Panicf("Error on init SDK. Code: %v", err)
+		log.Fatalf("Error on init SDK. Code: %v", err)
 	}
 
 	// tenantConnections := storage.GetAllTenantConnections()

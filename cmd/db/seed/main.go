@@ -27,7 +27,8 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		panic(err)
+		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
 	devutils.SeedTenants(storage, storage.SecretsStorage)
+	log.Println("Database seeded successfully")
 }

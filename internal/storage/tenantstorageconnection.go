@@ -15,7 +15,7 @@ import (
 type TenantStorageConnection struct {
 	db             *gorm.DB
 	secretsStorage *SecretsStorage
-	tenantId       uuid.UUID
+	TenantId       uuid.UUID
 }
 
 func NewTenantStorageConnection(tenantId uuid.UUID, dsn string, secretsStorage *SecretsStorage) (*TenantStorageConnection, error) {
@@ -43,7 +43,7 @@ func NewTenantStorageConnection(tenantId uuid.UUID, dsn string, secretsStorage *
 	return &TenantStorageConnection{
 		db:             db,
 		secretsStorage: secretsStorage,
-		tenantId:       tenantId,
+		TenantId:       tenantId,
 	}, nil
 }
 
@@ -151,7 +151,7 @@ func (s *TenantStorageConnection) GetAllCameraDailyCrossCountsInRange(startDate 
 }
 
 func (s *TenantStorageConnection) StoreCameraCredentials(p2pId, username, password string) error {
-	path := "/" + s.tenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
 	err := s.secretsStorage.createSecretFolder(p2pId, path)
 	if err != nil {
 		return err
@@ -168,7 +168,7 @@ func (s *TenantStorageConnection) StoreCameraCredentials(p2pId, username, passwo
 }
 
 func (s *TenantStorageConnection) GetCameraCredentials(p2pId string) (string, string, error) {
-	path := "/" + s.tenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
 	username, err := s.secretsStorage.getSecret("username", path+p2pId)
 	if err != nil {
 		return "", "", err

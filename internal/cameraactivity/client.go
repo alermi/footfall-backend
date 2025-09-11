@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -175,9 +176,19 @@ func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context,
 
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	respch := make(chan FetchResponse)
+	respch := make(chan FetchResponse, 1)
 
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic recovered in FetchCrossCountingDailyStat goroutine for date %d-%d-%d: %v", date.Year, date.Month, date.Day, rec)
+				log.Println(string(debug.Stack()))
+				respch <- FetchResponse{
+					val: nil,
+					err: errors.New("panic recovered in FetchCrossCountingDailyStat goroutine"),
+				}
+			}
+		}()
 		vals, err := ch.getCrossCountingDailyStats(date, detectionType, crossType)
 
 		respch <- FetchResponse{

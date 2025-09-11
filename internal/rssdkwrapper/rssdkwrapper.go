@@ -6,6 +6,7 @@ import (
 	"go-listen/external/rssdkadapter"
 	"go-listen/internal/cameraactivity"
 	"log"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -275,6 +276,13 @@ func timeoutHelper(ctx context.Context, funcToCall func() error) error {
 	//TODO: Consider potential goroutine leak issue. The DeviceLogin has gotten stuck previously. If this happens, and the timeout occurs, the goroutine will keep running
 	errorChan := make(chan error, 1)
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic recovered in timeoutHelper goroutine: %v", rec)
+				log.Println(string(debug.Stack()))
+				errorChan <- errors.New("panic recovered in timeoutHelper goroutine")
+			}
+		}()
 		errorChan <- funcToCall()
 	}()
 	select {
@@ -293,6 +301,13 @@ func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, 
 
 	resultChan := make(chan result, 1)
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic recovered in createDeviceTimeoutHelper goroutine: %v", rec)
+				log.Println(string(debug.Stack()))
+				resultChan <- result{deviceId: 0, err: errors.New("panic recovered in createDeviceTimeoutHelper goroutine")}
+			}
+		}()
 		deviceId, err := funcToCall()
 		resultChan <- result{deviceId: deviceId, err: err}
 	}()

@@ -151,6 +151,11 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 			for l, date := range currentChunk {
 				wg.Add(1)
 				go func(date civil.Date, index int, cameraId uint) {
+					defer func() {
+						if rec := recover(); rec != nil {
+							log.Printf("panic recovered in activitymanager worker for camera %v date %v: %v", cameraId, date, rec)
+						}
+					}()
 					defer wg.Done()
 					data, err := cameraHandler.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, constants.FETCH_CC_TIMEOUT, 0)
 					if err != nil {

@@ -2,12 +2,40 @@ package tenantmanager
 
 import (
 	"go-listen/internal/models"
-	"go-listen/internal/storage"
 	"log"
+
+	"github.com/google/uuid"
 )
 
+type Migrator interface {
+	MigrateDB() error
+}
+type TenantManagerStorage interface {
+	CreateTenant(tenantName string) (*models.Tenant, error)
+	CreateSchemaForTenant(tenantID uuid.UUID) error
+	AddTenantConnection(tenantID uuid.UUID) (Migrator, error)
+	GetAllTenants() ([]models.Tenant, error)
+}
+
+type TenantManagerSecretsStorage interface {
+	CreateTenantFolder(tenantID uuid.UUID) error
+}
+
+type Manager interface {
+	InitializeTenant(tenantName string, storage TenantManagerStorage, secretsStorage TenantManagerSecretsStorage) (*models.Tenant, error)
+	ConnectToExistingTenants(storage TenantManagerStorage)
+}
+
+type manager struct{}
+
+var _ Manager = (*manager)(nil)
+
+func NewManager() Manager {
+	return &manager{}
+}
+
 // TODO: If any of these operations fail, we should rollback the changes made so far.
-func InitializeTenant(tenantName string, storage *storage.Storage) (*models.Tenant, error) {
+func (t *manager) InitializeTenant(tenantName string, storage TenantManagerStorage, secretsStorage TenantManagerSecretsStorage) (*models.Tenant, error) {
 	tenant, err := storage.CreateTenant(tenantName)
 	if err != nil {
 		return nil, err
@@ -15,7 +43,7 @@ func InitializeTenant(tenantName string, storage *storage.Storage) (*models.Tena
 
 	tenantId := tenant.ID
 
-	err = storage.SecretsStorage.CreateTenantFolder(tenantId)
+	err = secretsStorage.CreateTenantFolder(tenantId)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +66,7 @@ func InitializeTenant(tenantName string, storage *storage.Storage) (*models.Tena
 	return tenant, nil
 }
 
-func ConnectToExistingTenants(storage *storage.Storage) {
+func (t *manager) ConnectToExistingTenants(storage TenantManagerStorage) {
 	tenants, err := storage.GetAllTenants()
 	if err != nil {
 		log.Panicf("Error on get all tenants. Code: %v", err)

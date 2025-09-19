@@ -3,166 +3,78 @@ package auth
 import (
 	"context"
 	"errors"
-	"go-listen/internal/storage"
+	"go-listen/internal/utils"
 	"log"
 	"net/http"
-	"os"
-
-	"github.com/clerk/clerk-sdk-go/v2"
-	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
-	"github.com/clerk/clerk-sdk-go/v2/organizationmembership"
-	"github.com/clerk/clerk-sdk-go/v2/user"
-	"github.com/google/uuid"
 )
 
-// AuthService defines the interface for authentication and authorization operations
-type AuthService interface {
-	Initialize() error
-	WithHeaderAuthorization() func(http.Handler) http.Handler
-	WithAdminAuthorization() func(http.Handler) http.Handler
-	CheckIfUserIsSystemAdmin(ctx context.Context, userID string) (bool, error)
-	CheckUserAccessToTenant(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error)
-	CheckUserAccessToClerkOrganization(ctx context.Context, organizationID string, userID string) (bool, error)
-	GetClerkUserFromRequest(r *http.Request) (*clerk.User, error)
-}
+const (
+	USER_AUTH_INFORMATION_CONTEXT_KEY = "user_auth_information"
+)
 
-type ClerkAuthService struct{}
-
-func NewClerkAuthService() *ClerkAuthService {
-	return &ClerkAuthService{}
-}
-
-func (c *ClerkAuthService) Initialize() error {
-	clerkSecretKey, exists := os.LookupEnv("CLERK_SECRET_KEY")
-
-	clerk.SetKey(clerkSecretKey)
-	if !exists {
-		log.Println("Clerk key not found in environment variables")
-		return errors.New("Clerk key not found in environment variables")
+func getUserAuthInformationFromRequestContext(r *http.Request) (*UserAuthInformation, error) {
+	userAuthInformation, ok := r.Context().Value(USER_AUTH_INFORMATION_CONTEXT_KEY).(*UserAuthInformation)
+	if !ok {
+		return nil, errors.New("user auth information not found in request context")
 	}
-	return nil
+	return userAuthInformation, nil
 }
 
-func (c *ClerkAuthService) WithHeaderAuthorization() func(http.Handler) http.Handler {
-	return clerkhttp.WithHeaderAuthorization()
+func WithHeaderAuthorization(authService AuthService) func(http.Handler) http.Handler {
+	return authService.WithHeaderAuthorization()
 }
 
-func (c *ClerkAuthService) WithAdminAuthorization() func(http.Handler) http.Handler {
+func WithUserInformation(authService AuthService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			claims, ok := clerk.SessionClaimsFromContext(r.Context())
-			if !ok {
-				w.WriteHeader(http.StatusUnauthorized)
-				w.Write([]byte(`{"error": "unauthorized"}`))
-				return
-			}
-
-			usr, err := user.Get(r.Context(), claims.Subject)
-			if err != nil || usr == nil {
-				w.WriteHeader(http.StatusUnauthorized)
-				w.Write([]byte(`{"error": "unauthorized"}`))
-				return
-			}
-
-			isSystemAdmin, err := c.CheckIfUserIsSystemAdmin(r.Context(), usr.ID)
+			requestUser, err := authService.BuildUserAuthInformationFromRequest(r.Context(), r)
 			if err != nil {
-				log.Println("Error checking if user is system admin: ", err)
-				http.Error(w, `{"error": "error checking system admin status"}`, http.StatusInternalServerError)
+				log.Println("Error building user auth information from request: ", err)
+				utils.WriteHTTPUnauthorizedError(w)
 				return
 			}
-			if !isSystemAdmin {
-				http.Error(w, `{"error": "user not authorized for this action"}`, http.StatusForbidden)
-				return
-			}
-
+			r = r.WithContext(context.WithValue(r.Context(), USER_AUTH_INFORMATION_CONTEXT_KEY, requestUser))
 			next.ServeHTTP(w, r)
 		})
 	}
 }
 
-// TODO: Validate that this function works as expected
-func (c *ClerkAuthService) checkIfUserIsMemberOfOrganization(ctx context.Context, organizationID string, userID string) (bool, error) {
-	params := &organizationmembership.ListParams{
-		OrganizationID: organizationID,
-		UserIDs:        []string{userID},
+// This requires the WithUserInformation middleware to have been called before
+func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			userAuthInformation, err := getUserAuthInformationFromRequestContext(r)
+			if err != nil {
+				log.Printf("Error getting user auth information from request context: %v", err)
+				utils.WriteHTTPForbiddenError(w)
+				return
+			}
+			if !userAuthInformation.IsSystemAdmin {
+				log.Printf("User %s is not a system admin. Denying access.", userAuthInformation.ClerkUserID)
+				utils.WriteHTTPForbiddenError(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
 	}
-
-	memberships, err := organizationmembership.List(ctx, params)
-	if err != nil {
-		return false, err
-	}
-
-	if memberships != nil && memberships.TotalCount > 0 {
-		return true, nil
-	}
-
-	return false, nil
 }
 
-func (c *ClerkAuthService) CheckIfUserIsSystemAdmin(ctx context.Context, userID string) (bool, error) {
-	systemAdminOrganizationID := os.Getenv("SYSTEM_ADMIN_ORG_ID")
-	if systemAdminOrganizationID == "" {
-		log.Panic("SYSTEM_ADMIN_ORG_ID environment variable is not set")
-	}
-
-	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, systemAdminOrganizationID, userID)
+// This requires the WithUserInformation middleware to have been called before
+// // TODO: Validate that this function works as expected
+func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID string) (bool, error) {
+	userAuthInformation, err := getUserAuthInformationFromRequestContext(r)
 	if err != nil {
-		log.Printf("Error checking if user is system admin: %v", err)
-		return false, err
-	}
-	return isMember, nil
-}
-
-func (c *ClerkAuthService) CheckUserAccessToTenant(ctx context.Context, storage *storage.Storage, userID string, tenantID uuid.UUID) (bool, error) {
-	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(ctx, userID)
-	if err != nil {
-		log.Printf("Error checking if user is system admin: %v", err)
+		log.Printf("Error getting user auth information from request context: %v", err)
 		return false, errors.New("User access could not be verified")
 	}
-	if isSysAdmin {
+	if userAuthInformation.IsSystemAdmin {
 		return true, nil
 	}
 	//This has to be after the admin bypass because the clerk org might not have been created yet
-	tenantOrganizationID, err := storage.GetClerkOrgIdByTenantID(tenantID)
-	if err != nil {
-		return false, err
+	for _, userOrganizationID := range userAuthInformation.ClerkOrganizationIDs {
+		if userOrganizationID == clerkOrganizationID {
+			return true, nil
+		}
 	}
-
-	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, tenantOrganizationID, userID)
-	if err != nil {
-		log.Printf("Error checking if user has access to tenant: %v", err)
-		return false, err
-	}
-	return isMember, nil
-}
-
-func (c *ClerkAuthService) CheckUserAccessToClerkOrganization(ctx context.Context, organizationID string, userID string) (bool, error) {
-	isSysAdmin, err := c.CheckIfUserIsSystemAdmin(ctx, userID)
-	if err != nil {
-		log.Printf("Error checking if user is system admin: %v", err)
-		return false, errors.New("User access could not be verified")
-	}
-	if isSysAdmin {
-		return true, nil
-	}
-
-	isMember, err := c.checkIfUserIsMemberOfOrganization(ctx, organizationID, userID)
-	if err != nil {
-		log.Printf("Error checking if user has access to organization: %v", err)
-		return false, err
-	}
-	return isMember, nil
-}
-
-func (c *ClerkAuthService) GetClerkUserFromRequest(r *http.Request) (*clerk.User, error) {
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
-	if !ok {
-		return nil, errors.New("unauthorized")
-	}
-
-	usr, err := user.Get(r.Context(), claims.Subject)
-	if err != nil || usr == nil {
-		return nil, errors.New("unauthorized")
-	}
-	return usr, nil
+	return false, nil
 }

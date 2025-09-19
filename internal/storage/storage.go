@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"go-listen/internal/models"
+	"go-listen/internal/tenantmanager"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -27,6 +28,8 @@ type Storage struct {
 	dsn                         string
 	//TODO: Probably also separate the secrets by tenant. Can do it by the inifiscalProjectId
 }
+
+var _ tenantmanager.TenantManagerStorage = (*Storage)(nil)
 
 func NewStorage(ctx context.Context, baseSchemaName string, dsn string, infisicalUrl string, machineClientId string, machineClientSecret string, infisicalEnvironment string, infisicalProjectId string) (*Storage, error) {
 	baseDBConnection, err := connectBaseDB(dsn, baseSchemaName)
@@ -275,7 +278,7 @@ func (s *Storage) GetAllTenantConnections() []*TenantStorageConnection {
 	return tenantDBConnections
 }
 
-func (s *Storage) AddTenantConnection(tenantID uuid.UUID) (*TenantStorageConnection, error) {
+func (s *Storage) AddTenantConnection(tenantID uuid.UUID) (tenantmanager.Migrator, error) {
 	if tenantID == uuid.Nil {
 		return nil, errors.New("Tried creating DB connection with empty tenantID")
 	}

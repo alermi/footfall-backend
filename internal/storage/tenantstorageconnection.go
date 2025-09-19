@@ -2,6 +2,7 @@ package storage
 
 import (
 	"go-listen/internal/models"
+	"go-listen/internal/tenantmanager"
 	"log"
 	"time"
 
@@ -17,6 +18,8 @@ type TenantStorageConnection struct {
 	secretsStorage *SecretsStorage
 	TenantId       uuid.UUID
 }
+
+var _ tenantmanager.Migrator = (*TenantStorageConnection)(nil)
 
 func NewTenantStorageConnection(tenantId uuid.UUID, dsn string, secretsStorage *SecretsStorage) (*TenantStorageConnection, error) {
 	schemaName := getSchemaNameFromTenantID(tenantId)

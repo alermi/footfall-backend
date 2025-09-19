@@ -33,7 +33,8 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	}
 	devutils.SeedTenants(storage, storage.SecretsStorage)
 
-	tenantmanager.ConnectToExistingTenants(storage)
+	tenantManager := tenantmanager.NewManager()
+	tenantManager.ConnectToExistingTenants(storage)
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {

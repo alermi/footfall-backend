@@ -9,73 +9,57 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"go-listen/internal/tenantmanager"
+	"go-listen/internal/utils"
 	"log"
 	"net/http"
-
-	"github.com/google/uuid"
 
 	"cloud.google.com/go/civil"
 )
 
+// Route paths
+const (
+	ROUTE_HEALTH                    = "/health"
+	ROUTE_DAILY_CROSS_COUNTS        = "/daily_cross_counts"
+	ROUTE_TENANTS_BY_CLERK_ORG      = "/tenants/by-clerk-org"
+	ROUTE_CAMERAS                   = "/cameras"
+	ROUTE_CAMERA_GROUPINGS          = "/camera-groupings"
+	ROUTE_TENANTS                   = "/tenants"
+	ROUTE_FETCH_MISSING_CC_ACTIVITY = "/fetch_missing_cc_activity"
+)
+
+func buildRoutePath(requestType string, route string) string {
+	return requestType + " " + route
+}
+
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) {
-	systemAdminMiddleware := authService.WithAdminAuthorization()
+func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager tenantmanager.Manager) {
+	systemAdminMiddleware := auth.WithSystemAdminAuthorization()
+	tenantIDMiddleware := WithTenantID(authService, storage)
 
-	mux.HandleFunc("GET /health", healthCheckHandler)
+	mux.HandleFunc(buildRoutePath(http.MethodGet, ROUTE_HEALTH), healthCheckHandler)
 
 	// Regular routes with standard authentication
-	mux.Handle("GET /daily_cross_counts", getActivityDataHandler(storage, authService))
-	mux.Handle("GET /get_tenant", getTenantByClerkIdHandler(storage, authService))
-	mux.Handle("POST /add_camera", addCameraHandler(storage, deviceCommunicator, authService))
-	mux.Handle("GET /get_camera_groupings", getCameraGroupingsHandler(storage, authService))
-	mux.Handle("POST /add_camera_grouping", addCameraGroupingHandler(storage, authService))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_DAILY_CROSS_COUNTS), tenantIDMiddleware(getActivityDataHandler(storage, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS_BY_CLERK_ORG), getTenantByClerkIdHandler(storage, authService))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERAS), tenantIDMiddleware(addCameraHandler(storage, deviceCommunicator, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(getCameraGroupingsHandler(storage, authService)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(addCameraGroupingHandler(storage, authService)))
 
 	// Routes that need admin access
-	mux.Handle("GET /get_all_tenants", systemAdminMiddleware(getAllTenantsHandler(storage)))
-	mux.Handle("POST /create_tenant", systemAdminMiddleware(createTenantHandler(storage)))
-	mux.Handle("POST /fetch_missing_cc_activity", systemAdminMiddleware(fetchMissingCameraCCActivityHandler(storage, deviceCommunicator, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS), systemAdminMiddleware(getAllTenantsHandler(storage)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_TENANTS), systemAdminMiddleware(createTenantHandler(storage, tenantManager)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_FETCH_MISSING_CC_ACTIVITY), tenantIDMiddleware(fetchMissingCameraCCActivityHandler(storage, deviceCommunicator, authService)))
 }
 
 func getActivityDataHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-
-		if usr == nil {
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-		tenantIdString := r.URL.Query().Get("tenant_id")
-		if tenantIdString == "" {
-			http.Error(w, "Error fetching data", http.StatusInternalServerError)
-			return
-		}
-		tenantId, err := uuid.Parse(tenantIdString)
-		if err != nil {
-			http.Error(w, `{"error": "invalid tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
-		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, tenantId)
-		if err != nil {
-			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, "Error checking user access", http.StatusInternalServerError)
-			return
-		}
-		if !userHasAccess {
-			log.Println("User does not have access to tenant: ", tenantId)
-			http.Error(w, "User does not have access to this tenant", http.StatusForbidden)
-			return
-		}
+		tenantId := GetTenantIDFromRequestContext(r)
 
 		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching organization connection: ", err)
-			http.Error(w, "Error fetching data", http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "Error fetching data")
 			return
 		}
 
@@ -84,13 +68,13 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 
 		queryStartDate, err := civil.ParseDate(startDateStr)
 		if err != nil {
-			http.Error(w, "Invalid start_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
 			return
 		}
 
 		queryEndDate, err := civil.ParseDate(endDateStr)
 		if err != nil {
-			http.Error(w, "Invalid end_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
 			return
 		}
 		//TODO: Set a reasonable limit on the date range
@@ -128,7 +112,7 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(simplifiedDailyCrossCounts); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
@@ -136,35 +120,28 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 
 func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-
 		clerkOrgID := r.URL.Query().Get("clerk_org_id")
 		if clerkOrgID == "" {
-			http.Error(w, `{"error": "missing clerk_org_id parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing clerk_org_id parameter")
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToClerkOrganization(r.Context(), clerkOrgID, usr.ID)
+		userHasAccess, err := auth.CheckUserAccessToClerkOrganization(r, clerkOrgID)
 		if err != nil {
 			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, "Error checking user access", http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "Error checking user access")
 			return
 		}
 		if !userHasAccess {
 			log.Println("User does not have access to organization: ", clerkOrgID)
-			http.Error(w, `{"error": "user does not have access to this organization"}`, http.StatusForbidden)
+			utils.WriteHTTPForbiddenError(w)
 			return
 		}
 
 		tenant, err := storage.GetTenantByClerkOrgID(clerkOrgID)
 		if err != nil {
 			log.Println("Error fetching tenant ID: ", err)
-			http.Error(w, `{"error": "could not find tenant for the organization"}`, http.StatusNotFound)
+			utils.WriteHTTPError(w, http.StatusNotFound, "could not find tenant for the organization")
 			return
 		}
 
@@ -172,7 +149,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(tenant); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
 			return
 		}
 	}
@@ -180,46 +157,18 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 
 func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-
-		tenantIdString := r.URL.Query().Get("tenant_id")
-		if tenantIdString == "" {
-			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
-		tenantId, err := uuid.Parse(tenantIdString)
-		if err != nil {
-			http.Error(w, `{"error": "invalid tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
-
-		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, tenantId)
-		if err != nil {
-			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, "Error checking user access", http.StatusInternalServerError)
-			return
-		}
-		if !userHasAccess {
-			log.Println("User does not have access to tenant: ", tenantId)
-			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
-			return
-		}
+		tenantId := GetTenantIDFromRequestContext(r)
 
 		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
-			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 		cameraGroupings, err := tenantConnection.GetAllCameraGroups()
 		if err != nil {
 			log.Println("Error fetching camera groups: ", err)
-			http.Error(w, `{"error": "could not fetch camera groups"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera groups")
 			return
 		}
 
@@ -227,7 +176,7 @@ func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthSe
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(cameraGroupings); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
 			return
 		}
 	}
@@ -235,53 +184,29 @@ func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthSe
 
 func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-		// Parse JSON request body
+
 		type AddCameraGroupingRequest struct {
-			TenantID uuid.UUID `json:"tenant_id"`
-			Name     string    `json:"name"`
+			Name string `json:"name"`
 		}
 
 		var cameraGroupingReq AddCameraGroupingRequest
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&cameraGroupingReq); err != nil {
 			log.Println("Error parsing request body:", err)
-			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
 
-		// Validate required fields
-		if cameraGroupingReq.TenantID == uuid.Nil {
-			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
-
-		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, cameraGroupingReq.TenantID)
-		if err != nil {
-			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, `{"error": "error checking user access"}`, http.StatusInternalServerError)
-			return
-		}
-		if !userHasAccess {
-			log.Println("User does not have access to tenant: ", cameraGroupingReq.TenantID)
-			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
-			return
-		}
-
+		tenantId := GetTenantIDFromRequestContext(r)
 		if cameraGroupingReq.Name == "" {
-			http.Error(w, `{"error": "missing name parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing name parameter")
 			return
 		}
 
-		tenantConnection, err := storage.GetTenantConnection(cameraGroupingReq.TenantID)
+		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
-			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 
@@ -290,14 +215,14 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 		})
 		if err != nil {
 			log.Println("Error inserting camera grouping: ", err)
-			http.Error(w, `{"error": "could not insert camera grouping"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not insert camera grouping")
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Camera grouping added successfully"}`))
-		log.Printf("Camera grouping %v added successfully to tenant %v", cameraGroupingReq.Name, cameraGroupingReq.TenantID)
+		log.Printf("Camera grouping %v added successfully to tenant %v", cameraGroupingReq.Name, tenantId)
 
 	}
 }
@@ -320,66 +245,40 @@ func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivit
 }
 func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-
 		// Parse JSON request body
 		type AddCameraRequest struct {
-			TenantID         uuid.UUID `json:"tenant_id"`
-			P2PID            string    `json:"p2p_id"`
-			Port             int       `json:"port"`
-			CameraGroupingID uint      `json:"camera_grouping_id"`
-			DdnsIDServerAddr string    `json:"ddns_id_server_addr"`
-			P2PType          string    `json:"p2p_type"`
-			OemType          string    `json:"oem_type"`
-			Protocol         string    `json:"protocol"`
-			Username         string    `json:"username"`
-			Password         string    `json:"password"`
+			P2PID            string `json:"p2p_id"`
+			Port             int    `json:"port"`
+			CameraGroupingID uint   `json:"camera_grouping_id"`
+			DdnsIDServerAddr string `json:"ddns_id_server_addr"`
+			P2PType          string `json:"p2p_type"`
+			OemType          string `json:"oem_type"`
+			Protocol         string `json:"protocol"`
+			Username         string `json:"username"`
+			Password         string `json:"password"`
 		}
 
 		var cameraReq AddCameraRequest
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&cameraReq); err != nil {
 			log.Println("Error parsing request body:", err)
-			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
-			return
-		}
-
-		// Validate required fields
-		if cameraReq.TenantID == uuid.Nil {
-			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
-
-		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, cameraReq.TenantID)
-		if err != nil {
-			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, `{"error": "error checking user access"}`, http.StatusInternalServerError)
-			return
-		}
-		if !userHasAccess {
-			log.Println("User does not have access to tenant: ", cameraReq.TenantID)
-			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
 
 		// Validate required fields
 		if cameraReq.P2PID == "" {
-			http.Error(w, `{"error": "missing p2p_id parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing p2p_id parameter")
 			return
 		}
 
 		if cameraReq.Port == 0 {
-			http.Error(w, `{"error": "missing port parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing port parameter")
 			return
 		}
 
 		if cameraReq.CameraGroupingID == 0 {
-			http.Error(w, `{"error": "missing camera_grouping_id parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing camera_grouping_id parameter")
 			return
 		}
 
@@ -389,34 +288,34 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 		// }
 
 		if cameraReq.P2PType == "" {
-			http.Error(w, `{"error": "missing p2p_type parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing p2p_type parameter")
 			return
 		}
 
 		if cameraReq.OemType == "" {
-			http.Error(w, `{"error": "missing oem_type parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing oem_type parameter")
 			return
 		}
 
 		if cameraReq.Protocol == "" {
-			http.Error(w, `{"error": "missing protocol parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing protocol parameter")
 			return
 		}
 
 		if cameraReq.Username == "" {
-			http.Error(w, `{"error": "missing username parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing username parameter")
 			return
 		}
 
 		if cameraReq.Password == "" {
-			http.Error(w, `{"error": "missing password parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing password parameter")
 			return
 		}
-
-		tenantConnection, err := storage.GetTenantConnection(cameraReq.TenantID)
+		tenantId := GetTenantIDFromRequestContext(r)
+		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
-			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 
@@ -432,7 +331,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 
 		if err != nil {
 			log.Println("Error connecting to camera: ", err)
-			http.Error(w, `{"error": "could not connect to camera"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not connect to camera")
 			return
 		}
 		log.Println("Camera connection successful, storing camera...")
@@ -449,7 +348,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 
 		if err != nil {
 			log.Println("Error inserting camera: ", err)
-			http.Error(w, `{"error": "could not insert camera"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not insert camera")
 			return
 		}
 
@@ -460,37 +359,36 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 			//TODO: Make sure we are separating tenants in secrets storage so that they cannot
 			// overwrite each other's credentials
 			log.Println("Error storing camera credentials: ", err)
-			http.Error(w, `{"error": "could not store camera credentials"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not store camera credentials")
 			return
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Camera parameters and credentials stored successfully"}`))
-		log.Printf("Camera %v added successfully to tenant %v", cameraReq.P2PID, cameraReq.TenantID)
+		log.Printf("Camera %v added successfully to tenant %v", cameraReq.P2PID, tenantId)
 	}
 }
 
 func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Admin check is now handled by middleware
 		tenants, err := storage.GetAllTenants()
 		if err != nil {
 			log.Println("Error fetching all tenants: ", err)
-			http.Error(w, `{"error": "could not fetch tenants"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch tenants")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(tenants); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
 			return
 		}
 	}
 }
 
-func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
+func createTenantHandler(storage *storage.Storage, tenantManager tenantmanager.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		log.Println("Creating tenant...")
 		// Admin check is now handled by middleware
@@ -504,19 +402,20 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&tenantReq); err != nil {
 			log.Println("Error parsing request body:", err)
-			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
 
 		if tenantReq.Name == "" {
-			http.Error(w, `{"error": "missing tenant_name parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing tenant_name parameter")
 			return
 		}
 
-		tenant, err := tenantmanager.InitializeTenant(tenantReq.Name, storage)
+		//TODO: Decouple storage and secrets storage
+		tenant, err := tenantManager.InitializeTenant(tenantReq.Name, storage, storage.SecretsStorage)
 		if err != nil {
 			log.Println("Error creating tenant: ", err)
-			http.Error(w, `{"error": "could not create tenant"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not create tenant")
 			return
 		}
 
@@ -525,7 +424,7 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(tenant); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
 			return
 		}
 		log.Printf("Tenant created successfully: %v", tenant)
@@ -534,16 +433,8 @@ func createTenantHandler(storage *storage.Storage) http.HandlerFunc {
 
 func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		usr, err := authService.GetClerkUserFromRequest(r)
-		if err != nil {
-			log.Println("Error getting clerk user from request: ", err)
-			http.Error(w, `{"error": "unauthorized"}`, http.StatusUnauthorized)
-			return
-		}
-
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {
-			TenantID      uuid.UUID            `json:"tenant_id"`
 			CameraId      *uint                `json:"camera_id"`
 			StartDate     string               `json:"start_date"`
 			EndDate       string               `json:"end_date"`
@@ -554,58 +445,44 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&fetchReq); err != nil {
 			log.Println("Error parsing request body:", err)
-			http.Error(w, `{"error": "invalid request body"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
 			return
 		}
-		if fetchReq.TenantID == uuid.Nil {
-			http.Error(w, `{"error": "missing tenant_id parameter"}`, http.StatusBadRequest)
-			return
-		}
+
 		if fetchReq.CameraId == nil {
-			http.Error(w, `{"error": "missing camera_id parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing camera_id parameter")
 			return
 		}
 		if fetchReq.StartDate == "" {
-			http.Error(w, `{"error": "missing start_date parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing start_date parameter")
 			return
 		}
 		if fetchReq.EndDate == "" {
-			http.Error(w, `{"error": "missing end_date parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing end_date parameter")
 			return
 		}
 		if fetchReq.DetectionType == "" {
-			http.Error(w, `{"error": "missing detection_type parameter"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "missing detection_type parameter")
 			return
 		}
 
 		if !fetchReq.DetectionType.IsValid() {
-			http.Error(w, `{"error": "invalid detection_type"}`, http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "invalid detection_type")
 			return
 		}
 
-		userHasAccess, err := authService.CheckUserAccessToTenant(r.Context(), storage, usr.ID, fetchReq.TenantID)
-		if err != nil {
-			log.Println("Error checking user access to tenant: ", err)
-			http.Error(w, "Error checking user access", http.StatusInternalServerError)
-			return
-		}
-		if !userHasAccess {
-			log.Println("User does not have access to tenant: ", fetchReq.TenantID)
-			http.Error(w, `{"error": "user does not have access to this tenant"}`, http.StatusForbidden)
-			return
-		}
-
-		tenantConnection, err := storage.GetTenantConnection(fetchReq.TenantID)
+		tenantId := GetTenantIDFromRequestContext(r)
+		tenantConnection, err := storage.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
-			http.Error(w, `{"error": "could not access tenant database"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 
 		camera, err := tenantConnection.GetCameraById(*fetchReq.CameraId)
 		if err != nil {
 			log.Println("Error fetching camera: ", err)
-			http.Error(w, `{"error": "could not fetch camera"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera")
 			return
 		}
 
@@ -614,20 +491,20 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {
-			http.Error(w, "Invalid start_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
 			return
 		}
 
 		endDate, err := civil.ParseDate(fetchReq.EndDate)
 		if err != nil {
-			http.Error(w, "Invalid end_date format. Use YYYY-MM-DD", http.StatusBadRequest)
+			utils.WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
 			return
 		}
 		//TODO: Also fetch other types of crossing
 		err = activitymanager.FetchMissingCCActivity(r.Context(), cameraHandler, startDate, endDate, fetchReq.DetectionType)
 		if err != nil {
 			log.Println("Error fetching missing activity data: ", err)
-			http.Error(w, `{"error": "could not fetch missing activity data"}`, http.StatusInternalServerError)
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch missing activity data")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

@@ -23,8 +23,9 @@ var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
+	systemAdminOrgId, _ := os.LookupEnv("SYSTEM_ADMIN_ORG_ID")
 	ctx := context.Background()
-	authService := auth.NewClerkAuthService()
+	authService := auth.NewClerkAuthService(systemAdminOrgId)
 	if err := authService.Initialize(); err != nil {
 		log.Fatalf("Error initializing auth service: %v", err)
 	}
@@ -38,8 +39,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("Error on storage initialization. Code: %v", err)
 	}
+	tenantManager := tenantmanager.NewManager(storage, storage.SecretsStorage)
 
-	tenantmanager.ConnectToExistingTenants(storage)
+	tenantManager.ConnectToExistingTenants()
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
@@ -67,7 +69,7 @@ func main() {
 
 	// }
 
-	mux := httpserver.NewServer(storage, deviceCommunicator, authService)
+	mux := httpserver.NewServer(storage, deviceCommunicator, authService, tenantManager)
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
 }

@@ -1,12 +1,11 @@
 package utils
 
 import (
-	"fmt"
 	"net/http"
 )
 
 func WriteHTTPError(w http.ResponseWriter, statusCode int, errorMessage string) {
-	http.Error(w, fmt.Sprintf(`{"error": "%s"}`, errorMessage), statusCode)
+	http.Error(w, errorMessage, statusCode)
 }
 
 func WriteHTTPUnauthorizedError(w http.ResponseWriter) {

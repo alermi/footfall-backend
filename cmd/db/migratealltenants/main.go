@@ -4,7 +4,6 @@ import (
 	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmanager"
 	"log"
 	"os"
 )
@@ -18,16 +17,16 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
 	}
 
-	tenantmanager.ConnectToExistingTenants(storage)
+	tenantManager.ConnectToExistingTenants()
 
-	tenantConnections := storage.GetAllTenantConnections()
+	tenantConnections := tenantManager.GetAllTenantConnections()
 	for _, tenantConnection := range tenantConnections {
-		err := tenantConnection.MigrateDB()
+		err := tenantConnection.TenantDB.MigrateDB()
 		if err != nil {
 			log.Fatalf("Error on migrate DB for tenant %v. Code: %v", tenantConnection.TenantId.String(), err)
 		}

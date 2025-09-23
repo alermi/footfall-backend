@@ -6,7 +6,6 @@ import (
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmanager"
 	"log"
 	"net/http"
 	"os"
@@ -35,11 +34,10 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	tenantManager, err := storage.NewTenantManager(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
 	}
-	tenantManager := tenantmanager.NewManager(storage, storage.SecretsStorage)
 
 	tenantManager.ConnectToExistingTenants()
 
@@ -69,7 +67,7 @@ func main() {
 
 	// }
 
-	mux := httpserver.NewServer(storage, deviceCommunicator, authService, tenantManager)
+	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager)
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
 }

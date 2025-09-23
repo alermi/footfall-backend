@@ -25,10 +25,10 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
 	}
-	devutils.SeedTenants(storage, storage.SecretsStorage)
+	devutils.SeedTenants(tenantManager)
 	log.Println("Database seeded successfully")
 }

@@ -8,7 +8,6 @@ import (
 	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmanager"
 	"go-listen/internal/utils"
 	"log"
 	"net/http"
@@ -33,30 +32,30 @@ func buildRoutePath(requestType string, route string) string {
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager tenantmanager.Manager) {
+func addRoutes(mux *http.ServeMux, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager) {
 	systemAdminMiddleware := auth.WithSystemAdminAuthorization()
-	tenantIDMiddleware := WithTenantID(authService, storage)
+	tenantIDMiddleware := WithTenantID(authService, tenantManager.Tenants)
 
 	mux.HandleFunc(buildRoutePath(http.MethodGet, ROUTE_HEALTH), healthCheckHandler)
 
 	// Regular routes with standard authentication
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_DAILY_CROSS_COUNTS), tenantIDMiddleware(getActivityDataHandler(storage, authService)))
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS_BY_CLERK_ORG), getTenantByClerkIdHandler(storage, authService))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERAS), tenantIDMiddleware(addCameraHandler(storage, deviceCommunicator, authService)))
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(getCameraGroupingsHandler(storage, authService)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(addCameraGroupingHandler(storage, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_DAILY_CROSS_COUNTS), tenantIDMiddleware(getActivityDataHandler(tenantManager, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS_BY_CLERK_ORG), getTenantByClerkIdHandler(tenantManager.Tenants, authService))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERAS), tenantIDMiddleware(addCameraHandler(tenantManager, deviceCommunicator, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(getCameraGroupingsHandler(tenantManager, authService)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(addCameraGroupingHandler(tenantManager, authService)))
 
 	// Routes that need admin access
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS), systemAdminMiddleware(getAllTenantsHandler(storage)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_TENANTS), systemAdminMiddleware(createTenantHandler(storage, tenantManager)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_FETCH_MISSING_CC_ACTIVITY), tenantIDMiddleware(fetchMissingCameraCCActivityHandler(storage, deviceCommunicator, authService)))
+	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS), systemAdminMiddleware(getAllTenantsHandler(tenantManager.Tenants)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_TENANTS), systemAdminMiddleware(createTenantHandler(tenantManager)))
+	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_FETCH_MISSING_CC_ACTIVITY), tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantManager, deviceCommunicator, authService)))
 }
 
-func getActivityDataHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func getActivityDataHandler(tenantManager *storage.TenantManager, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantId := GetTenantIDFromRequestContext(r)
 
-		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		tenantClient, err := tenantManager.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching organization connection: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "Error fetching data")
@@ -79,7 +78,7 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 		}
 		//TODO: Set a reasonable limit on the date range
 
-		dailyCrossCounts, err := tenantConnection.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
+		dailyCrossCounts, err := tenantClient.TenantDB.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
 		if err != nil {
 			//TODO: Throw generic error
 		}
@@ -118,7 +117,7 @@ func getActivityDataHandler(storage *storage.Storage, authService auth.AuthServi
 	}
 }
 
-func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func getTenantByClerkIdHandler(tenantManagementDB *storage.Tenants, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		clerkOrgID := r.URL.Query().Get("clerk_org_id")
 		if clerkOrgID == "" {
@@ -138,7 +137,7 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 			return
 		}
 
-		tenant, err := storage.GetTenantByClerkOrgID(clerkOrgID)
+		tenant, err := tenantManagementDB.GetTenantByClerkOrgID(clerkOrgID)
 		if err != nil {
 			log.Println("Error fetching tenant ID: ", err)
 			utils.WriteHTTPError(w, http.StatusNotFound, "could not find tenant for the organization")
@@ -155,17 +154,17 @@ func getTenantByClerkIdHandler(storage *storage.Storage, authService auth.AuthSe
 	}
 }
 
-func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func getCameraGroupingsHandler(tenantManager *storage.TenantManager, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantId := GetTenantIDFromRequestContext(r)
 
-		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		tenantClient, err := tenantManager.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
-		cameraGroupings, err := tenantConnection.GetAllCameraGroups()
+		cameraGroupings, err := tenantClient.TenantDB.GetAllCameraGroups()
 		if err != nil {
 			log.Println("Error fetching camera groups: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera groups")
@@ -182,7 +181,7 @@ func getCameraGroupingsHandler(storage *storage.Storage, authService auth.AuthSe
 	}
 }
 
-func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthService) http.HandlerFunc {
+func addCameraGroupingHandler(tenantManager *storage.TenantManager, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		type AddCameraGroupingRequest struct {
@@ -203,14 +202,14 @@ func addCameraGroupingHandler(storage *storage.Storage, authService auth.AuthSer
 			return
 		}
 
-		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		tenantClient, err := tenantManager.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 
-		err = tenantConnection.InsertCameraGrouping(&models.CameraGrouping{
+		err = tenantClient.TenantDB.InsertCameraGrouping(&models.CameraGrouping{
 			Name: cameraGroupingReq.Name,
 		})
 		if err != nil {
@@ -243,7 +242,7 @@ func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivit
 	return nil
 
 }
-func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
+func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Parse JSON request body
 		type AddCameraRequest struct {
@@ -312,7 +311,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 			return
 		}
 		tenantId := GetTenantIDFromRequestContext(r)
-		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		tenantClient, err := tenantManager.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
@@ -336,7 +335,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 		}
 		log.Println("Camera connection successful, storing camera...")
 
-		err = tenantConnection.InsertCamera(&models.Camera{
+		err = tenantClient.TenantDB.InsertCamera(&models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,
@@ -353,7 +352,7 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 		}
 
 		//TODO: Probably insert or OVERWRITE the credentials if it already exists
-		err = tenantConnection.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
+		err = tenantClient.TenantSecrets.StoreCameraCredentials(cameraReq.P2PID, cameraReq.Username, cameraReq.Password)
 		if err != nil {
 			//TODO: Roll back camera insertion if this fails
 			//TODO: Make sure we are separating tenants in secrets storage so that they cannot
@@ -370,9 +369,9 @@ func addCameraHandler(storage *storage.Storage, deviceCommunicator cameraactivit
 	}
 }
 
-func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
+func getAllTenantsHandler(tenantManagementDB *storage.Tenants) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenants, err := storage.GetAllTenants()
+		tenants, err := tenantManagementDB.GetAllTenants()
 		if err != nil {
 			log.Println("Error fetching all tenants: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch tenants")
@@ -388,7 +387,7 @@ func getAllTenantsHandler(storage *storage.Storage) http.HandlerFunc {
 	}
 }
 
-func createTenantHandler(storage *storage.Storage, tenantManager tenantmanager.Manager) http.HandlerFunc {
+func createTenantHandler(tenantManager *storage.TenantManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		log.Println("Creating tenant...")
 		// Admin check is now handled by middleware
@@ -412,7 +411,7 @@ func createTenantHandler(storage *storage.Storage, tenantManager tenantmanager.M
 		}
 
 		//TODO: Decouple storage and secrets storage
-		tenant, err := tenantManager.InitializeTenant(tenantReq.Name, storage, storage.SecretsStorage)
+		tenant, err := tenantManager.InitializeTenant(tenantReq.Name)
 		if err != nil {
 			log.Println("Error creating tenant: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not create tenant")
@@ -431,7 +430,7 @@ func createTenantHandler(storage *storage.Storage, tenantManager tenantmanager.M
 	}
 }
 
-func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
+func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {
@@ -472,14 +471,14 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		}
 
 		tenantId := GetTenantIDFromRequestContext(r)
-		tenantConnection, err := storage.GetTenantConnection(tenantId)
+		tenantClient, err := tenantManager.GetTenantConnection(tenantId)
 		if err != nil {
 			log.Println("Error fetching tenant connection: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not access tenant database")
 			return
 		}
 
-		camera, err := tenantConnection.GetCameraById(*fetchReq.CameraId)
+		camera, err := tenantClient.TenantDB.GetCameraById(*fetchReq.CameraId)
 		if err != nil {
 			log.Println("Error fetching camera: ", err)
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera")
@@ -487,7 +486,7 @@ func fetchMissingCameraCCActivityHandler(storage *storage.Storage, deviceCommuni
 		}
 
 		cameraHandler := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
-		activitymanager := activitymanager.NewActivityManager(tenantConnection)
+		activitymanager := activitymanager.NewActivityManager(tenantClient.TenantDB, tenantClient.TenantSecrets)
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {

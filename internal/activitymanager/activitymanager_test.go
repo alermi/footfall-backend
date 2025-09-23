@@ -17,18 +17,12 @@ import (
 
 type mockTenantStorage struct {
 	existingCounts map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32
-	credentials    map[string]struct{ username, password string }
 }
 
 func NewMockTenantStorage() *mockTenantStorage {
 	return &mockTenantStorage{
 		existingCounts: map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32{},
-		credentials:    map[string]struct{ username, password string }{},
 	}
-}
-
-func (m *mockTenantStorage) SetCameraCredentials(p2pId, username, password string) {
-	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
 }
 
 func (m *mockTenantStorage) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
@@ -72,11 +66,24 @@ func (m *mockTenantStorage) GetCameraDailyCrossCountsInRange(camera *models.Came
 	return res, nil
 }
 
-func (m *mockTenantStorage) GetCameraCredentials(p2pId string) (string, string, error) {
+type mockTenantSecretsStorage struct {
+	credentials map[string]struct{ username, password string }
+}
+
+func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
+	return &mockTenantSecretsStorage{
+		credentials: map[string]struct{ username, password string }{},
+	}
+}
+
+func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
 	if cred, ok := m.credentials[p2pId]; ok {
 		return cred.username, cred.password, nil
 	}
 	return "", "", errors.New("credentials not found")
+}
+func (m *mockTenantSecretsStorage) SetCameraCredentials(p2pId, username, password string) {
+	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
 }
 
 func TestLargeDateRangeFetch(t *testing.T) {
@@ -90,8 +97,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	mockStore := NewMockTenantStorage()
-	mockStore.SetCameraCredentials(id1, username1, password1)
-	activityManager := NewActivityManager(mockStore)
+	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockSecretsStore.SetCameraCredentials(id1, username1, password1)
+	activityManager := NewActivityManager(mockStore, mockSecretsStore)
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	testCameraId := uint(1)
 	deviceCommunicator.Init()
@@ -170,9 +178,10 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	endDate := civil.Date{Year: 2025, Month: 9, Day: 9} // exclusive
 
 	mockStore := NewMockTenantStorage()
+	mockSecretsStore := NewMockTenantSecretsStorage()
 	cam := models.Camera{ID: 1, P2pId: "p2p", Port: 0}
-	mockStore.SetCameraCredentials(cam.P2pId, "u", "p")
-	am := NewActivityManager(mockStore)
+	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
+	am := NewActivityManager(mockStore, mockSecretsStore)
 
 	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
 

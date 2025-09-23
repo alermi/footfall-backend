@@ -4,18 +4,17 @@ import (
 	"go-listen/internal/auth"
 	"go-listen/internal/cameraactivity"
 	"go-listen/internal/storage"
-	"go-listen/internal/tenantmanager"
 	"net/http"
 )
 
-func NewServer(storage *storage.Storage, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager tenantmanager.Manager) http.Handler {
+func NewServer(deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager) http.Handler {
 	corsMiddleware := createCORSMiddleware()
 	headerAuthorizationMiddleware := auth.WithHeaderAuthorization(authService)
 	recoverMiddleware := createRecoverMiddleware()
 	userInformationMiddleware := auth.WithUserInformation(authService)
 
 	mux := http.NewServeMux()
-	addRoutes(mux, storage, deviceCommunicator, authService, tenantManager)
+	addRoutes(mux, deviceCommunicator, authService, tenantManager)
 	var handler http.Handler = mux
 
 	handler = userInformationMiddleware(handler)

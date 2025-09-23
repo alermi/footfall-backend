@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"go-listen/internal/tenantmanager"
 	"log"
 	"sync"
 
@@ -19,8 +18,6 @@ type SecretsStorage struct {
 	infisicalProjectId   string
 	infisicalMutex       sync.Mutex
 }
-
-var _ tenantmanager.TenantManagerSecretsStorage = (*SecretsStorage)(nil)
 
 func NewSecretsStorage(ctx context.Context, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
 	client, err := connectVault(ctx, infisicalUrl, machineClientId, machineClientSecret)

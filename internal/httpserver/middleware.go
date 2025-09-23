@@ -34,16 +34,16 @@ func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 }
 
 // TODO: Consider some of this to the auth package
-func WithTenantID(authService auth.AuthService, storage *storage.Storage) func(http.Handler) http.Handler {
+func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tenants) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromHeader(r)
 			if tenantID == uuid.Nil {
-				log.Println("Tenant ID is nil")
+				log.Println("Tenant ID is invalid: ", tenantID.String())
 				utils.WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
 				return
 			}
-			clerkOrgID, err := storage.GetClerkOrgIdByTenantID(tenantID)
+			clerkOrgID, err := tenantManagementDB.GetClerkOrgIdByTenantID(tenantID)
 			if err != nil {
 				log.Println("Error getting clerk org ID by tenant ID: ", err)
 				utils.WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")

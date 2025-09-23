@@ -31,18 +31,22 @@ func (e *CCDatesNotFetchedError) Error() string {
 	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: %d dates not fetched", e.Camera.ID, e.DetectionType, e.CrossType, e.MissingDateCount)
 }
 
-type tenantStorage interface {
+type tenantDB interface {
 	InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error
 	GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
+}
+
+type tenantSecretsStorage interface {
 	GetCameraCredentials(p2pId string) (string, string, error)
 }
 
 type ActivityManager struct {
-	tenantStorage tenantStorage
+	tenantDB             tenantDB
+	tenantSecretsStorage tenantSecretsStorage
 }
 
-func NewActivityManager(storage tenantStorage) *ActivityManager {
-	return &ActivityManager{storage}
+func NewActivityManager(storage tenantDB, secretsStorage tenantSecretsStorage) *ActivityManager {
+	return &ActivityManager{storage, secretsStorage}
 }
 
 // End Date exclusive, start date inclusive
@@ -51,7 +55,7 @@ func NewActivityManager(storage tenantStorage) *ActivityManager {
 
 // End Date exclusive, start date inclusive
 func (am *ActivityManager) findFilledDates(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
-	foundCounts, err := am.tenantStorage.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
+	foundCounts, err := am.tenantDB.GetCameraDailyCrossCountsInRange(camera, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +96,7 @@ func (am *ActivityManager) findMissingDates(camera *models.Camera, startDate civ
 func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera := cameraHandler.GetCameraModel()
 
-	username, password, err := am.tenantStorage.GetCameraCredentials(camera.P2pId)
+	username, password, err := am.tenantSecretsStorage.GetCameraCredentials(camera.P2pId)
 	if err != nil {
 		return err
 	}
@@ -187,7 +191,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 			log.Println("collectedCrossCounts", collectedCrossCounts)
 			log.Println("Inserting for dates: ", currentChunk)
 			//TODO: Dont make the rest of the flow to wait for this to finish
-			if err := am.tenantStorage.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
+			if err := am.tenantDB.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
 				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
 				// Treat insert failure as a failure for this sub-batch's dates so they are retried
 				errorDatesMutex.Lock()

@@ -24,12 +24,12 @@ func main() {
 	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
 	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
 	dsn, _ := os.LookupEnv("GORM_DSN")
-	storage, err := storage.NewStorage(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on storage initialization. Code: %v", err)
+		log.Fatalf("error on tenant manager initialization. Code: %v", err)
 	}
-	devutils.RemoveBaseSchema(storage, constants.BASE_SCHEMA_NAME)
-	devutils.RemoveAllTenantSecretFolders(storage)
-	devutils.RemoveAllTenantSchemas(storage)
+	devutils.RemoveBaseSchema(tenantManager)
+	devutils.RemoveAllTenantSecretFolders(tenantManager.SecretsStorage)
+	devutils.RemoveAllTenantSchemas(tenantManager)
 	log.Println("Database cleared")
 }

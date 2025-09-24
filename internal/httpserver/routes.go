@@ -26,29 +26,25 @@ const (
 	ROUTE_FETCH_MISSING_CC_ACTIVITY = "/fetch_missing_cc_activity"
 )
 
-func buildRoutePath(requestType string, route string) string {
-	return requestType + " " + route
-}
-
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
 func addRoutes(mux *http.ServeMux, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager) {
 	systemAdminMiddleware := auth.WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(authService, tenantManager.Tenants)
 
-	mux.HandleFunc(buildRoutePath(http.MethodGet, ROUTE_HEALTH), healthCheckHandler)
+	mux.HandleFunc(http.MethodGet+" "+ROUTE_HEALTH, healthCheckHandler)
 
 	// Regular routes with standard authentication
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_DAILY_CROSS_COUNTS), tenantIDMiddleware(getActivityDataHandler(tenantManager, authService)))
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS_BY_CLERK_ORG), getTenantByClerkIdHandler(tenantManager.Tenants, authService))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERAS), tenantIDMiddleware(addCameraHandler(tenantManager, deviceCommunicator, authService)))
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(getCameraGroupingsHandler(tenantManager, authService)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_CAMERA_GROUPINGS), tenantIDMiddleware(addCameraGroupingHandler(tenantManager, authService)))
+	mux.Handle(http.MethodGet+" "+ROUTE_DAILY_CROSS_COUNTS, tenantIDMiddleware(getActivityDataHandler(tenantManager, authService)))
+	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManager.Tenants, authService))
+	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantManager, deviceCommunicator, authService)))
+	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantManager, authService)))
+	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantManager, authService)))
 
 	// Routes that need admin access
-	mux.Handle(buildRoutePath(http.MethodGet, ROUTE_TENANTS), systemAdminMiddleware(getAllTenantsHandler(tenantManager.Tenants)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_TENANTS), systemAdminMiddleware(createTenantHandler(tenantManager)))
-	mux.Handle(buildRoutePath(http.MethodPost, ROUTE_FETCH_MISSING_CC_ACTIVITY), tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantManager, deviceCommunicator, authService)))
+	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManager.Tenants)))
+	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManager)))
+	mux.Handle(http.MethodPost+" "+ROUTE_FETCH_MISSING_CC_ACTIVITY, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantManager, deviceCommunicator, authService)))
 }
 
 func getActivityDataHandler(tenantManager *storage.TenantManager, authService auth.AuthService) http.HandlerFunc {

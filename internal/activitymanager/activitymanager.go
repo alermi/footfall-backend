@@ -13,11 +13,19 @@ import (
 	"cloud.google.com/go/civil"
 )
 
-type CCDatesNotFetchedError struct {
-	Camera           *models.Camera
-	DetectionType    models.DetectionType
-	CrossType        models.CrossType
-	MissingDateCount int
+type CCFetchError struct {
+	Camera        *models.Camera
+	DetectionType models.DetectionType
+	CrossType     models.CrossType
+	Date          civil.Date
+	Err           error
+}
+
+type CCInsertError struct {
+	Camera        *models.Camera
+	DetectionType models.DetectionType
+	CrossType     models.CrossType
+	Err           error
 }
 
 type cameraActivityClient interface {
@@ -27,8 +35,12 @@ type cameraActivityClient interface {
 	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error)
 }
 
-func (e *CCDatesNotFetchedError) Error() string {
-	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: %d dates not fetched", e.Camera.ID, e.DetectionType, e.CrossType, e.MissingDateCount)
+func (e *CCFetchError) Error() string {
+	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v, Date %v: fetch error - %v", e.Camera.ID, e.DetectionType, e.CrossType, e.Date, e.Err)
+}
+
+func (e *CCInsertError) Error() string {
+	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: insert error - %v", e.Camera.ID, e.DetectionType, e.CrossType, e.Err)
 }
 
 type tenantDB interface {
@@ -128,6 +140,9 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 	numRetries := 3
 	batchSize := 100
 
+	var allFetchErrors []*CCFetchError
+	var insertErrors []*CCInsertError
+
 	for i := 0; i < numRetries; i++ {
 		if len(missingDates) == 0 {
 			log.Printf("No missing dates for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
@@ -136,9 +151,9 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 
 		log.Printf("Fetching %v missing dates for camera %v, crossType %v, detectionType %v (Try %v)", len(missingDates), camera.ID, crossType, detectionType, i+1)
 
-		// Track failed dates for this retry iteration
-		var errorDates []civil.Date
-		var errorDatesMutex sync.Mutex
+		// Track fetch errors for this retry iteration
+		var fetchErrors []*CCFetchError
+		var fetchErrorsMutex sync.Mutex
 
 		k := 0
 		for j := 0; j < len(missingDates); j += batchSize {
@@ -165,13 +180,18 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 					if err != nil {
 						log.Printf("Warning: Error on fetch data for date %v: %v", date, err)
 
-						// Add this date to error dates for next retry
-						errorDatesMutex.Lock()
-						errorDates = append(errorDates, date)
+						// Add this fetch error for potential retry
+						fetchError := &CCFetchError{
+							Camera:        &camera,
+							DetectionType: detectionType,
+							CrossType:     crossType,
+							Date:          date,
+							Err:           err,
+						}
+						fetchErrorsMutex.Lock()
 						//TODO: Validate the inputs including the array length
-						// collectedCrossCounts
-
-						errorDatesMutex.Unlock()
+						fetchErrors = append(fetchErrors, fetchError)
+						fetchErrorsMutex.Unlock()
 						return
 					}
 					newCrossCount := &models.CameraDailyCrossCount{
@@ -190,47 +210,63 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 
 			log.Println("collectedCrossCounts", collectedCrossCounts)
 			log.Println("Inserting for dates: ", currentChunk)
-			//TODO: Dont make the rest of the flow to wait for this to finish
+
+			// Handle insert errors immediately - no retry
 			if err := am.tenantDB.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
-				log.Printf("Warning: Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
-				// Treat insert failure as a failure for this sub-batch's dates so they are retried
-				errorDatesMutex.Lock()
-				errorDates = append(errorDates, currentChunk...)
-				errorDatesMutex.Unlock()
-
+				log.Printf("Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
+				insertError := &CCInsertError{
+					Camera:        &camera,
+					DetectionType: detectionType,
+					CrossType:     crossType,
+					Err:           err,
+				}
+				insertErrors = append(insertErrors, insertError)
 			}
-
 		}
 
-		// Update missingDates to only contain dates that failed this iteration
-		missingDates = errorDates
+		// Add fetch errors from this iteration to the cumulative list
+		allFetchErrors = append(allFetchErrors, fetchErrors...)
+
+		// Update missingDates to only contain dates that failed this iteration (for retry)
+		var nextRetryDates []civil.Date
+		for _, fetchErr := range fetchErrors {
+			nextRetryDates = append(nextRetryDates, fetchErr.Date)
+		}
+		missingDates = nextRetryDates
 	}
 
 	endTime := time.Now()
 	log.Println("Time taken to fetch data in seconds:", endTime.Sub(startTime).Seconds())
+
+	// Combine all errors
+	var combinedErrors []error
+
+	// Add insert errors (these are not retried)
+	for _, insertErr := range insertErrors {
+		combinedErrors = append(combinedErrors, insertErr)
+	}
+
+	// Add final fetch errors (after all retries)
 	if len(missingDates) > 0 {
 		log.Printf("Warning: After %v retries, %v dates still failed to fetch for camera %v, crossType %v, detectionType %v",
 			numRetries, len(missingDates), camera.ID, crossType, detectionType)
-	}
 
-	//TODO: Delete
-	missingDatesAfterFetch, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
-	if err != nil {
-		log.Printf("Error on find missing dates after fetch: %v", err)
-		return err
-	}
-	if len(missingDatesAfterFetch) > 0 {
-		log.Printf("After fetch, %v missing dates remain for camera %v, crossType %v, detectionType %v in the storage",
-			len(missingDatesAfterFetch), camera.ID, crossType, detectionType)
-		return &CCDatesNotFetchedError{
-			Camera:           &camera,
-			DetectionType:    detectionType,
-			CrossType:        crossType,
-			MissingDateCount: len(missingDatesAfterFetch),
+		// Find the final fetch errors for dates that still failed
+		for _, fetchErr := range allFetchErrors {
+			// Only include errors for dates that are still missing after all retries
+			for _, stillMissingDate := range missingDates {
+				if fetchErr.Date == stillMissingDate {
+					combinedErrors = append(combinedErrors, fetchErr)
+					break
+				}
+			}
 		}
 	}
 
-	log.Printf("All dates fetched successfully for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
+	if len(combinedErrors) > 0 {
+		return errors.Join(combinedErrors...)
+	}
 
+	log.Printf("All dates fetched successfully for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
 	return nil
 }

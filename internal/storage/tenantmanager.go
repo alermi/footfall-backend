@@ -143,16 +143,16 @@ func (t *TenantManager) GetAllTenantSchemas() ([]string, error) {
 
 func (t *TenantManager) GetTenantConnection(tenantID uuid.UUID) (*TenantContext, error) {
 	if tenantID == uuid.Nil {
-		return nil, errors.New("Tried getting DB connection with empty tenantID")
+		return nil, errors.New("failed to get DB connection with empty tenantID")
 	}
 	t.tenantConnectionsMapMutex.Lock()
 	defer t.tenantConnectionsMapMutex.Unlock()
 	db, ok := t.tenantConnections[tenantID]
 	if !ok {
-		return nil, errors.New("DB connection not found for tenantID: " + tenantID.String())
+		return nil, errors.New("db connection not found for tenantID: " + tenantID.String())
 	}
 	if db == nil {
-		return nil, errors.New("DB connection was nil for tenantID: " + tenantID.String())
+		return nil, errors.New("db connection was nil for tenantID: " + tenantID.String())
 	}
 	return db, nil
 }
@@ -171,12 +171,12 @@ func (t *TenantManager) GetAllTenantConnections() []*TenantContext {
 
 func (t *TenantManager) AddTenantConnection(tenantID uuid.UUID) (*TenantContext, error) {
 	if tenantID == uuid.Nil {
-		return nil, errors.New("Tried creating DB connection with empty tenantID")
+		return nil, errors.New("tried creating DB connection with empty tenantID")
 	}
 	t.tenantConnectionsMapMutex.Lock()
 	defer t.tenantConnectionsMapMutex.Unlock()
 	if t.tenantConnections[tenantID] != nil {
-		return nil, errors.New("DB connection already exists for tenantID: " + tenantID.String())
+		return nil, errors.New("db connection already exists for tenantID: " + tenantID.String())
 	}
 
 	exists, err := t.CheckIfTenantSchemaExists(tenantID)
@@ -184,17 +184,17 @@ func (t *TenantManager) AddTenantConnection(tenantID uuid.UUID) (*TenantContext,
 		return nil, err
 	}
 	if !exists {
-		return nil, fmt.Errorf("Schema not found for tenantID: %s", tenantID)
+		return nil, fmt.Errorf("schema not found for tenantID: %s", tenantID)
 	}
 
 	tenantDB, err := NewTenantDB(tenantID, t.dsn)
 	if err != nil {
-		log.Println("Error creating tenant DB connection:", err)
+		log.Println("error creating tenant DB connection:", err)
 		return nil, err
 	}
 	tenantSecretsStorage, err := NewTenantSecretsStorage(t.SecretsStorage, tenantID)
 	if err != nil {
-		log.Println("Error creating tenant secrets storage:", err)
+		log.Println("error creating tenant secrets storage:", err)
 		return nil, err
 	}
 	tenantClient := &TenantContext{
@@ -208,12 +208,12 @@ func (t *TenantManager) AddTenantConnection(tenantID uuid.UUID) (*TenantContext,
 
 func (t *TenantManager) RemoveTenantConnection(tenantID uuid.UUID) error {
 	if tenantID == uuid.Nil {
-		return errors.New("Tried removing DB connection with empty tenantID")
+		return errors.New("tried removing DB connection with empty tenantID")
 	}
 	t.tenantConnectionsMapMutex.Lock()
 	defer t.tenantConnectionsMapMutex.Unlock()
 	if t.tenantConnections[tenantID] == nil {
-		return errors.New("DB connection not found for tenantID: " + tenantID.String())
+		return errors.New("db connection not found for tenantID: " + tenantID.String())
 	}
 	//TODO: Consider if we need to free the gorm connection's underlying *sql.DB
 	delete(t.tenantConnections, tenantID)

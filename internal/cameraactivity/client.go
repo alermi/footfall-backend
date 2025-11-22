@@ -68,7 +68,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 	select {
 	case <-timeoutContext.Done():
 		log.Println("Context timed out while waiting for login response")
-		return errors.New("Login timed out")
+		return errors.New("login timed out")
 	case loginResponse := <-loginChannel:
 		// Successfully received login response
 		log.Println("Login response received")
@@ -78,7 +78,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 		}
 		connectionInfo := loginResponse.connectionInfo
 		if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
-			return errors.New("Invalid ConnectionCallbackInfo")
+			return errors.New("invalid ConnectionCallbackInfo")
 		}
 		channelInfo := connectionInfo.ChannelInfo
 		if channelInfo.Data.Param.Type != "array" {
@@ -86,7 +86,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 		}
 		channels := channelInfo.Data.Param.Items
 		if len(channels) == 0 {
-			return errors.New("No channels found")
+			return errors.New("no channels found")
 		}
 
 		//TODO: Figure out the channel
@@ -94,7 +94,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 		//TODO: Remove
 		if len(channels) > 1 {
 			// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
-			return errors.New("More than one channel found")
+			return errors.New("more than one channel found")
 		}
 
 		//TODO: Are we even supposed to send this to all channels? What even are channels?
@@ -147,7 +147,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		default:
 			loginChannel <- LoginResponse{
 				connectionInfo: connectionResponse.Info,
-				err:            errors.New("Connection failed with status: " + connectionResponse.Status),
+				err:            errors.New("connection failed with status: " + connectionResponse.Status),
 			}
 		}
 	}
@@ -211,7 +211,7 @@ func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context,
 				}
 				return val, err
 			}
-			return nil, errors.New("Fetch timed out")
+			return nil, errors.New("fetch timed out")
 		case resp := <-respch:
 			if resp.err != nil {
 				log.Println("Error encountered while fetching cross counting daily stats: ", resp.err)
@@ -266,7 +266,7 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, dete
 	}
 
 	if response.StatusCode != http.StatusOK {
-		return nil, errors.New("Response status not OK")
+		return nil, errors.New("response status not OK")
 	}
 	defer response.Body.Close()
 	bodyReader := io.Reader(response.Body)
@@ -278,12 +278,12 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, dete
 
 	val, ok := ccStatsResponse.Data.ChannelInfo[ch.channelName]
 	if !ok {
-		return nil, errors.New("Channel not found in response")
+		return nil, errors.New("channel not found in response")
 	}
 
 	returnedStats := val.Report
 	if len(returnedStats) != constants.HOURS_IN_DAY {
-		return nil, errors.New("Returned stats length is not 24")
+		return nil, errors.New("returned stats length is not 24")
 	}
 
 	return returnedStats, nil
@@ -295,7 +295,7 @@ func sendPOSTRequest(url string, body string, cookie string, token string) (*htt
 	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
 
 	if err != nil {
-		log.Println("Error creating POST request:", err)
+		log.Println("error creating POST request:", err)
 		return nil, err
 	}
 

@@ -384,7 +384,7 @@ func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(par
 		case "success":
 			loginChannel <- nil
 		default:
-			loginChannel <- errors.New("Connection failed with status: " + connectionResponse.Status)
+			loginChannel <- errors.New("connection failed with status: " + connectionResponse.Status)
 		}
 	}
 }

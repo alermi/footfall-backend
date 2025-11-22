@@ -65,7 +65,7 @@ func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID str
 	userAuthInformation, err := getUserAuthInformationFromRequestContext(r)
 	if err != nil {
 		log.Printf("Error getting user auth information from request context: %v", err)
-		return false, errors.New("User access could not be verified")
+		return false, errors.New("user access could not be verified")
 	}
 	if userAuthInformation.IsSystemAdmin {
 		return true, nil

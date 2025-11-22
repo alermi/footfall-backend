@@ -125,7 +125,7 @@ func (w *SDKWrapper) Init() error {
 	defer sdkMutex.Unlock()
 	log.Println("InitSDK called")
 	if isSDKInitialized {
-		return errors.New("SDK already initialized")
+		return errors.New("sdk already initialized")
 	}
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
 	mappedError := mapRsErrorToError(err)
@@ -141,7 +141,7 @@ func (_ *SDKWrapper) Uninit() error {
 	defer sdkMutex.Unlock()
 	log.Println("UninitSDK called")
 	if !isSDKInitialized {
-		return errors.New("SDK is not initialized")
+		return errors.New("sdk is not initialized")
 	}
 	// Proactively delete any remaining adapter callbacks before tearing down SDK
 	if adapterCallbacks != nil {
@@ -265,7 +265,7 @@ func getCreateDeviceFunction() func() (uintptr, error) {
 	return func() (uintptr, error) {
 		deviceId := rssdkadapter.Rs_create_device()
 		if deviceId == 0 {
-			return 0, errors.New("Could not create device.")
+			return 0, errors.New("could not create device.")
 		}
 		return deviceId, nil
 	}
@@ -287,7 +287,7 @@ func timeoutHelper(ctx context.Context, funcToCall func() error) error {
 	}()
 	select {
 	case <-ctx.Done():
-		return errors.New("Timeout reached")
+		return errors.New("timeout reached")
 	case err := <-errorChan:
 		return err
 	}
@@ -313,7 +313,7 @@ func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, 
 	}()
 	select {
 	case <-ctx.Done():
-		return 0, errors.New("Timeout reached")
+		return 0, errors.New("timeout reached")
 	case res := <-resultChan:
 		return res.deviceId, res.err
 	}

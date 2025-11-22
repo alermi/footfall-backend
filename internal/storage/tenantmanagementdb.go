@@ -65,13 +65,13 @@ func (t *Tenants) GetAllTenants() ([]models.Tenant, error) {
 
 func (t *Tenants) SetClerkOrgID(tenantID uuid.UUID, clerkOrgID string) error {
 	if tenantID == uuid.Nil {
-		return errors.New("Tried setting Clerk Org ID with empty tenantID")
+		return errors.New("tried setting Clerk Org ID with empty tenantID")
 	}
 	if clerkOrgID == "" {
-		return errors.New("Tried setting Clerk Org ID with empty Clerk Org ID")
+		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
 	}
 	if err := t.db.Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID).Error; err != nil {
-		log.Println("Error setting Clerk Org ID:", err)
+		log.Println("error setting Clerk Org ID:", err)
 		return err
 	}
 	return nil
@@ -82,7 +82,7 @@ func (t *Tenants) SetClerkOrgID(tenantID uuid.UUID, clerkOrgID string) error {
 func (t *Tenants) GetTenantIDByClerkOrgID(clerkOrgID string) (string, error) {
 	var tenant models.Tenant
 	if err := t.db.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
-		log.Println("Error getting tenant ID by Clerk Org ID:", err)
+		log.Println("error getting tenant ID by Clerk Org ID:", err)
 		return "", err
 	}
 	return tenant.ID.String(), nil
@@ -90,11 +90,11 @@ func (t *Tenants) GetTenantIDByClerkOrgID(clerkOrgID string) (string, error) {
 
 func (t *Tenants) GetClerkOrgIdByTenantID(tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
-		return "", errors.New("Tried getting Clerk Org ID with empty tenantID")
+		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
 	var tenant models.Tenant
 	if err := t.db.Where("id = ?", tenantID).First(&tenant).Error; err != nil {
-		log.Println("Error getting Clerk Org ID by Tenant ID:", err)
+		log.Println("error getting Clerk Org ID by Tenant ID:", err)
 		return "", err
 	}
 	return *tenant.ClerkOrganizationId, nil
@@ -102,11 +102,11 @@ func (t *Tenants) GetClerkOrgIdByTenantID(tenantID uuid.UUID) (string, error) {
 
 func (t *Tenants) GetTenantByClerkOrgID(clerkOrgID string) (*models.Tenant, error) {
 	if clerkOrgID == "" {
-		return nil, errors.New("Tried getting tenant with empty Clerk Org ID")
+		return nil, errors.New("tried getting tenant with empty Clerk Org ID")
 	}
 	var tenant models.Tenant
 	if err := t.db.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
-		log.Println("Error getting tenant by Clerk Org ID:", err)
+		log.Println("error getting tenant by Clerk Org ID:", err)
 		return nil, err
 	}
 	return &tenant, nil

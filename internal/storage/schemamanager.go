@@ -63,7 +63,7 @@ func (s *SchemaManager) createSchema(schemaName string) error {
 	}
 	if exists {
 		log.Printf("Schema %s already exists, skipping creation.\n", schemaName)
-		return errors.New("Cannot create schema: already exists")
+		return errors.New("cannot create schema: schema already exists")
 	}
 	// Create the schema
 	log.Println("Creating schema:", schemaName)
@@ -80,20 +80,20 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 	isDevMode, _ := os.LookupEnv("DEV_MODE")
 	if isDevMode != "true" {
 		log.Println("Not in dev mode. Exiting...")
-		return errors.New("Not in dev mode")
+		return errors.New("not in dev mode")
 	} // Check if the schema already exists
 	exists, err := s.CheckSchemaExists(schemaName)
 	if err != nil {
-		log.Println("Error checking schema existence:", err)
+		log.Println("error checking schema existence:", err)
 		return err
 	}
 	if !exists {
 		log.Printf("Schema %s does not exist, skipping deletion.\n", schemaName)
-		return errors.New("Schema does not exist")
+		return errors.New("schema does not exist")
 	}
 	//TODO: Make sure this is sanitized
 	if err := s.db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS "%s" CASCADE`, schemaName)).Error; err != nil {
-		log.Println("Failed to drop schema:", err)
+		log.Println("failed to drop schema:", err)
 		return err
 	}
 	return nil
@@ -102,7 +102,7 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 func (s *SchemaManager) getAllSchemas() ([]string, error) {
 	var schemas []string
 	if err := s.db.Raw(`SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog', 'information_schema', 'pg_toast')`).Scan(&schemas).Error; err != nil {
-		log.Println("Error getting all schemas:", err)
+		log.Println("error getting all schemas:", err)
 		return nil, err
 	}
 	return schemas, nil

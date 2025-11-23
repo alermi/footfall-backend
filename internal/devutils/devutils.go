@@ -11,17 +11,57 @@ import (
 func SeedTenants(tenantManager *storage.TenantManager) {
 	log.Println("Seeding database...")
 
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
-	username2, _ := os.LookupEnv("TEST_USERNAME_2")
-	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
-	port2, _ := os.LookupEnv("TEST_PORT_2")
+	id1, ok := os.LookupEnv("TEST_P2P_ID_1")
+	if !ok {
+		log.Println("TEST_P2P_ID_1 not found")
+		return
+	}
+	username1, ok := os.LookupEnv("TEST_USERNAME_1")
+	if !ok {
+		log.Println("TEST_USERNAME_1 not found")
+		return
+	}
 
-	org1ID, _ := os.LookupEnv("CLERK_ORG_1_ID")
-	org2ID, _ := os.LookupEnv("CLERK_ORG_2_ID")
+	password1, ok := os.LookupEnv("TEST_PASSWORD_1")
+	if !ok {
+		log.Println("TEST_PASSWORD_1 not found")
+		return
+	}
+	port1, ok := os.LookupEnv("TEST_PORT_1")
+	if !ok {
+		log.Println("TEST_PORT_1 not found")
+		return
+	}
+	id2, ok := os.LookupEnv("TEST_P2P_ID_2")
+	if !ok {
+		log.Println("TEST_P2P_ID_2 not found")
+		return
+	}
+	username2, ok := os.LookupEnv("TEST_USERNAME_2")
+	if !ok {
+		log.Println("TEST_USERNAME_2 not found")
+		return
+	}
+	password2, ok := os.LookupEnv("TEST_PASSWORD_2")
+	if !ok {
+		log.Println("TEST_PASSWORD_2 not found")
+		return
+	}
+	port2, ok := os.LookupEnv("TEST_PORT_2")
+	if !ok {
+		log.Println("TEST_PORT_2 not found")
+		return
+	}
+	org1ID, ok := os.LookupEnv("CLERK_ORG_1_ID")
+	if !ok {
+		log.Println("CLERK_ORG_1_ID not found")
+		return
+	}
+	org2ID, ok := os.LookupEnv("CLERK_ORG_2_ID")
+	if !ok {
+		log.Println("CLERK_ORG_2_ID not found")
+		return
+	}
 
 	tenant1, err := tenantManager.InitializeTenant("Tenant 1")
 

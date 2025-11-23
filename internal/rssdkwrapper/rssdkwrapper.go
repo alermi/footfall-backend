@@ -225,7 +225,7 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getLogoutFuncion(deviceId))
+	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
 		log.Println("adaptercallback is not nil. Deleting it.")
@@ -254,7 +254,7 @@ func getDestroyDeviceFunction(deviceId uintptr) func() error {
 	}
 }
 
-func getLogoutFuncion(deviceId uintptr) func() error {
+func getLogoutFunction(deviceId uintptr) func() error {
 	return func() error {
 		errNum := rssdkadapter.Rs_device_logout_wrapper(deviceId)
 		return mapRsErrorToError(errNum)

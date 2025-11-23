@@ -97,6 +97,9 @@ func (t *Tenants) GetClerkOrgIdByTenantID(tenantID uuid.UUID) (string, error) {
 		log.Println("error getting Clerk Org ID by Tenant ID:", err)
 		return "", err
 	}
+	if tenant.ClerkOrganizationId == nil {
+		return "", errors.New("tenant does not have a Clerk Org ID")
+	}
 	return *tenant.ClerkOrganizationId, nil
 }
 

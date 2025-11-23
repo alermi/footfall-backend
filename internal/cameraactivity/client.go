@@ -39,7 +39,6 @@ func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communi
 }
 
 func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
-	//TODO: Reconsider initializing the context here
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
 	if destroyDeviceErr != nil {

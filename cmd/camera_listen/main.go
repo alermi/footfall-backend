@@ -22,18 +22,40 @@ var StartDate = civil.Date{Year: 2025, Month: 04, Day: 11}
 var EndDate = civil.Date{Year: 2025, Month: 05, Day: 11}
 
 func main() {
-	systemAdminOrgId, _ := os.LookupEnv("SYSTEM_ADMIN_ORG_ID")
+	systemAdminOrgId, found := os.LookupEnv("SYSTEM_ADMIN_ORG_ID")
+	if !found {
+		log.Fatalf("SYSTEM_ADMIN_ORG_ID not found")
+	}
+
 	ctx := context.Background()
 	authService := auth.NewClerkAuthService(systemAdminOrgId)
 	if err := authService.Initialize(); err != nil {
 		log.Fatalf("Error initializing auth service: %v", err)
 	}
-	infisicalUrl, _ := os.LookupEnv("INFISICAL_URL")
-	machineClientId, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
-	machineClientSecret, _ := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
-	infisicalEnvironment, _ := os.LookupEnv("INFISICAL_ENVIRONMENT")
-	infisicalProjectId, _ := os.LookupEnv("INFISICAL_PROJECT_ID")
-	dsn, _ := os.LookupEnv("GORM_DSN")
+	infisicalUrl, found := os.LookupEnv("INFISICAL_URL")
+	if !found {
+		log.Fatalf("INFISICAL_URL not found")
+	}
+	machineClientId, found := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
+	if !found {
+		log.Fatalf("INFISICAL_MACHINE_CLIENT_ID not found")
+	}
+	machineClientSecret, found := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
+	if !found {
+		log.Fatalf("INFISICAL_MACHINE_CLIENT_SECRET not found")
+	}
+	infisicalEnvironment, found := os.LookupEnv("INFISICAL_ENVIRONMENT")
+	if !found {
+		log.Fatalf("INFISICAL_ENVIRONMENT not found")
+	}
+	infisicalProjectId, found := os.LookupEnv("INFISICAL_PROJECT_ID")
+	if !found {
+		log.Fatalf("INFISICAL_PROJECT_ID not found")
+	}
+	dsn, found := os.LookupEnv("GORM_DSN")
+	if !found {
+		log.Fatalf("GORM_DSN not found")
+	}
 	tenantManager, err := storage.NewTenantManager(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
 		log.Fatalf("Error on tenant manager initialization. Code: %v", err)

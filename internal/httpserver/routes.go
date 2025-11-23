@@ -483,6 +483,7 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 		}
 
 		cameraHandler := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
+		defer cameraHandler.DestroyDevice(r.Context())
 		activitymanager := activitymanager.NewActivityManager(tenantClient.TenantDB, tenantClient.TenantSecrets)
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)

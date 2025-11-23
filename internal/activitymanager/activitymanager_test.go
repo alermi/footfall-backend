@@ -114,7 +114,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	}
 	ctx := context.Background()
 	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
-
+	defer cameraHandler.DestroyDevice(ctx)
 	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
 	byCamera := mockStore.existingCounts[testCameraId]

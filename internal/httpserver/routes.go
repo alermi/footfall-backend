@@ -76,7 +76,8 @@ func getActivityDataHandler(tenantManager *storage.TenantManager, authService au
 
 		dailyCrossCounts, err := tenantClient.TenantDB.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
 		if err != nil {
-			//TODO: Throw generic error
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "error fetching daily cross counts")
+			return
 		}
 
 		type SimpleActivity struct {

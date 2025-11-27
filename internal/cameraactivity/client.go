@@ -1,4 +1,4 @@
-package camerahandler
+package cameraactivity
 
 import (
 	"bytes"
@@ -16,19 +16,7 @@ import (
 	"cloud.google.com/go/civil"
 )
 
-type ConnectionCallbackFunc func(param string, userParam uintptr)
-
-type DeviceCommunicator interface {
-	Init() error
-	Uninit() error
-	IsInitialized() bool
-	CreateDevice(ctx context.Context) (uintptr, error)
-	DestroyDevice(ctx context.Context, deviceId uintptr) error
-	DeviceLogin(ctx context.Context, deviceId uintptr, callback ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error
-	DeviceLogout(ctx context.Context, deviceId uintptr) error
-}
-
-type CameraHandler struct {
+type CameraActivityClient struct {
 	camera         *models.Camera
 	communicator   DeviceCommunicator
 	deviceId       uintptr
@@ -37,7 +25,7 @@ type CameraHandler struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraHandler {
+func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraActivityClient {
 	//TODO: Reconsider this
 	// if communicator == nil || !communicator.IsInitialized() {
 	// 	return nil
@@ -46,11 +34,10 @@ func NewCameraHandler(ctx context.Context, camera *models.Camera, communicator D
 	if err != nil {
 		log.Println("Error on CreateDevice: ", err)
 	}
-	return &CameraHandler{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
+	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
 }
 
-func (ch *CameraHandler) DestroyDevice(ctx context.Context) error {
-	//TODO: Reconsider initializing the context here
+func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
 	if destroyDeviceErr != nil {
@@ -60,12 +47,12 @@ func (ch *CameraHandler) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraHandler) GetCameraModel() models.Camera {
+func (ch *CameraActivityClient) GetCameraModel() models.Camera {
 	return *ch.camera
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func (ch *CameraHandler) Connect(ctx context.Context, username string, password string) error {
+func (ch *CameraActivityClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	loginChannel := make(chan LoginResponse)
@@ -79,7 +66,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 	select {
 	case <-timeoutContext.Done():
 		log.Println("Context timed out while waiting for login response")
-		return errors.New("Login timed out")
+		return errors.New("login timed out")
 	case loginResponse := <-loginChannel:
 		// Successfully received login response
 		log.Println("Login response received")
@@ -89,7 +76,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 		}
 		connectionInfo := loginResponse.connectionInfo
 		if connectionInfo.IP == "" || connectionInfo.Port == 0 || connectionInfo.Token == "" {
-			return errors.New("Invalid ConnectionCallbackInfo")
+			return errors.New("invalid ConnectionCallbackInfo")
 		}
 		channelInfo := connectionInfo.ChannelInfo
 		if channelInfo.Data.Param.Type != "array" {
@@ -97,7 +84,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 		}
 		channels := channelInfo.Data.Param.Items
 		if len(channels) == 0 {
-			return errors.New("No channels found")
+			return errors.New("no channels found")
 		}
 
 		//TODO: Figure out the channel
@@ -105,7 +92,7 @@ func (ch *CameraHandler) Connect(ctx context.Context, username string, password 
 		//TODO: Remove
 		if len(channels) > 1 {
 			// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
-			return errors.New("More than one channel found")
+			return errors.New("more than one channel found")
 		}
 
 		//TODO: Are we even supposed to send this to all channels? What even are channels?
@@ -158,13 +145,13 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		default:
 			loginChannel <- LoginResponse{
 				connectionInfo: connectionResponse.Info,
-				err:            errors.New("Connection failed with status: " + connectionResponse.Status),
+				err:            errors.New("connection failed with status: " + connectionResponse.Status),
 			}
 		}
 	}
 }
 
-func (ch *CameraHandler) Disconnect(ctx context.Context) error {
+func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
 	//TODO: Reconsider initializing the context here
 	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
 	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
@@ -182,54 +169,10 @@ type FetchResponse struct {
 	err error
 }
 
-func (ch *CameraHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error) {
-	// defer wg.Done()
-
+func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	respch := make(chan FetchResponse)
-
-	go func() {
-		vals, err := ch.getCrossCountingDailyStats(date, detectionType, crossType)
-
-		respch <- FetchResponse{
-			val: vals,
-			err: err,
-		}
-
-	}()
-	//TODO: Maybe remove the retry here
-	for {
-		select {
-		case <-timeoutContext.Done():
-			log.Println("Context timed out for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-			//TODO: Handle timeout. Retry?
-			if retryCount > 0 {
-				log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-				val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
-				if err == nil {
-					log.Println("Fetch succeeded after retry")
-				}
-				return val, err
-			}
-			return nil, errors.New("Fetch timed out")
-		case resp := <-respch:
-			if resp.err != nil {
-				log.Println("Error encountered while fetching cross counting daily stats: ", resp.err)
-				//TODO: Handle error. Retry?
-				if retryCount > 0 {
-					log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-					val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
-					if err == nil {
-						log.Println("Fetch succeeded after retry")
-					}
-					return val, err
-				}
-				return nil, resp.err
-			}
-			return resp.val, nil
-		}
-	}
+	return ch.getCrossCountingDailyStats(timeoutContext, date, detectionType, crossType)
 }
 
 type CrossCountingResponse struct {
@@ -241,7 +184,7 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
+func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
@@ -260,15 +203,16 @@ func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionTy
 	}`, ch.channelName, date.Year, date.Month, date.Day, string(detectionType), string(crossType))
 
 	// log.Println("Sending POST request for date: ", date.Year, date.Month, date.Day)
-	response, err := sendPOSTRequest(url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
+	response, err := sendPOSTRequest(ctx, url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
 	// log.Println("Received POST response: ", response)
 	if err != nil {
 		return nil, err
 	}
 
 	if response.StatusCode != http.StatusOK {
-		return nil, errors.New("Response status not OK")
+		return nil, fmt.Errorf("response status not OK (%v)", response.StatusCode)
 	}
+
 	defer response.Body.Close()
 	bodyReader := io.Reader(response.Body)
 	var ccStatsResponse CCStatsResponse
@@ -279,24 +223,24 @@ func (ch *CameraHandler) getCrossCountingDailyStats(date civil.Date, detectionTy
 
 	val, ok := ccStatsResponse.Data.ChannelInfo[ch.channelName]
 	if !ok {
-		return nil, errors.New("Channel not found in response")
+		return nil, errors.New("channel not found in response")
 	}
 
 	returnedStats := val.Report
 	if len(returnedStats) != constants.HOURS_IN_DAY {
-		return nil, errors.New("Returned stats length is not 24")
+		return nil, errors.New("returned stats length is not 24")
 	}
 
 	return returnedStats, nil
 }
 
-func sendPOSTRequest(url string, body string, cookie string, token string) (*http.Response, error) {
+func sendPOSTRequest(ctx context.Context, url string, body string, cookie string, token string) (*http.Response, error) {
 	jsonBody := []byte(body)
 	//TODO: Consider https
-	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
 
 	if err != nil {
-		log.Println("Error creating POST request:", err)
+		log.Println("error creating POST request:", err)
 		return nil, err
 	}
 

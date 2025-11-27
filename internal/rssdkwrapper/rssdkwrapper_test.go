@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"os"
 	"strconv"
 	"testing"
@@ -367,7 +367,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 
 func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(param string, userParam uintptr) {
 	return func(param string, userParam uintptr) {
-		var connectionResponse camerahandler.ConnectionCallbackParam
+		var connectionResponse cameraactivity.ConnectionCallbackParam
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			t.Fatalf("Error parsing main JSON: %v", err)
 			return
@@ -384,7 +384,7 @@ func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(par
 		case "success":
 			loginChannel <- nil
 		default:
-			loginChannel <- errors.New("Connection failed with status: " + connectionResponse.Status)
+			loginChannel <- errors.New("connection failed with status: " + connectionResponse.Status)
 		}
 	}
 }

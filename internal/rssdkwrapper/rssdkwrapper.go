@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"go-listen/external/rssdkadapter"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"log"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -81,7 +82,7 @@ func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
 
 type overwrittenMethodsOnConnectionCallbackAbstract struct {
 	cb       rssdkadapter.ConnectionCallbackAbstract
-	callback camerahandler.ConnectionCallbackFunc
+	callback cameraactivity.ConnectionCallbackFunc
 }
 
 func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
@@ -89,7 +90,7 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 }
 
 // TODO: Decide if the SetFinalizer or Delete function should be used
-func NewConnectionCallbackGo(callback camerahandler.ConnectionCallbackFunc) ConnectionCallbackGo {
+func NewConnectionCallbackGo(callback cameraactivity.ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
@@ -112,6 +113,9 @@ var adapterCallbacks map[uintptr]ConnectionCallbackGo
 type SDKWrapper struct {
 }
 
+// Compile-time assertion that SDKWrapper implements cameraactivity.DeviceCommunicator
+var _ cameraactivity.DeviceCommunicator = (*SDKWrapper)(nil)
+
 func (_ *SDKWrapper) IsInitialized() bool {
 	return isSDKInitialized
 }
@@ -121,7 +125,7 @@ func (w *SDKWrapper) Init() error {
 	defer sdkMutex.Unlock()
 	log.Println("InitSDK called")
 	if isSDKInitialized {
-		return errors.New("SDK already initialized")
+		return errors.New("sdk already initialized")
 	}
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
 	mappedError := mapRsErrorToError(err)
@@ -137,7 +141,7 @@ func (_ *SDKWrapper) Uninit() error {
 	defer sdkMutex.Unlock()
 	log.Println("UninitSDK called")
 	if !isSDKInitialized {
-		return errors.New("SDK is not initialized")
+		return errors.New("sdk is not initialized")
 	}
 	// Proactively delete any remaining adapter callbacks before tearing down SDK
 	if adapterCallbacks != nil {
@@ -189,7 +193,7 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 	return nil
 }
 
-func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback camerahandler.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogin called for deviceId:", deviceId)
@@ -221,7 +225,7 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getLogoutFuncion(deviceId))
+	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
 		log.Println("adaptercallback is not nil. Deleting it.")
@@ -250,7 +254,7 @@ func getDestroyDeviceFunction(deviceId uintptr) func() error {
 	}
 }
 
-func getLogoutFuncion(deviceId uintptr) func() error {
+func getLogoutFunction(deviceId uintptr) func() error {
 	return func() error {
 		errNum := rssdkadapter.Rs_device_logout_wrapper(deviceId)
 		return mapRsErrorToError(errNum)
@@ -261,7 +265,7 @@ func getCreateDeviceFunction() func() (uintptr, error) {
 	return func() (uintptr, error) {
 		deviceId := rssdkadapter.Rs_create_device()
 		if deviceId == 0 {
-			return 0, errors.New("Could not create device.")
+			return 0, errors.New("could not create device.")
 		}
 		return deviceId, nil
 	}
@@ -272,11 +276,18 @@ func timeoutHelper(ctx context.Context, funcToCall func() error) error {
 	//TODO: Consider potential goroutine leak issue. The DeviceLogin has gotten stuck previously. If this happens, and the timeout occurs, the goroutine will keep running
 	errorChan := make(chan error, 1)
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic recovered in timeoutHelper goroutine: %v", rec)
+				log.Println(string(debug.Stack()))
+				errorChan <- errors.New("panic recovered in timeoutHelper goroutine")
+			}
+		}()
 		errorChan <- funcToCall()
 	}()
 	select {
 	case <-ctx.Done():
-		return errors.New("Timeout reached")
+		return errors.New("timeout reached")
 	case err := <-errorChan:
 		return err
 	}
@@ -290,12 +301,19 @@ func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, 
 
 	resultChan := make(chan result, 1)
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic recovered in createDeviceTimeoutHelper goroutine: %v", rec)
+				log.Println(string(debug.Stack()))
+				resultChan <- result{deviceId: 0, err: errors.New("panic recovered in createDeviceTimeoutHelper goroutine")}
+			}
+		}()
 		deviceId, err := funcToCall()
 		resultChan <- result{deviceId: deviceId, err: err}
 	}()
 	select {
 	case <-ctx.Done():
-		return 0, errors.New("Timeout reached")
+		return 0, errors.New("timeout reached")
 	case res := <-resultChan:
 		return res.deviceId, res.err
 	}

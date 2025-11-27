@@ -1,4 +1,4 @@
-package camerahandler
+package cameraactivity
 
 import (
 	"encoding/json"

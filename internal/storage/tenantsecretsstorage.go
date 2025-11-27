@@ -1,0 +1,52 @@
+package storage
+
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
+
+type TenantSecretsStorage struct {
+	secretsStorage *SecretsStorage
+	TenantId       uuid.UUID
+}
+
+func NewTenantSecretsStorage(secretsStorage *SecretsStorage, tenantId uuid.UUID) (*TenantSecretsStorage, error) {
+	if tenantId == uuid.Nil {
+		return nil, errors.New("tenantId is required")
+	}
+	return &TenantSecretsStorage{
+		secretsStorage: secretsStorage,
+		TenantId:       tenantId,
+	}, nil
+}
+
+func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
+	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	err := s.secretsStorage.createSecretFolder(p2pId, path)
+	if err != nil {
+		return err
+	}
+
+	//TODO: Check what happens if this already exists
+	if err := s.secretsStorage.createSecret("username", username, path+p2pId); err != nil {
+		return err
+	}
+	if err := s.secretsStorage.createSecret("password", password, path+p2pId); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
+	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	username, err := s.secretsStorage.getSecret("username", path+p2pId)
+	if err != nil {
+		return "", "", err
+	}
+	password, err := s.secretsStorage.getSecret("password", path+p2pId)
+	if err != nil {
+		return "", "", err
+	}
+	return username, password, nil
+}

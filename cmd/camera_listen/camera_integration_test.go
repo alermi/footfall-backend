@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"os"
@@ -31,19 +31,25 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := camerahandler.NewCameraHandler(ctx, &camera, deviceCommunicator)
+	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, &camera, deviceCommunicator)
+	defer func() {
+		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+			t.Errorf("Error destroying camera: %v", err)
+			return
+		}
+		t.Log("Camera destroyed")
+	}()
 	if err := cameraHandler.Connect(ctx, username1, password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
 	t.Log("Camera connected")
-	if err := cameraHandler.Disconnect(ctx); err != nil {
-		t.Fatalf("Error disconnecting camera: %v", err)
-	}
-	t.Log("Camera disconnected")
-	if err := cameraHandler.DestroyDevice(ctx); err != nil {
-		t.Fatalf("Error destroying camera: %v", err)
-	}
-	t.Log("Camera destroyed")
+	defer func() {
+		if err := cameraHandler.Disconnect(ctx); err != nil {
+			t.Errorf("Error disconnecting camera: %v", err)
+			return
+		}
+		t.Log("Camera disconnected")
+	}()
 }
 
 func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
@@ -80,45 +86,61 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
+	// ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// defer cancel()
 	ctx := context.Background()
-
-	cameraHandler1 := camerahandler.NewCameraHandler(ctx, &camera1, deviceCommunicator)
-	cameraHandler2 := camerahandler.NewCameraHandler(ctx, &camera2, deviceCommunicator)
 
 	done := make(chan struct{}, 2)
 
 	go func() {
+		// defer func() { done <- struct{}{} }()
+		cameraHandler1 := cameraactivity.NewCameraActivityClient(ctx, &camera1, deviceCommunicator)
+		defer func() {
+			if err := cameraHandler1.DestroyDevice(ctx); err != nil {
+				t.Errorf("Error destroying camera: %v", err)
+			} else {
+				t.Log("Camera 1 destroyed")
+			}
+			done <- struct{}{}
+		}()
 		t.Log("Connecting camera 1")
 		if err := cameraHandler1.Connect(ctx, username1, password1); err != nil {
-			t.Fatalf("Error connecting camera: %v", err)
+			t.Errorf("Error connecting camera: %v", err)
+			return
 		}
 		t.Log("Camera 1 connected")
-		if err := cameraHandler1.Disconnect(ctx); err != nil {
-			t.Fatalf("Error disconnecting camera: %v", err)
-		}
-		t.Log("Camera 1 disconnected")
-		if err := cameraHandler1.DestroyDevice(ctx); err != nil {
-			t.Fatalf("Error destroying camera: %v", err)
-		}
-		t.Log("Camera 1 destroyed")
-		done <- struct{}{}
+		defer func() {
+			if err := cameraHandler1.Disconnect(ctx); err != nil {
+				t.Errorf("Error disconnecting camera: %v", err)
+				return
+			}
+			t.Log("Camera 1 disconnected")
+		}()
 	}()
 
 	go func() {
+		cameraHandler2 := cameraactivity.NewCameraActivityClient(ctx, &camera2, deviceCommunicator)
+		defer func() {
+			if err := cameraHandler2.DestroyDevice(ctx); err != nil {
+				t.Errorf("Error destroying camera: %v", err)
+			} else {
+				t.Log("Camera 2 destroyed")
+			}
+			done <- struct{}{}
+		}()
 		t.Log("Connecting camera 2")
 		if err := cameraHandler2.Connect(ctx, username2, password2); err != nil {
-			t.Fatalf("Error connecting camera: %v", err)
+			t.Errorf("Error connecting camera: %v", err)
+			return
 		}
 		t.Log("Camera 2 connected")
-		if err := cameraHandler2.Disconnect(ctx); err != nil {
-			t.Fatalf("Error disconnecting camera: %v", err)
-		}
-		t.Log("Camera 2 disconnected")
-		if err := cameraHandler2.DestroyDevice(ctx); err != nil {
-			t.Fatalf("Error destroying camera: %v", err)
-		}
-		t.Log("Camera 2 destroyed")
-		done <- struct{}{}
+		defer func() {
+			if err := cameraHandler2.Disconnect(ctx); err != nil {
+				t.Errorf("Error disconnecting camera: %v", err)
+				return
+			}
+			t.Log("Camera 2 disconnected")
+		}()
 	}()
 
 	timeout := time.After(15 * time.Second)

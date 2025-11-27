@@ -3,30 +3,26 @@ package activitymanager
 import (
 	"context"
 	"errors"
-	"go-listen/internal/camerahandler"
+	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
+	"io"
 	"os"
 	"strconv"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/civil"
 )
 
 type mockTenantStorage struct {
 	existingCounts map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32
-	credentials    map[string]struct{ username, password string }
 }
 
 func NewMockTenantStorage() *mockTenantStorage {
 	return &mockTenantStorage{
 		existingCounts: map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32{},
-		credentials:    map[string]struct{ username, password string }{},
 	}
-}
-
-func (m *mockTenantStorage) SetCameraCredentials(p2pId, username, password string) {
-	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
 }
 
 func (m *mockTenantStorage) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
@@ -70,11 +66,24 @@ func (m *mockTenantStorage) GetCameraDailyCrossCountsInRange(camera *models.Came
 	return res, nil
 }
 
-func (m *mockTenantStorage) GetCameraCredentials(p2pId string) (string, string, error) {
+type mockTenantSecretsStorage struct {
+	credentials map[string]struct{ username, password string }
+}
+
+func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
+	return &mockTenantSecretsStorage{
+		credentials: map[string]struct{ username, password string }{},
+	}
+}
+
+func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
 	if cred, ok := m.credentials[p2pId]; ok {
 		return cred.username, cred.password, nil
 	}
 	return "", "", errors.New("credentials not found")
+}
+func (m *mockTenantSecretsStorage) SetCameraCredentials(p2pId, username, password string) {
+	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
 }
 
 func TestLargeDateRangeFetch(t *testing.T) {
@@ -88,8 +97,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	mockStore := NewMockTenantStorage()
-	mockStore.SetCameraCredentials(id1, username1, password1)
-	activityManager := NewActivityManager(mockStore)
+	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockSecretsStore.SetCameraCredentials(id1, username1, password1)
+	activityManager := NewActivityManager(mockStore, mockSecretsStore)
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	testCameraId := uint(1)
 	deviceCommunicator.Init()
@@ -103,9 +113,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := camerahandler.NewCameraHandler(ctx, camera, deviceCommunicator)
-
-	activityManager.FetchMissingCCActivity(ctx, *cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	defer cameraHandler.DestroyDevice(ctx)
+	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
 	byCamera := mockStore.existingCounts[testCameraId]
 	if byCamera == nil {
@@ -143,4 +153,69 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		}
 	}
 
+}
+
+// mock camera handler that can simulate EOF for a specific date once, then succeed
+type mockHandler struct {
+	camera models.Camera
+	failOn civil.Date
+	failed bool
+}
+
+func (m *mockHandler) GetCameraModel() models.Camera                                { return m.camera }
+func (m *mockHandler) Connect(ctx context.Context, username, password string) error { return nil }
+func (m *mockHandler) Disconnect(ctx context.Context) error                         { return nil }
+func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
+	if date == m.failOn && !m.failed {
+		m.failed = true
+		return nil, io.EOF
+	}
+	return make([]int32, 24), nil
+}
+
+func TestFetchWithEOFRetry(t *testing.T) {
+	startDate := civil.Date{Year: 2025, Month: 9, Day: 2}
+	endDate := civil.Date{Year: 2025, Month: 9, Day: 9} // exclusive
+
+	mockStore := NewMockTenantStorage()
+	mockSecretsStore := NewMockTenantSecretsStorage()
+	cam := models.Camera{ID: 1, P2pId: "p2p", Port: 0}
+	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
+	am := NewActivityManager(mockStore, mockSecretsStore)
+
+	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
+
+	ctx := context.Background()
+	if err := am.FetchMissingCCActivity(ctx, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	byCamera := mockStore.existingCounts[cam.ID]
+	if byCamera == nil {
+		t.Fatalf("no data stored for camera")
+	}
+	byDet := byCamera[models.DetectionTypePerson]
+	if byDet == nil {
+		t.Fatalf("no data stored for detection type")
+	}
+	for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
+		stored := byDet[crossType]
+		if stored == nil {
+			t.Fatalf("no data for cross type %v", crossType)
+		}
+		// expect all 7 days inserted since EOF happens once and then succeeds on retry
+		wantDays := endDate.DaysSince(startDate)
+		if len(stored) != wantDays {
+			t.Fatalf("expected %d days, got %d", wantDays, len(stored))
+		}
+		for d := startDate; d.Compare(endDate) == -1; d = d.AddDays(1) {
+			vals, ok := stored[d]
+			if !ok {
+				t.Fatalf("missing data for %v", d)
+			}
+			if len(vals) != 24 {
+				t.Fatalf("expected 24 hourly values, got %d", len(vals))
+			}
+		}
+	}
 }

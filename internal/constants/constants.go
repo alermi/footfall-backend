@@ -8,3 +8,5 @@ const (
 )
 
 const BASE_SCHEMA_NAME = "base"
+
+const TENANT_ID_HEADER = "X-Tenant-ID"

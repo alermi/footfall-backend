@@ -11,7 +11,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"runtime/debug"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -170,64 +169,10 @@ type FetchResponse struct {
 	err error
 }
 
-func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error) {
-	// defer wg.Done()
-
+func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	respch := make(chan FetchResponse, 1)
-
-	go func() {
-		defer func() {
-			if rec := recover(); rec != nil {
-				log.Printf("panic recovered in FetchCrossCountingDailyStat goroutine for date %d-%d-%d: %v", date.Year, date.Month, date.Day, rec)
-				log.Println(string(debug.Stack()))
-				respch <- FetchResponse{
-					val: nil,
-					err: errors.New("panic recovered in FetchCrossCountingDailyStat goroutine"),
-				}
-			}
-		}()
-		vals, err := ch.getCrossCountingDailyStats(date, detectionType, crossType)
-
-		respch <- FetchResponse{
-			val: vals,
-			err: err,
-		}
-
-	}()
-	//TODO: Maybe remove the retry here
-	for {
-		select {
-		case <-timeoutContext.Done():
-			log.Println("Context timed out for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-			//TODO: Handle timeout. Retry?
-			if retryCount > 0 {
-				log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-				val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
-				if err == nil {
-					log.Println("Fetch succeeded after retry")
-				}
-				return val, err
-			}
-			return nil, errors.New("fetch timed out")
-		case resp := <-respch:
-			if resp.err != nil {
-				log.Println("Error encountered while fetching cross counting daily stats: ", resp.err)
-				//TODO: Handle error. Retry?
-				if retryCount > 0 {
-					log.Println("Retrying fetchCrossCountingDailyStats for date: ", date.Year, date.Month, date.Day, "and channel: ", ch.channelName)
-					val, err := ch.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout, retryCount-1)
-					if err == nil {
-						log.Println("Fetch succeeded after retry")
-					}
-					return val, err
-				}
-				return nil, resp.err
-			}
-			return resp.val, nil
-		}
-	}
+	return ch.getCrossCountingDailyStats(timeoutContext, date, detectionType, crossType)
 }
 
 type CrossCountingResponse struct {
@@ -239,7 +184,7 @@ type CrossCountingResponse struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
+func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
@@ -258,15 +203,16 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, dete
 	}`, ch.channelName, date.Year, date.Month, date.Day, string(detectionType), string(crossType))
 
 	// log.Println("Sending POST request for date: ", date.Year, date.Month, date.Day)
-	response, err := sendPOSTRequest(url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
+	response, err := sendPOSTRequest(ctx, url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
 	// log.Println("Received POST response: ", response)
 	if err != nil {
 		return nil, err
 	}
 
 	if response.StatusCode != http.StatusOK {
-		return nil, errors.New("response status not OK")
+		return nil, fmt.Errorf("response status not OK (%v)", response.StatusCode)
 	}
+
 	defer response.Body.Close()
 	bodyReader := io.Reader(response.Body)
 	var ccStatsResponse CCStatsResponse
@@ -288,10 +234,10 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(date civil.Date, dete
 	return returnedStats, nil
 }
 
-func sendPOSTRequest(url string, body string, cookie string, token string) (*http.Response, error) {
+func sendPOSTRequest(ctx context.Context, url string, body string, cookie string, token string) (*http.Response, error) {
 	jsonBody := []byte(body)
 	//TODO: Consider https
-	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(jsonBody))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
 
 	if err != nil {
 		log.Println("error creating POST request:", err)

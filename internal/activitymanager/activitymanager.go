@@ -13,34 +13,11 @@ import (
 	"cloud.google.com/go/civil"
 )
 
-type CCFetchError struct {
-	Camera        *models.Camera
-	DetectionType models.DetectionType
-	CrossType     models.CrossType
-	Date          civil.Date
-	Err           error
-}
-
-type CCInsertError struct {
-	Camera        *models.Camera
-	DetectionType models.DetectionType
-	CrossType     models.CrossType
-	Err           error
-}
-
 type cameraActivityClient interface {
 	GetCameraModel() models.Camera
 	Connect(ctx context.Context, username string, password string) error
 	Disconnect(ctx context.Context) error
-	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration, retryCount int) ([]int32, error)
-}
-
-func (e *CCFetchError) Error() string {
-	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v, Date %v: fetch error - %v", e.Camera.ID, e.DetectionType, e.CrossType, e.Date, e.Err)
-}
-
-func (e *CCInsertError) Error() string {
-	return fmt.Sprintf("Camera %v, DetectionType %v, CrossType %v: insert error - %v", e.Camera.ID, e.DetectionType, e.CrossType, e.Err)
+	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) ([]int32, error)
 }
 
 type tenantDB interface {
@@ -121,152 +98,125 @@ func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHan
 		return err
 	}
 	defer cameraHandler.Disconnect(ctx)
-	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, startDate, endDate, detectionType, models.CrossTypeIn)
-	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, startDate, endDate, detectionType, models.CrossTypeOut)
+	//TODO: Pull out the hard coded options
+	crossInOptions := ccFetchParameters{
+		startDate:            startDate,
+		endDate:              endDate,
+		detectionType:        detectionType,
+		crossType:            models.CrossTypeIn,
+		numConcurrentFetches: 20,
+		numTriesPerFetch:     3,
+		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
+	}
+	//TODO: Pull out the hard coded options
+	crossOutOptions := ccFetchParameters{
+		startDate:            startDate,
+		endDate:              endDate,
+		detectionType:        detectionType,
+		crossType:            models.CrossTypeOut,
+		numConcurrentFetches: 20,
+		numTriesPerFetch:     3,
+		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
+	}
+	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, crossInOptions)
+	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, crossOutOptions)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
 }
 
-// TODO: Clean up this function. It is too long and has too many responsibilities
-func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, crossType models.CrossType) error {
-	camera := cameraHandler.GetCameraModel()
+type ccFetchParameters struct {
+	startDate            civil.Date
+	endDate              civil.Date
+	detectionType        models.DetectionType
+	crossType            models.CrossType
+	numConcurrentFetches int
+	numTriesPerFetch     int
+	timeoutPerFetch      time.Duration
+}
 
-	missingDates, err := am.findMissingDates(&camera, startDate, endDate, crossType, detectionType)
+func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler cameraActivityClient, fetchParams ccFetchParameters) error {
+	//TODO: Validate other parameters
+	if fetchParams.numConcurrentFetches < 1 {
+		return errors.New("number of concurrent fetches must not be less than 1")
+	}
+	if fetchParams.numTriesPerFetch < 1 {
+		return errors.New("number of tries per fetch must not be less than 1")
+	}
+	startTime := time.Now()
+
+	camera := cameraHandler.GetCameraModel()
+	missingDates, err := am.findMissingDates(&camera, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)
 	if err != nil {
 		return err
 	}
-	startTime := time.Now()
-	numRetries := 3
-	batchSize := 100
-
-	var allFetchErrors []*CCFetchError
-	var insertErrors []*CCInsertError
-
-	for i := 0; i < numRetries; i++ {
-		if len(missingDates) == 0 {
-			log.Printf("No missing dates for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
-			break
-		}
-
-		log.Printf("Fetching %v missing dates for camera %v, crossType %v, detectionType %v (Try %v)", len(missingDates), camera.ID, crossType, detectionType, i+1)
-
-		// Track fetch errors for this retry iteration
-		var fetchErrors []*CCFetchError
-		var fetchErrorsMutex sync.Mutex
-
-		k := 0
-		for j := 0; j < len(missingDates); j += batchSize {
-			k++
-			end := j + batchSize
-			log.Printf("Processing batch %d for camera %v, crossType %v, detectionType %v, dates %v to %v", k, camera.ID, crossType, detectionType, missingDates[j], missingDates[min(end-1, len(missingDates)-1)])
-
-			if end > len(missingDates) {
-				end = len(missingDates)
-			}
-			collectedCrossCounts := make([]*models.CameraDailyCrossCount, end-j)
-			wg := new(sync.WaitGroup)
-			currentChunk := missingDates[j:end]
-			for l, date := range currentChunk {
-				wg.Add(1)
-				go func(date civil.Date, index int, cameraId uint) {
-					defer func() {
-						if rec := recover(); rec != nil {
-							log.Printf("panic recovered in activitymanager worker for camera %v date %v: %v", cameraId, date, rec)
-						}
-					}()
-					defer wg.Done()
-					data, err := cameraHandler.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, constants.FETCH_CC_TIMEOUT, 0)
-					if err != nil {
-						log.Printf("Warning: Error on fetch data for date %v: %v", date, err)
-
-						// Add this fetch error for potential retry
-						fetchError := &CCFetchError{
-							Camera:        &camera,
-							DetectionType: detectionType,
-							CrossType:     crossType,
-							Date:          date,
-							Err:           err,
-						}
-						fetchErrorsMutex.Lock()
-						//TODO: Validate the inputs including the array length
-						fetchErrors = append(fetchErrors, fetchError)
-						fetchErrorsMutex.Unlock()
-						return
-					}
-					newCrossCount := &models.CameraDailyCrossCount{
-						CameraId:      cameraId,
-						CrossType:     crossType,
-						DetectionType: detectionType,
-						Date:          date,
-						HourlyData:    data,
-					}
-
-					collectedCrossCounts[index] = newCrossCount
-
-				}(date, l, camera.ID)
-			}
-			wg.Wait()
-
-			log.Println("collectedCrossCounts", collectedCrossCounts)
-			log.Println("Inserting for dates: ", currentChunk)
-
-			// Handle insert errors immediately - no retry
-			if err := am.tenantDB.InsertCameraDailyCrossCounts(collectedCrossCounts); err != nil {
-				log.Printf("Error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, crossType, detectionType, err)
-				insertError := &CCInsertError{
-					Camera:        &camera,
-					DetectionType: detectionType,
-					CrossType:     crossType,
-					Err:           err,
-				}
-				insertErrors = append(insertErrors, insertError)
-			}
-		}
-
-		// Add fetch errors from this iteration to the cumulative list
-		allFetchErrors = append(allFetchErrors, fetchErrors...)
-
-		// Update missingDates to only contain dates that failed this iteration (for retry)
-		var nextRetryDates []civil.Date
-		for _, fetchErr := range fetchErrors {
-			nextRetryDates = append(nextRetryDates, fetchErr.Date)
-		}
-		missingDates = nextRetryDates
+	if len(missingDates) == 0 {
+		return nil
 	}
+
+	numDatesToFetch := len(missingDates)
+
+	semaphore := make(chan struct{}, fetchParams.numConcurrentFetches)
+	fetchResults := make([]*models.CameraDailyCrossCount, numDatesToFetch)
+	var fetchErrors []error
+	var errorMutex sync.Mutex
+	var wg sync.WaitGroup
+
+	for i := 0; i < numDatesToFetch; i++ {
+		wg.Add(1)
+		semaphore <- struct{}{}
+		date := missingDates[i]
+		go func(index int, date civil.Date) {
+			defer wg.Done()
+			defer func() { <-semaphore }()
+			val, err := fetchWithRetry(ctx, cameraHandler, date, fetchParams.detectionType, fetchParams.crossType, fetchParams.numTriesPerFetch, fetchParams.timeoutPerFetch)
+			if err != nil {
+				errorMutex.Lock()
+				defer errorMutex.Unlock()
+				fetchErrors = append(fetchErrors, err)
+				return
+			}
+			//TODO: Validate the inputs including the array length
+
+			fetchResults[index] = &models.CameraDailyCrossCount{
+				CameraId:      camera.ID,
+				CrossType:     fetchParams.crossType,
+				DetectionType: fetchParams.detectionType,
+				Date:          date,
+				HourlyData:    val,
+			}
+
+		}(i, date)
+	}
+	wg.Wait()
 
 	endTime := time.Now()
 	log.Println("Time taken to fetch data in seconds:", endTime.Sub(startTime).Seconds())
-
-	// Combine all errors
-	var combinedErrors []error
-
-	// Add insert errors (these are not retried)
-	for _, insertErr := range insertErrors {
-		combinedErrors = append(combinedErrors, insertErr)
+	if err := am.tenantDB.InsertCameraDailyCrossCounts(fetchResults); err != nil {
+		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, fetchParams.crossType, fetchParams.detectionType, err)
+		allErrors := append([]error{insertError}, fetchErrors...)
+		return errors.Join(allErrors...)
 	}
 
-	// Add final fetch errors (after all retries)
-	if len(missingDates) > 0 {
-		log.Printf("Warning: After %v retries, %v dates still failed to fetch for camera %v, crossType %v, detectionType %v",
-			numRetries, len(missingDates), camera.ID, crossType, detectionType)
+	return errors.Join(fetchErrors...)
+}
 
-		// Find the final fetch errors for dates that still failed
-		for _, fetchErr := range allFetchErrors {
-			// Only include errors for dates that are still missing after all retries
-			for _, stillMissingDate := range missingDates {
-				if fetchErr.Date == stillMissingDate {
-					combinedErrors = append(combinedErrors, fetchErr)
-					break
-				}
-			}
+func fetchWithRetry(
+	ctx context.Context,
+	cameraActivityClient cameraActivityClient,
+	date civil.Date,
+	detectionType models.DetectionType,
+	crossType models.CrossType,
+	numTries int,
+	timeoutPerAttempt time.Duration,
+) ([]int32, error) {
+	var errs []error
+	for i := 0; i < numTries; i++ {
+		val, err := cameraActivityClient.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeoutPerAttempt)
+		if err == nil {
+			return val, nil
 		}
+		errs = append(errs, err)
 	}
-
-	if len(combinedErrors) > 0 {
-		return errors.Join(combinedErrors...)
-	}
-
-	log.Printf("All dates fetched successfully for camera %v, crossType %v, detectionType %v", camera.ID, crossType, detectionType)
-	return nil
+	return nil, fmt.Errorf("fetching CC stats failed after %d attempts for date=%v detectionType=%v crossType=%v: %w", numTries, date, detectionType, crossType, errors.Join(errs...))
 }

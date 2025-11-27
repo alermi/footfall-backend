@@ -165,7 +165,7 @@ type mockHandler struct {
 func (m *mockHandler) GetCameraModel() models.Camera                                { return m.camera }
 func (m *mockHandler) Connect(ctx context.Context, username, password string) error { return nil }
 func (m *mockHandler) Disconnect(ctx context.Context) error                         { return nil }
-func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration, _ int) ([]int32, error) {
+func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
 	if date == m.failOn && !m.failed {
 		m.failed = true
 		return nil, io.EOF

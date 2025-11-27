@@ -98,9 +98,9 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		defer func() {
 			if err := cameraHandler1.DestroyDevice(ctx); err != nil {
 				t.Errorf("Error destroying camera: %v", err)
-				return
+			} else {
+				t.Log("Camera 1 destroyed")
 			}
-			t.Log("Camera 1 destroyed")
 			done <- struct{}{}
 		}()
 		t.Log("Connecting camera 1")
@@ -123,9 +123,9 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		defer func() {
 			if err := cameraHandler2.DestroyDevice(ctx); err != nil {
 				t.Errorf("Error destroying camera: %v", err)
-				return
+			} else {
+				t.Log("Camera 2 destroyed")
 			}
-			t.Log("Camera 2 destroyed")
 			done <- struct{}{}
 		}()
 		t.Log("Connecting camera 2")

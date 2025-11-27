@@ -70,6 +70,9 @@ func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID str
 	if userAuthInformation.IsSystemAdmin {
 		return true, nil
 	}
+	if clerkOrganizationID == "" && !userAuthInformation.IsSystemAdmin {
+		return false, nil
+	}
 	//This has to be after the admin bypass because the clerk org might not have been created yet
 	for _, userOrganizationID := range userAuthInformation.ClerkOrganizationIDs {
 		if userOrganizationID == clerkOrganizationID {

@@ -9,6 +9,51 @@
 #include <map>
 #include <mutex>
 #include <iostream>
+#include <ctime>
+#include <string>
+#include <sstream>
+#include <cstdint>
+
+static std::string CurrentTimestamp() {
+    std::time_t now = std::time(nullptr);
+    std::tm tm_info;
+#if defined(_WIN32)
+    localtime_s(&tm_info, &now);
+#else
+    localtime_r(&now, &tm_info);
+#endif
+    char buffer[20];
+    if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &tm_info) == 0) {
+        return std::string("1970-01-01 00:00:00");
+    }
+    return std::string(buffer);
+}
+
+static std::mutex log_mutex;
+
+static void LogInfo(const std::string& message) {
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cout << "[" << CurrentTimestamp() << "] INFO: " << message << std::endl;
+}
+
+static void LogWarn(const std::string& message) {
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cerr << "[" << CurrentTimestamp() << "] WARN: " << message << std::endl;
+}
+
+static void LogError(const std::string& message) {
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cerr << "[" << CurrentTimestamp() << "] ERROR: " << message << std::endl;
+}
+
+static std::string PointerToString(const void* ptr) {
+    if (ptr == nullptr) {
+        return "nullptr";
+    }
+    std::ostringstream oss;
+    oss << (uintptr_t)ptr;
+    return oss.str();
+}
 
 %}
 
@@ -36,11 +81,10 @@
     static std::map<void*, ConnectionCallbackAbstract*> handler_map;
     static std::mutex handler_map_mutex;
     static void handler_helper(const char* param, void* user_param) {
-        std::cout << "handler_helper swig function called" << std::endl;
         handler_map_mutex.lock();
         auto it = handler_map.find(user_param);
         if(it == handler_map.end() || it->second == NULL) {
-            std::cerr << "WARNING: handler_ptr is NULL on connection callback" << std::endl;
+            LogWarn("handler_ptr is NULL on connection callback");
             handler_map_mutex.unlock();
             return;
         }
@@ -52,13 +96,19 @@
     // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
 
     static void RSNET_CALL alarm_callback_fun(const char* alarm_type, const char* param, void* user_param) {
-        std::cout << "alarm_callback_fun swig function called" << std::endl;
-        if(alarm_type != NULL) {
-            std::cout << "alarm type: " << alarm_type << std::endl;
-        } else {
-            std::cerr << "alarm type is NULL" << std::endl;
+        if(alarm_type == NULL) {
+            LogWarn("alarm callback missing alarm_type");
+            return;
         }
-        //TODO: Implement the alarm callback function if needed
+        std::ostringstream oss;
+        oss << "alarm type: " << alarm_type;
+        // if(param != NULL) {
+        //     oss << " param: " << param;
+        // } else {
+        //     oss << " param: <null>";
+        // }
+        oss << " user_param: " << PointerToString(user_param);
+        LogInfo(oss.str());
         return;
     }
 %}
@@ -77,7 +127,11 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     std::string oemType,
                                     std::string protocol,
                                     void* user_param) {
-    std::cout << "rs_device_login_wrapper swig function called" << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "rs_device_login_wrapper swig function called with user_param: " << PointerToString(user_param);
+        LogInfo(oss.str());
+    }
                   
     Json::Value value;
     value.clear();
@@ -94,6 +148,13 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     std::string param = Json::writeString(writer, value);
 
     handler_map_mutex.lock();
+    //TODO: Check if there is an existing entry
+    ConnectionCallbackAbstract* existingCallback = handler_map[user_param];
+    if (existingCallback) {
+        std::ostringstream oss;
+        oss << "The callback already exist in login. Overwriting. User param: " << PointerToString(user_param);
+        LogError(oss.str());
+    }
     handler_map[user_param] = connection_callback;
     handler_map_mutex.unlock();
     rs_error_code errorCode = rs_device_login(deviceId, param.c_str(), handler_helper, alarm_callback_fun, user_param);
@@ -104,7 +165,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
 %}
 %inline %{
     rs_error_code rs_sdk_wrapper_init_wrapper(const char* param) {
-        std::cout << "rs_sdk_wrapper_init_wrapper swig function called" << std::endl;
+        LogInfo("rs_sdk_wrapper_init_wrapper swig function called");
 
         if(param != NULL && strlen(param) == 0) {
             return rs_sdk_wrapper_init(NULL);
@@ -116,7 +177,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
 
 %inline %{
     rs_error_code rs_sdk_wrapper_uninit_wrapper(const char* param) {
-        std::cout << "rs_sdk_wrapper_uninit_wrapper swig function called" << std::endl;
+        LogInfo("rs_sdk_wrapper_uninit_wrapper swig function called");
 
         if(param != NULL && strlen(param) == 0) {
             return rs_sdk_wrapper_uninit(NULL);
@@ -128,6 +189,11 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
 %inline %{
 rs_error_code rs_device_logout_wrapper(device_id deviceId) {
     rs_error_code errorCode = rs_device_logout(deviceId);
+    if(errorCode != 0) {
+        std::ostringstream oss;
+        oss << "rs_device_logout returned error code for device id: " << PointerToString(deviceId) << " Error code: " << errorCode;
+        LogError(oss.str());
+    }
     handler_map_mutex.lock();
     handler_map.erase(deviceId);
     handler_map_mutex.unlock();

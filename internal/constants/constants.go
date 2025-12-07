@@ -3,10 +3,15 @@ package constants
 import "time"
 
 const (
-	HOURS_IN_DAY     = 24
-	FETCH_CC_TIMEOUT = 30 * time.Second
+	BASE_SCHEMA_NAME = "base"
+	TENANT_ID_HEADER = "X-Tenant-ID"
+
+	HOURS_IN_DAY = 24
+
+	FETCH_CC_TIMEOUT                = 30 * time.Second
+	CLIENT_CONNECT_TIMEOUT          = 20 * time.Second
+	SDK_LOGIN_CALL_TIMEOUT          = 10 * time.Second
+	SDK_LOGOUT_CALL_TIMEOUT         = 10 * time.Second
+	SDK_CREATE_DEVICE_CALL_TIMEOUT  = 10 * time.Second
+	SDK_DESTROY_DEVICE_CALL_TIMEOUT = 10 * time.Second
 )
-
-const BASE_SCHEMA_NAME = "base"
-
-const TENANT_ID_HEADER = "X-Tenant-ID"

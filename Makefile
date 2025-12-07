@@ -1,6 +1,25 @@
 COMPOSE_FILE ?= compose-dev.yaml
 SERVICE ?=
 
+.PHONY: \
+	copy-swig \
+	build \
+	run \
+	all \
+	build-no-cache \
+	all-no-cache \
+	compose-build \
+	compose-up \
+	compose-run \
+	compose-down \
+	dev \
+	test-short \
+	test \
+	test-race \
+	prod-sim \
+	init-db \
+	prod
+
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
 	docker cp $(id):/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
@@ -13,7 +32,7 @@ build:
 run:
 	docker run --env-file=.env --name camera-listen --rm --network host  camera-listen 
 
-all: build copy-swig run 
+all: build copy-swig
 
 build-no-cache:
 	docker build . -t camera-listen --no-cache
@@ -42,11 +61,14 @@ compose-down:
 dev:
 	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
 
+test-short:
+	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -v -p 1 ./...
+
 test:
-	docker compose -f compose-it.yaml run --rm alte-listen go test -v ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 ./...
 
 test-race:
-	docker compose -f compose-it.yaml run --rm alte-listen go test -mod=vendor -race -v ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
 
 prod-sim:
 	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up

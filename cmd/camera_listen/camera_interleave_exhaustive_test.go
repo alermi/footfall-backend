@@ -215,13 +215,17 @@ func TestInterleavedScenarios(t *testing.T) {
 			for j := range currScenario {
 				time.Sleep(1 * time.Second)
 				var err error
+				var currLifecycle *CameraActivityLifecycle
 				if currScenario[j] == 1 {
-					err = lifecycle1.ProgressToNextState()
+					currLifecycle = lifecycle1
 				} else {
-					err = lifecycle2.ProgressToNextState()
+					currLifecycle = lifecycle2
 				}
+				nextState := currLifecycle.lifecycleState + 1
+				err = currLifecycle.ProgressToNextState()
+
 				if err != nil {
-					t.Fatalf("lifecycle %d failed to progress: %v", j%2+1, err)
+					t.Fatalf("camera with p2p id %s failed to progress to state %d: %v", currLifecycle.camera.P2pId, nextState, err)
 				}
 			}
 		})

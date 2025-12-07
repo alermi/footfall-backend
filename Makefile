@@ -1,6 +1,25 @@
 COMPOSE_FILE ?= compose-dev.yaml
 SERVICE ?=
 
+.PHONY: \
+	copy-swig \
+	build \
+	run \
+	all \
+	build-no-cache \
+	all-no-cache \
+	compose-build \
+	compose-up \
+	compose-run \
+	compose-down \
+	dev \
+	test-short \
+	test \
+	test-race \
+	prod-sim \
+	init-db \
+	prod
+
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
 	docker cp $(id):/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/

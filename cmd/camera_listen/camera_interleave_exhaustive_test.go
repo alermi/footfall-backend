@@ -39,7 +39,7 @@ type CameraActivityLifecycle struct {
 }
 
 func NewCameraActivityLifecycle(camera models.Camera, username string, password string, deviceCommunicator cameraactivity.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraActivityLifecycle {
-	return &CameraActivityLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: 0, t: t, cameraActivity: nil}
+	return &CameraActivityLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: INITIAL_LIFECYCLE_STATE, t: t, cameraActivity: nil}
 }
 
 func (cal *CameraActivityLifecycle) Initialize() error {
@@ -54,7 +54,6 @@ func (cal *CameraActivityLifecycle) Initialize() error {
 
 func (cal *CameraActivityLifecycle) Connect() error {
 	if err := cal.cameraActivity.Connect(cal.ctx, cal.username, cal.password); err != nil {
-		// cal.t.Fatalf("Error connecting camera: %v", err)
 		return err
 	}
 	cal.lifecycleState = CONNECTED_LIFECYCLE_STATE
@@ -63,7 +62,6 @@ func (cal *CameraActivityLifecycle) Connect() error {
 
 func (cal *CameraActivityLifecycle) Disconnect() error {
 	if err := cal.cameraActivity.Disconnect(cal.ctx); err != nil {
-		// cal.t.Fatalf("Error disconnecting camera: %v", err)
 		return err
 	}
 	cal.lifecycleState = DISCONNECTED_LIFECYCLE_STATE
@@ -72,13 +70,11 @@ func (cal *CameraActivityLifecycle) Disconnect() error {
 
 func (cal *CameraActivityLifecycle) Destroy() error {
 	if err := cal.cameraActivity.DestroyDevice(cal.ctx); err != nil {
-		// cal.t.Fatalf("Error destroying camera: %v", err)
 		return err
 	}
 	cal.lifecycleState = DESTROYED_LIFECYCLE_STATE
 	return nil
 }
-
 func (cal *CameraActivityLifecycle) ProgressToNextState() error {
 	switch cal.lifecycleState {
 	case INITIAL_LIFECYCLE_STATE:
@@ -90,15 +86,11 @@ func (cal *CameraActivityLifecycle) ProgressToNextState() error {
 	case DISCONNECTED_LIFECYCLE_STATE:
 		return cal.Destroy()
 	case DESTROYED_LIFECYCLE_STATE:
-		cal.t.Fatal("Camera activity lifecycle is already destroyed")
-		return errors.New(("Camera activity lifecycle is already destroyed"))
+		return errors.New("Camera activity lifecycle is already destroyed")
 	default:
-		cal.t.Fatalf("Invalid lifecycle state: %d", cal.lifecycleState)
 		return fmt.Errorf("Invalid lifecycle state: %d", cal.lifecycleState)
-
 	}
 }
-
 func (cal *CameraActivityLifecycle) CleanUp() {
 	switch cal.lifecycleState {
 	case CREATED_LIFECYCLE_STATE:

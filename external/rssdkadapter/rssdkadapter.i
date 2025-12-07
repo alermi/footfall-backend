@@ -29,14 +29,21 @@ static std::string CurrentTimestamp() {
     return std::string(buffer);
 }
 
+static std::mutex log_mutex;
+
 static void LogInfo(const std::string& message) {
-    std::cout << "[" << CurrentTimestamp() << "] " << message << std::endl;
-    // std::cout.flush();
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cout << "[" << CurrentTimestamp() << "] INFO: " << message << std::endl;
+}
+
+static void LogWarn(const std::string& message) {
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cerr << "[" << CurrentTimestamp() << "] WARN: " << message << std::endl;
 }
 
 static void LogError(const std::string& message) {
-    std::cerr << "[" << CurrentTimestamp() << "] " << message << std::endl;
-    // std::cerr.flush();
+    std::lock_guard<std::mutex> lock(log_mutex);
+    std::cerr << "[" << CurrentTimestamp() << "] ERROR: " << message << std::endl;
 }
 
 static std::string PointerToString(const void* ptr) {
@@ -74,11 +81,10 @@ static std::string PointerToString(const void* ptr) {
     static std::map<void*, ConnectionCallbackAbstract*> handler_map;
     static std::mutex handler_map_mutex;
     static void handler_helper(const char* param, void* user_param) {
-        LogInfo("handler_helper swig function called");
         handler_map_mutex.lock();
         auto it = handler_map.find(user_param);
         if(it == handler_map.end() || it->second == NULL) {
-            LogError("WARNING: handler_ptr is NULL on connection callback");
+            LogWarn("handler_ptr is NULL on connection callback");
             handler_map_mutex.unlock();
             return;
         }
@@ -90,27 +96,19 @@ static std::string PointerToString(const void* ptr) {
     // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
 
     static void RSNET_CALL alarm_callback_fun(const char* alarm_type, const char* param, void* user_param) {
-        LogInfo("alarm_callback_fun swig function called");
-        if(alarm_type != NULL) {
-            std::ostringstream oss;
-            oss << "alarm type: " << alarm_type;
-            LogInfo(oss.str());
-        } else {
-            LogError("alarm type is NULL");
+        if(alarm_type == NULL) {
+            LogWarn("alarm callback missing alarm_type");
+            return;
         }
-        if(param != NULL) {
-            std::ostringstream oss;
-            oss << "alarm param: " << param;
-            LogInfo(oss.str());
-        } else {
-            LogError("alarm param is NULL");
-        }
-        {
-            std::ostringstream oss;
-            oss << "alarm user_param: " << PointerToString(user_param);
-            LogInfo(oss.str());
-        }
-        //TODO: Implement the alarm callback function if needed
+        std::ostringstream oss;
+        oss << "alarm type: " << alarm_type;
+        // if(param != NULL) {
+        //     oss << " param: " << param;
+        // } else {
+        //     oss << " param: <null>";
+        // }
+        oss << " user_param: " << PointerToString(user_param);
+        LogInfo(oss.str());
         return;
     }
 %}
@@ -154,7 +152,7 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     ConnectionCallbackAbstract* existingCallback = handler_map[user_param];
     if (existingCallback) {
         std::ostringstream oss;
-        oss << "ERROR: The callback already exist in login. Overwriting. User param: " << PointerToString(user_param);
+        oss << "The callback already exist in login. Overwriting. User param: " << PointerToString(user_param);
         LogError(oss.str());
     }
     handler_map[user_param] = connection_callback;
@@ -193,7 +191,7 @@ rs_error_code rs_device_logout_wrapper(device_id deviceId) {
     rs_error_code errorCode = rs_device_logout(deviceId);
     if(errorCode != 0) {
         std::ostringstream oss;
-        oss << "ERROR: rs_device_logout returned error code for device id: " << PointerToString(deviceId) << " Error code: " << errorCode;
+        oss << "rs_device_logout returned error code for device id: " << PointerToString(deviceId) << " Error code: " << errorCode;
         LogError(oss.str());
     }
     handler_map_mutex.lock();

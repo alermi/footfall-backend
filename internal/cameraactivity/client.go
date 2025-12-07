@@ -53,7 +53,7 @@ func (ch *CameraActivityClient) GetCameraModel() models.Camera {
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
 func (ch *CameraActivityClient) Connect(ctx context.Context, username string, password string) error {
-	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.CLIENT_CONNECT_TIMEOUT)
 	defer cancel()
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)

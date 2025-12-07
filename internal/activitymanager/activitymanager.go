@@ -208,11 +208,11 @@ func fetchWithRetry(
 	detectionType models.DetectionType,
 	crossType models.CrossType,
 	numTries int,
-	timeoutPerAttempt time.Duration,
+	timeout time.Duration,
 ) ([]int32, error) {
 	var errs []error
 	for i := 0; i < numTries; i++ {
-		val, err := cameraActivityClient.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeoutPerAttempt)
+		val, err := cameraActivityClient.FetchCrossCountingDailyStat(ctx, date, detectionType, crossType, timeout)
 		if err == nil {
 			return val, nil
 		}

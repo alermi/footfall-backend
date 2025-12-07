@@ -5,10 +5,10 @@ import (
 	"errors"
 	"go-listen/external/rssdkadapter"
 	"go-listen/internal/cameraactivity"
+	"go-listen/internal/constants"
 	"log"
 	"runtime/debug"
 	"sync"
-	"time"
 )
 
 func mapRsErrorToError(rsErrorCode int) error {
@@ -164,7 +164,7 @@ func (_ *SDKWrapper) CreateDevice(ctx context.Context) (uintptr, error) {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("CreateDevice called")
-	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_CREATE_DEVICE_CALL_TIMEOUT)
 	defer cancel()
 
 	deviceId, err := createDeviceTimeoutHelper(timeoutContext, getCreateDeviceFunction())
@@ -181,7 +181,7 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 	defer sdkMutex.Unlock()
 	log.Println("DestroyDevice called for deviceId:", deviceId)
 
-	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_DESTROY_DEVICE_CALL_TIMEOUT)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getDestroyDeviceFunction(deviceId))
@@ -205,7 +205,7 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 	}
 	adapterCallbacks[deviceId] = NewConnectionCallbackGo(callback)
 
-	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_LOGIN_CALL_TIMEOUT)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, adapterCallbacks[deviceId], ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, deviceId))
@@ -222,7 +222,7 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	log.Println("DeviceLogout called for deviceId:", deviceId)
-	timeoutContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_LOGOUT_CALL_TIMEOUT)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))

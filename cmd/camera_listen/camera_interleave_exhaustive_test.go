@@ -203,8 +203,7 @@ func TestInterleavedScenarios(t *testing.T) {
 	}
 	ctx := context.Background()
 	scenarios := produceInterleavedProgressToNextStateArrays()
-	for i := range len(scenarios) {
-		currScenario := scenarios[i]
+	for i, currScenario := range scenarios {
 		t.Run(fmt.Sprintf("scenario-%d: %v", i+1, currScenario), func(t *testing.T) {
 			lifecycle1 := NewCameraActivityLifecycle(camera1, username1, password1, deviceCommunicator, ctx, t)
 			defer lifecycle1.CleanUp()

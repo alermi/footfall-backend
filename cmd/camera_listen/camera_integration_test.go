@@ -31,7 +31,10 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, &camera, deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, &camera, deviceCommunicator)
+	if err != nil {
+		t.Fatalf("could not create a new camera activity client: %v", err)
+	}
 	defer func() {
 		if err := cameraHandler.DestroyDevice(ctx); err != nil {
 			t.Errorf("Error destroying camera: %v", err)
@@ -94,7 +97,10 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		// defer func() { done <- struct{}{} }()
-		cameraHandler1 := cameraactivity.NewCameraActivityClient(ctx, &camera1, deviceCommunicator)
+		cameraHandler1, err := cameraactivity.NewCameraActivityClient(ctx, &camera1, deviceCommunicator)
+		if err != nil {
+			t.Fatalf("could not create a new camera activity client: %v", err)
+		}
 		defer func() {
 			if err := cameraHandler1.DestroyDevice(ctx); err != nil {
 				t.Errorf("Error destroying camera: %v", err)
@@ -119,7 +125,10 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	}()
 
 	go func() {
-		cameraHandler2 := cameraactivity.NewCameraActivityClient(ctx, &camera2, deviceCommunicator)
+		cameraHandler2, err := cameraactivity.NewCameraActivityClient(ctx, &camera2, deviceCommunicator)
+		if err != nil {
+			t.Fatalf("could not create a new camera activity client: %v", err)
+		}
 		defer func() {
 			if err := cameraHandler2.DestroyDevice(ctx); err != nil {
 				t.Errorf("Error destroying camera: %v", err)

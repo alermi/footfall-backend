@@ -63,12 +63,14 @@ func getActivityDataHandler(tenantManager *storage.TenantManager, authService au
 
 		queryStartDate, err := civil.ParseDate(startDateStr)
 		if err != nil {
+			log.Println("Error parsing start_date: ", err)
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
 			return
 		}
 
 		queryEndDate, err := civil.ParseDate(endDateStr)
 		if err != nil {
+			log.Println("Error parsing end_date: ", err)
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
 			return
 		}
@@ -76,6 +78,7 @@ func getActivityDataHandler(tenantManager *storage.TenantManager, authService au
 
 		dailyCrossCounts, err := tenantClient.TenantDB.GetAllCameraDailyCrossCountsInRange(queryStartDate, queryEndDate)
 		if err != nil {
+			log.Printf("Error fetching daily cross counts: %v", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "error fetching daily cross counts")
 			return
 		}
@@ -118,6 +121,7 @@ func getTenantByClerkIdHandler(tenantManagementDB *storage.Tenants, authService 
 	return func(w http.ResponseWriter, r *http.Request) {
 		clerkOrgID := r.URL.Query().Get("clerk_org_id")
 		if clerkOrgID == "" {
+			log.Println("Missing clerk_org_id parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing clerk_org_id parameter")
 			return
 		}
@@ -195,6 +199,7 @@ func addCameraGroupingHandler(tenantManager *storage.TenantManager, authService 
 
 		tenantId := GetTenantIDFromRequestContext(r)
 		if cameraGroupingReq.Name == "" {
+			log.Println("Missing name parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing name parameter")
 			return
 		}
@@ -267,16 +272,19 @@ func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator c
 
 		// Validate required fields
 		if cameraReq.P2PID == "" {
+			log.Println("Missing p2p_id parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing p2p_id parameter")
 			return
 		}
 
 		if cameraReq.Port == 0 {
+			log.Println("Missing port parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing port parameter")
 			return
 		}
 
 		if cameraReq.CameraGroupingID == 0 {
+			log.Println("Missing camera_grouping_id parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing camera_grouping_id parameter")
 			return
 		}
@@ -287,26 +295,31 @@ func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator c
 		// }
 
 		if cameraReq.P2PType == "" {
+			log.Println("Missing p2p_type parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing p2p_type parameter")
 			return
 		}
 
 		if cameraReq.OemType == "" {
+			log.Println("Missing oem_type parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing oem_type parameter")
 			return
 		}
 
 		if cameraReq.Protocol == "" {
+			log.Println("Missing protocol parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing protocol parameter")
 			return
 		}
 
 		if cameraReq.Username == "" {
+			log.Println("Missing username parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing username parameter")
 			return
 		}
 
 		if cameraReq.Password == "" {
+			log.Println("Missing password parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing password parameter")
 			return
 		}
@@ -406,6 +419,7 @@ func createTenantHandler(tenantManager *storage.TenantManager) http.HandlerFunc 
 		}
 
 		if tenantReq.Name == "" {
+			log.Println("Missing tenant_name parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing tenant_name parameter")
 			return
 		}
@@ -449,23 +463,28 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 		}
 
 		if fetchReq.CameraId == nil {
+			log.Println("Missing camera_id parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing camera_id parameter")
 			return
 		}
 		if fetchReq.StartDate == "" {
+			log.Println("Missing start_date parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing start_date parameter")
 			return
 		}
 		if fetchReq.EndDate == "" {
+			log.Println("Missing end_date parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing end_date parameter")
 			return
 		}
 		if fetchReq.DetectionType == "" {
+			log.Println("Missing detection_type parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing detection_type parameter")
 			return
 		}
 
 		if !fetchReq.DetectionType.IsValid() {
+			log.Println("Invalid detection_type")
 			WriteHTTPError(w, http.StatusBadRequest, "invalid detection_type")
 			return
 		}
@@ -487,6 +506,7 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 
 		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
 		if err != nil {
+			log.Printf("Could not create a camera activity client: %v", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create a camera activity client")
 			return
 		}
@@ -495,12 +515,14 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {
+			log.Println("Error parsing start_date: ", err)
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
 			return
 		}
 
 		endDate, err := civil.ParseDate(fetchReq.EndDate)
 		if err != nil {
+			log.Println("Error parsing end_date: ", err)
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
 			return
 		}

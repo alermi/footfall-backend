@@ -172,7 +172,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	}
 
 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
+		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
 }

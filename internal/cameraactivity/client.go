@@ -32,7 +32,7 @@ func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communi
 	// }
 	deviceId, err := communicator.CreateDevice(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create a communicator device: %v", err)
+		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
 	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}, nil
 }

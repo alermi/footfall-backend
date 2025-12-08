@@ -32,17 +32,17 @@ func NewTenantManager(
 ) (*TenantManager, error) {
 	schemaManager, err := NewSchemaManager(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize the schema manager: %v", err)
+		return nil, fmt.Errorf("failed to initialize the schema manager: %w", err)
 	}
 
 	secretsStorage, err := NewSecretsStorage(ctx, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize the secrets storage: %v", err)
+		return nil, fmt.Errorf("failed to initialize the secrets storage: %w", err)
 	}
 
 	tenantManagementDB, err := NewTenantManagementDB(dsn, tenantManagementSchemaName)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize the tenant management db: %v", err)
+		return nil, fmt.Errorf("failed to initialize the tenant management db: %w", err)
 	}
 
 	return &TenantManager{

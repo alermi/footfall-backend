@@ -230,7 +230,7 @@ func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivit
 
 	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
 	if err != nil {
-		return fmt.Errorf("error while creating a new camera acitivity client: %w", err)
+		return fmt.Errorf("error while creating a new camera activity client: %w", err)
 	}
 	defer cameraHandler.DestroyDevice(ctx)
 	err = cameraHandler.Connect(ctx, username, password)

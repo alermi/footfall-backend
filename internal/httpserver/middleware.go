@@ -15,10 +15,7 @@ import (
 	"net/http"
 )
 
-const (
-	USER_INFORMATION_CONTEXT_KEY = "user_information"
-	TENANT_ID_CONTEXT_KEY        = "tenant_id"
-)
+type tenantIdContextKey struct{}
 
 func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 	stringTenantID := r.Header.Get(constants.TENANT_ID_HEADER)
@@ -61,14 +58,14 @@ func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tena
 				return
 			}
 
-			r = r.WithContext(context.WithValue(r.Context(), TENANT_ID_CONTEXT_KEY, tenantID))
+			r = r.WithContext(context.WithValue(r.Context(), tenantIdContextKey{}, tenantID))
 			next.ServeHTTP(w, r)
 		})
 	}
 }
 
 func GetTenantIDFromRequestContext(r *http.Request) uuid.UUID {
-	tenantID, ok := r.Context().Value(TENANT_ID_CONTEXT_KEY).(uuid.UUID)
+	tenantID, ok := r.Context().Value(tenantIdContextKey{}).(uuid.UUID)
 	if !ok {
 		return uuid.Nil
 	}

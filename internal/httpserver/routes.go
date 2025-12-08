@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"go-listen/internal/activitymanager"
 	"go-listen/internal/auth"
 	"go-listen/internal/cameraactivity"
@@ -227,9 +228,12 @@ func addCameraGroupingHandler(tenantManager *storage.TenantManager, authService 
 func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivity.DeviceCommunicator, camera *models.Camera, username string, password string) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 
-	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	if err != nil {
+		return fmt.Errorf("error while creating a new camera acitivity client: %w", err)
+	}
 	defer cameraHandler.DestroyDevice(ctx)
-	err := cameraHandler.Connect(ctx, username, password)
+	err = cameraHandler.Connect(ctx, username, password)
 	if err != nil {
 		log.Println("Error on camera connect: ", err)
 		return err
@@ -482,7 +486,10 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 			return
 		}
 
-		cameraHandler := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
+		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
+		if err != nil {
+			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not create a camera activity client")
+		}
 		defer cameraHandler.DestroyDevice(r.Context())
 		activitymanager := activitymanager.NewActivityManager(tenantClient.TenantDB, tenantClient.TenantSecrets)
 

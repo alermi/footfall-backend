@@ -113,7 +113,10 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	if err != nil {
+		t.Fatalf("could not create a new camera activity client: %w", err)
+	}
 	defer cameraHandler.DestroyDevice(ctx)
 	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 

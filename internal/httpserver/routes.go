@@ -106,7 +106,7 @@ func getActivityDataHandler(tenantManager *storage.TenantManager, authService au
 				DetectionType:     string(dailyCrossCount.DetectionType),
 			}
 		}
-		log.Println("Found daily counts: ", simplifiedDailyCrossCounts)
+		log.Printf("Found %d daily counts", len(simplifiedDailyCrossCounts))
 		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(simplifiedDailyCrossCounts); err != nil {
@@ -331,7 +331,7 @@ func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator c
 			return
 		}
 
-		err = checkCameraConnection(r.Context(), deviceCommunicator, &models.Camera{
+		camera := &models.Camera{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,
@@ -339,7 +339,9 @@ func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator c
 			P2pType:          cameraReq.P2PType,
 			OemType:          cameraReq.OemType,
 			Protocol:         cameraReq.Protocol,
-		}, cameraReq.Username, cameraReq.Password)
+		}
+
+		err = checkCameraConnection(r.Context(), deviceCommunicator, camera, cameraReq.Username, cameraReq.Password)
 
 		if err != nil {
 			log.Println("Error connecting to camera: ", err)
@@ -348,15 +350,7 @@ func addCameraHandler(tenantManager *storage.TenantManager, deviceCommunicator c
 		}
 		log.Println("Camera connection successful, storing camera...")
 
-		err = tenantClient.TenantDB.InsertCamera(&models.Camera{
-			P2pId:            cameraReq.P2PID,
-			Port:             cameraReq.Port,
-			CameraGroupingId: cameraReq.CameraGroupingID,
-			DdnsIdServerAddr: cameraReq.DdnsIDServerAddr,
-			P2pType:          cameraReq.P2PType,
-			OemType:          cameraReq.OemType,
-			Protocol:         cameraReq.Protocol,
-		})
+		err = tenantClient.TenantDB.InsertCamera(camera)
 
 		if err != nil {
 			log.Println("Error inserting camera: ", err)

@@ -28,7 +28,7 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	}
 	defer func() {
 		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId); err != nil {
-			t.Fatalf("Error on DestroyDevice: %v", err)
+			t.Errorf("Error on DestroyDevice: %v", err)
 		}
 	}()
 
@@ -76,10 +76,22 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Error creating device: %v", err)
 	}
 
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
+
 	deviceId2, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error creating device: %v", err)
 	}
+
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
 
 	loginChannel1 := make(chan error, 1)
 	loginChannel2 := make(chan error, 1)
@@ -111,13 +123,6 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-
 }
 
 func TestSingleCameraSingleDeviceMultipleConcurrentLogins(t *testing.T) {
@@ -138,6 +143,12 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error on CreateDevice: %v", err)
 	}
+
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
 
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
@@ -161,10 +172,6 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	}
 
 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
 		t.Fatalf("Error on DestroyDevice: %v", err)
 	}
 

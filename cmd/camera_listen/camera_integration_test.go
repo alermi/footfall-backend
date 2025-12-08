@@ -107,8 +107,9 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			if err := cameraHandler1.DestroyDevice(ctx); err != nil {
 				t.Logf("error destroying camera: %v", err)
 				returnErr = fmt.Errorf("error destroying camera: %v", err)
+			} else {
+				t.Log("Camera 1 destroyed")
 			}
-			t.Log("Camera 1 destroyed")
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 1")
@@ -137,8 +138,9 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			if err := cameraHandler2.DestroyDevice(ctx); err != nil {
 				t.Logf("error destroying camera: %v", err)
 				returnErr = fmt.Errorf("error destroying camera: %v", err)
+			} else {
+				t.Log("Camera 2 destroyed")
 			}
-			t.Log("Camera 2 destroyed")
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 2")
@@ -163,7 +165,6 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		case err := <-done:
 			if err != nil {
 				t.Fatalf("Encountered error in goroutine: %v", err)
-				return
 			}
 			count++
 		case <-timeout:

@@ -489,6 +489,7 @@ func fetchMissingCameraCCActivityHandler(tenantManager *storage.TenantManager, d
 		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
 		if err != nil {
 			utils.WriteHTTPError(w, http.StatusInternalServerError, "could not create a camera activity client")
+			return
 		}
 		defer cameraHandler.DestroyDevice(r.Context())
 		activitymanager := activitymanager.NewActivityManager(tenantClient.TenantDB, tenantClient.TenantSecrets)

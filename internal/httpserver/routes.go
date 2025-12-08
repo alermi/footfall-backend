@@ -111,7 +111,7 @@ func getActivityDataHandler(tenantManager *storage.TenantManager, authService au
 		jsonEncoder := json.NewEncoder(w)
 		if err := jsonEncoder.Encode(simplifiedDailyCrossCounts); err != nil {
 			log.Println("Error encoding JSON response: ", err)
-			WriteHTTPError(w, http.StatusInternalServerError, err.Error())
+			WriteHTTPError(w, http.StatusInternalServerError, "Error encoding JSON response")
 			return
 		}
 	}
@@ -122,7 +122,7 @@ func getTenantByClerkIdHandler(tenantManagementDB *storage.Tenants, authService 
 		clerkOrgID := r.URL.Query().Get("clerk_org_id")
 		if clerkOrgID == "" {
 			log.Println("Missing clerk_org_id parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing clerk_org_id parameter")
+			WriteHTTPError(w, http.StatusBadRequest, "Missing clerk_org_id parameter")
 			return
 		}
 

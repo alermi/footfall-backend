@@ -6,9 +6,7 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
 	"log"
-	"os"
 	"runtime/debug"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -85,10 +83,9 @@ func createRecoverMiddleware() func(http.Handler) http.Handler {
 		})
 	}
 }
-func createCORSMiddleware() func(http.Handler) http.Handler {
+func createCORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			allowedOrigins := getAllowedOrigins()
 			origin := r.Header.Get("Origin")
 			if origin != "" {
 				for _, allowedOrigin := range allowedOrigins {
@@ -110,13 +107,4 @@ func createCORSMiddleware() func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
-}
-
-func getAllowedOrigins() []string {
-	allowedOriginsEnv := os.Getenv("ALLOWED_ORIGINS")
-	if allowedOriginsEnv == "" {
-		return []string{}
-	}
-
-	return strings.Split(allowedOriginsEnv, ",")
 }

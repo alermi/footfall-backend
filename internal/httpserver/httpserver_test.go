@@ -41,7 +41,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	authService.BuildUserAuthInformationFromRequestFunc = func(ctx context.Context, r *http.Request) (*auth.UserAuthInformation, error) {
 		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
 	}
-	server := httptest.NewServer(NewServer(deviceCommunicator, authService, tenantManager))
+	server := httptest.NewServer(NewServer(deviceCommunicator, authService, tenantManager, []string{}))
 	defer server.Close()
 
 	det := string(models.DetectionTypePerson)

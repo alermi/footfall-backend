@@ -7,8 +7,8 @@ import (
 	"net/http"
 )
 
-func NewServer(deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager) http.Handler {
-	corsMiddleware := createCORSMiddleware()
+func NewServer(deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager, allowedOrigins []string) http.Handler {
+	corsMiddleware := createCORSMiddleware(allowedOrigins)
 	headerAuthorizationMiddleware := WithHeaderAuthorization(authService)
 	recoverMiddleware := createRecoverMiddleware()
 	userInformationMiddleware := WithUserInformation(authService)

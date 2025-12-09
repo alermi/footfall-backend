@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"go-listen/internal/constants"
 
@@ -98,8 +99,16 @@ func main() {
 	// 	}
 
 	// }
+	allowedOriginsEnv, found := os.LookupEnv("ALLOWED_ORIGINS")
+	if !found {
+		log.Fatal("ALLOWED_ORIGINS not found")
+	}
+	allowedOrigins := strings.Split(allowedOriginsEnv, ",")
 
-	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager)
+	if allowedOrigins == nil {
+		log.Fatal("Allowed origins could not be parsed")
+	}
+	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager, allowedOrigins)
 	log.Println("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)
 }

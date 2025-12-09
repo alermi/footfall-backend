@@ -8,7 +8,6 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/testutils"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -20,10 +19,6 @@ import (
 func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
-
-	if err := authService.Initialize(); err != nil {
-		log.Panicf("Error initializing auth service: %v", err)
-	}
 
 	tenantManager, err := testutils.NewTestTenantManager(ctx)
 	if err != nil {

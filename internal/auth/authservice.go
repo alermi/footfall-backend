@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
 
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 
@@ -15,7 +14,6 @@ import (
 
 // AuthService defines the interface for authentication and authorization operations
 type AuthService interface {
-	Initialize() error
 	WithHeaderAuthorization() func(http.Handler) http.Handler
 	BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error)
 }
@@ -30,21 +28,23 @@ type ClerkAuthService struct {
 
 var _ AuthService = (*ClerkAuthService)(nil)
 
-func NewClerkAuthService(systemAdminOrganizationID string) *ClerkAuthService {
-	return &ClerkAuthService{
-		systemAdminOrganizationID: systemAdminOrganizationID,
-	}
+type AuthServiceConfig struct {
+	SystemAdminOrganizationID string
+	ClerkSecretKey            string
 }
 
-func (c *ClerkAuthService) Initialize() error {
-	clerkSecretKey, exists := os.LookupEnv("CLERK_SECRET_KEY")
-
-	clerk.SetKey(clerkSecretKey)
-	if !exists {
-		log.Println("Clerk key not found in environment variables")
-		return errors.New("Clerk key not found in environment variables")
+func NewClerkAuthService(config AuthServiceConfig) (*ClerkAuthService, error) {
+	if config.ClerkSecretKey == "" || config.SystemAdminOrganizationID == "" {
+		return nil, errors.New("incomplete auth config")
 	}
-	return nil
+	clerk.SetKey(config.ClerkSecretKey)
+
+	clerkAuthService := &ClerkAuthService{
+		systemAdminOrganizationID: config.SystemAdminOrganizationID,
+	}
+
+	return clerkAuthService, nil
+
 }
 
 func (c *ClerkAuthService) WithHeaderAuthorization() func(http.Handler) http.Handler {

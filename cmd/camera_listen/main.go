@@ -27,9 +27,19 @@ func main() {
 		log.Fatalf("SYSTEM_ADMIN_ORG_ID not found")
 	}
 
+	clerkSecretKey, found := os.LookupEnv("CLERK_SECRET_KEY")
+	if !found {
+		log.Fatalf("CLERK_SECRET_KEY not found")
+	}
+
 	ctx := context.Background()
-	authService := auth.NewClerkAuthService(systemAdminOrgId)
-	if err := authService.Initialize(); err != nil {
+	authConfig := auth.AuthServiceConfig{
+		SystemAdminOrganizationID: systemAdminOrgId,
+		ClerkSecretKey:            clerkSecretKey,
+	}
+
+	authService, err := auth.NewClerkAuthService(authConfig)
+	if err != nil {
 		log.Fatalf("Error initializing auth service: %v", err)
 	}
 	infisicalUrl, found := os.LookupEnv("INFISICAL_URL")

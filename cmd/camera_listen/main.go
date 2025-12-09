@@ -119,11 +119,6 @@ func main() {
 		os.Exit(1)
 	}
 	allowedOrigins := strings.Split(allowedOriginsEnv, ",")
-
-	if allowedOrigins == nil {
-		slog.Error("Allowed origins could not be parsed")
-		os.Exit(1)
-	}
 	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager, allowedOrigins)
 	slog.Info("Listening on port 3001")
 	http.ListenAndServe(":3001", mux)

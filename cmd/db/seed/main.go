@@ -5,17 +5,17 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"os"
 )
 
 // TODO: Make sure this never runs on production
 // This is only for testing purposes
 func main() {
-	log.Println("Seeding database...")
+	slog.Info("Seeding database...")
 	isDevMode, _ := os.LookupEnv("DEV_MODE")
 	if isDevMode != "true" {
-		log.Println("Not in dev mode. Exiting...")
+		slog.Warn("Not in dev mode. Exiting...")
 		return
 	}
 
@@ -27,8 +27,9 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
+		slog.Error("Error on tenant manager initialization", "error", err)
+		os.Exit(1)
 	}
 	devutils.SeedTenants(tenantManager)
-	log.Println("Database seeded successfully")
+	slog.Info("Database seeded successfully")
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"os"
 )
 
@@ -19,7 +19,8 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
+		slog.Error("Error on tenant manager initialization", "error", err)
+		os.Exit(1)
 	}
 
 	tenantManager.ConnectToExistingTenants()
@@ -28,9 +29,10 @@ func main() {
 	for _, tenantConnection := range tenantConnections {
 		err := tenantConnection.TenantDB.MigrateDB()
 		if err != nil {
-			log.Fatalf("Error on migrate DB for tenant %v. Code: %v", tenantConnection.TenantId.String(), err)
+			slog.Error("Error on migrate DB for tenant", "tenant_id", tenantConnection.TenantId.String(), "error", err)
+			os.Exit(1)
 		}
-		log.Printf("Tenant %v migrated successfully", tenantConnection.TenantId.String())
+		slog.Info("Tenant migrated successfully", "tenant_id", tenantConnection.TenantId.String())
 	}
-	log.Println("Tenant schemas migrated successfully")
+	slog.Info("Tenant schemas migrated successfully")
 }

@@ -5,7 +5,7 @@ import (
 	"go-listen/internal/auth"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"runtime/debug"
 
 	"github.com/google/uuid"
@@ -33,25 +33,25 @@ func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tena
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromHeader(r)
 			if tenantID == uuid.Nil {
-				log.Println("Tenant ID is invalid: ", tenantID.String())
+				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
 				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
 				return
 			}
 			clerkOrgID, err := tenantManagementDB.GetClerkOrgIdByTenantID(tenantID)
 			if err != nil {
-				log.Println("Error getting clerk org ID by tenant ID: ", err)
+				slog.Error("Error getting clerk org ID by tenant ID", "error", err)
 				WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
 				return
 			}
 			//TODO: Make sure this works when clerkOrgID is empty as it will be for the system admin login before there is an actual user has been created
 			userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 			if err != nil {
-				log.Println("Error checking user access to clerk organization: ", err)
+				slog.Error("Error checking user access to clerk organization", "error", err)
 				WriteHTTPError(w, http.StatusInternalServerError, "error checking user access")
 				return
 			}
 			if !userHasAccess {
-				log.Println("User does not have access to clerk organization: ", clerkOrgID)
+				slog.Warn("User does not have access to clerk organization", "clerk_org_id", clerkOrgID)
 				WriteHTTPForbiddenError(w)
 				return
 			}
@@ -74,8 +74,8 @@ func createRecoverMiddleware() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					log.Printf("panic recovered in HTTP handler: %v", rec)
-					log.Println(string(debug.Stack()))
+					slog.Error("panic recovered in HTTP handler", "panic", rec)
+					slog.Error("panic stack trace", "stack", string(debug.Stack()))
 					WriteHTTPError(w, http.StatusInternalServerError, "internal server error")
 				}
 			}()

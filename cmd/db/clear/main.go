@@ -5,16 +5,16 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"os"
 )
 
 func main() {
-	log.Println("Clearing database...")
+	slog.Info("Clearing database...")
 	//TODO: Make other dangerous code paths to check for this
 	isDevMode, _ := os.LookupEnv("DEV_MODE")
 	if isDevMode != "true" {
-		log.Println("Not in dev mode. Exiting...")
+		slog.Warn("Not in dev mode. Exiting...")
 		return
 	}
 
@@ -26,10 +26,11 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("error on tenant manager initialization. Code: %v", err)
+		slog.Error("error on tenant manager initialization", "error", err)
+		os.Exit(1)
 	}
 	devutils.RemoveBaseSchema(tenantManager)
 	devutils.RemoveAllTenantSecretFolders(tenantManager.SecretsStorage)
 	devutils.RemoveAllTenantSchemas(tenantManager)
-	log.Println("Database cleared")
+	slog.Info("Database cleared")
 }

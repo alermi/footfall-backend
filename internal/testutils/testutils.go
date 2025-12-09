@@ -5,7 +5,7 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,7 +22,7 @@ var infisicalProjectId string = os.Getenv("TEST_INFISICAL_PROJECT_ID")
 var dsn string = os.Getenv("TEST_GORM_DSN")
 
 func InitializeTestStorage(ctx context.Context) error {
-	log.Println("Initializing test storage...")
+	slog.Info("Initializing test storage...")
 	tenantManager, err := NewTestTenantManager(ctx)
 	if err != nil {
 		return err
@@ -32,18 +32,18 @@ func InitializeTestStorage(ctx context.Context) error {
 		return err
 	}
 
-	log.Println("Starting to migrate base schema...")
+	slog.Info("Starting to migrate base schema...")
 	err = tenantManager.Tenants.MigrateTenantManagementSchema()
 	if err != nil {
 		return err
 	}
-	log.Println("Base schema migrated successfully")
-	log.Println("Test storage initialized successfully")
+	slog.Info("Base schema migrated successfully")
+	slog.Info("Test storage initialized successfully")
 	return nil
 }
 
 func ClearTestStorage(ctx context.Context) error {
-	log.Println("Clearing test storage...")
+	slog.Info("Clearing test storage...")
 	tenantManager, err := NewTestTenantManager(ctx)
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func ClearTestStorage(ctx context.Context) error {
 	devutils.RemoveAllTenantSchemas(tenantManager)
 	devutils.RemoveBaseSchema(tenantManager)
 
-	log.Println("Test storage cleared successfully")
+	slog.Info("Test storage cleared successfully")
 	return nil
 }
 

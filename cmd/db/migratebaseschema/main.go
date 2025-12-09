@@ -4,7 +4,7 @@ import (
 	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"os"
 )
 
@@ -19,12 +19,14 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
+		slog.Error("Error on tenant manager initialization", "error", err)
+		os.Exit(1)
 	}
-	log.Println("Starting to migrate base schema...")
+	slog.Info("Starting to migrate base schema...")
 	err = tenantManager.Tenants.MigrateTenantManagementSchema()
 	if err != nil {
-		log.Fatalf("Error on migrate base schema. Code: %v", err)
+		slog.Error("Error on migrate base schema", "error", err)
+		os.Exit(1)
 	}
-	log.Println("Base schema migrated successfully")
+	slog.Info("Base schema migrated successfully")
 }

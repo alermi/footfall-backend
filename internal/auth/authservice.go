@@ -3,7 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
@@ -66,24 +66,23 @@ func getClerkUserFromRequest(r *http.Request) (*clerk.User, error) {
 func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error) {
 	usr, err := getClerkUserFromRequest(r)
 	if err != nil {
-		log.Printf("Error getting user from request: %v", err)
+		slog.Error("Error getting user from request", "error", err)
 		return nil, err
 	}
-	log.Printf("Processing authentication for user ID: %s", usr.ID)
+	slog.Debug("Processing authentication for user ID", "user_id", usr.ID)
 	organizationIDs, err := getUserOrganizationIDs(ctx, usr.ID)
 	if err != nil {
-		log.Printf("Error getting organization IDs for user %s: %v", usr.ID, err)
+		slog.Error("Error getting organization IDs for user", "user_id", usr.ID, "error", err)
 		return nil, err
 	}
 	isSysAdmin := checkIfUserIsSystemAdmin(organizationIDs, c.systemAdminOrganizationID)
-	log.Printf("User %s has %d organization(s), is system admin: %v", usr.ID, len(organizationIDs), isSysAdmin)
 	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs}, nil
 }
 func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
-	log.Printf("Fetching organization memberships for user: %s", userID)
+	slog.Debug("Fetching organization memberships for user", "user_id", userID)
 	memberships, err := user.ListOrganizationMemberships(ctx, userID, &user.ListOrganizationMembershipsParams{})
 	if err != nil {
-		log.Printf("Error getting organization IDs for user %s: %v", userID, err)
+		slog.Error("Error getting organization IDs for user", "user_id", userID, "error", err)
 		return nil, err
 	}
 
@@ -91,7 +90,7 @@ func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error
 	for i, membership := range memberships.OrganizationMemberships {
 		organizationIDs[i] = membership.Organization.ID
 	}
-	log.Printf("Found %d organization memberships for user %s: %v", len(organizationIDs), userID, organizationIDs)
+	slog.Debug("Found organization memberships for user", "count", len(organizationIDs), "user_id", userID, "org_ids", organizationIDs)
 	return organizationIDs, nil
 }
 

@@ -3,7 +3,7 @@ package storage
 import (
 	"errors"
 	"go-listen/internal/models"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,7 +29,7 @@ func NewTenantManagementDB(dsn string, tenantManagementSchemaName string) (*Tena
 	}
 	sqlDB, err := db.DB()
 	if err != nil {
-		log.Printf("Failed to get database connection. Error: %v", err)
+		slog.Error("Failed to get database connection", "error", err)
 		return nil, err
 	}
 	//TODO: Reconsider these values
@@ -48,7 +48,7 @@ func NewTenantManagementDB(dsn string, tenantManagementSchemaName string) (*Tena
 func (t *Tenants) CreateTenant(name string) (*models.Tenant, error) {
 	tenant := &models.Tenant{Name: name}
 	if err := t.db.Create(tenant).Error; err != nil {
-		log.Println("Error creating tenant:", err)
+		slog.Error("Error creating tenant", "error", err)
 		return nil, err
 	}
 	return tenant, nil
@@ -57,7 +57,7 @@ func (t *Tenants) CreateTenant(name string) (*models.Tenant, error) {
 func (t *Tenants) GetAllTenants() ([]models.Tenant, error) {
 	var tenants []models.Tenant
 	if err := t.db.Find(&tenants).Error; err != nil {
-		log.Println("Error getting all tenant IDs:", err)
+		slog.Error("Error getting all tenants", "error", err)
 		return nil, err
 	}
 	return tenants, nil
@@ -71,7 +71,7 @@ func (t *Tenants) SetClerkOrgID(tenantID uuid.UUID, clerkOrgID string) error {
 		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
 	}
 	if err := t.db.Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID).Error; err != nil {
-		log.Println("error setting Clerk Org ID:", err)
+		slog.Error("Error setting Clerk Org ID", "error", err)
 		return err
 	}
 	return nil
@@ -82,7 +82,7 @@ func (t *Tenants) SetClerkOrgID(tenantID uuid.UUID, clerkOrgID string) error {
 func (t *Tenants) GetTenantIDByClerkOrgID(clerkOrgID string) (string, error) {
 	var tenant models.Tenant
 	if err := t.db.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
-		log.Println("error getting tenant ID by Clerk Org ID:", err)
+		slog.Error("Error getting tenant ID by Clerk Org ID", "error", err)
 		return "", err
 	}
 	return tenant.ID.String(), nil
@@ -94,7 +94,7 @@ func (t *Tenants) GetClerkOrgIdByTenantID(tenantID uuid.UUID) (string, error) {
 	}
 	var tenant models.Tenant
 	if err := t.db.Where("id = ?", tenantID).First(&tenant).Error; err != nil {
-		log.Println("error getting Clerk Org ID by Tenant ID:", err)
+		slog.Error("Error getting Clerk Org ID by Tenant ID", "error", err)
 		return "", err
 	}
 	if tenant.ClerkOrganizationId == nil {
@@ -109,7 +109,7 @@ func (t *Tenants) GetTenantByClerkOrgID(clerkOrgID string) (*models.Tenant, erro
 	}
 	var tenant models.Tenant
 	if err := t.db.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
-		log.Println("error getting tenant by Clerk Org ID:", err)
+		slog.Error("Error getting tenant by Clerk Org ID", "error", err)
 		return nil, err
 	}
 	return &tenant, nil

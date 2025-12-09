@@ -2,7 +2,7 @@ package storage
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 
 	"github.com/google/uuid"
@@ -40,7 +40,7 @@ func connectVault(ctx context.Context, siteUrl, clientId, clientSecret string) (
 	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
 
 	if err != nil {
-		log.Printf("Authentication failed: %v", err)
+		slog.Error("Authentication failed", "error", err)
 		return nil, err
 	}
 
@@ -72,7 +72,7 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 		Path:        path,
 	})
 	if err != nil {
-		log.Printf("Error listing folders in path %s: %v", path, err)
+		slog.Error("Error listing folders in path", "path", path, "error", err)
 		return nil, err
 	}
 	return folders, nil
@@ -88,10 +88,10 @@ func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
 		Path:        path,
 	})
 	if err != nil {
-		log.Printf("Error deleting folder %s: %v", folderId, err)
+		slog.Error("Error deleting folder", "folderId", folderId, "error", err)
 		return err
 	}
-	log.Printf("Folder %s deleted successfully", folderId)
+	slog.Info("Folder deleted successfully", "folderId", folderId)
 	return nil
 }
 

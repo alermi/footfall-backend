@@ -2,7 +2,7 @@ package storage
 
 import (
 	"go-listen/internal/models"
-	"log"
+	"log/slog"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -45,17 +45,17 @@ func NewTenantDB(tenantId uuid.UUID, dsn string) (*TenantDB, error) {
 
 // TODO: Delete this
 func (s *TenantDB) MigrateDB() error {
-	log.Println("Migrating tenant schema...")
+	slog.Info("Migrating tenant schema...")
 	err := s.db.AutoMigrate(
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
 		&models.CameraGrouping{},
 	)
 	if err != nil {
-		log.Printf("Error on migrate DB. Code: %v", err)
+		slog.Error("Error on migrate DB", "error", err)
 		return err
 	}
-	log.Println("Tenant schema migrated successfully.")
+	slog.Info("Tenant schema migrated successfully.")
 	return nil
 }
 

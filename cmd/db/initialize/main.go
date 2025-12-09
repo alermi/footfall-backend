@@ -4,7 +4,7 @@ import (
 	"context"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"os"
 )
 
@@ -17,21 +17,25 @@ func main() {
 	dsn, _ := os.LookupEnv("GORM_DSN")
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
 	if err != nil {
-		log.Fatalf("Error on tenant manager initialization. Code: %v", err)
+		slog.Error("Error on tenant manager initialization", "error", err)
+		os.Exit(1)
 	}
 
 	exists, err := tenantManager.SchemaManager.CheckSchemaExists(constants.BASE_SCHEMA_NAME)
 	if err != nil {
-		log.Fatalf("Error on check schema exists. Code: %v", err)
+		slog.Error("Error on check schema exists", "error", err)
+		os.Exit(1)
 	}
 
 	if exists {
-		log.Fatalf("Base schema already exists")
+		slog.Error("Base schema already exists")
+		os.Exit(1)
 	}
 
 	err = tenantManager.CreateTenantManagementSchema()
 	if err != nil {
-		log.Fatalf("Error on create base schema. Code: %v", err)
+		slog.Error("Error on create base schema", "error", err)
+		os.Exit(1)
 	}
-	log.Println("Base schema created successfully")
+	slog.Info("Base schema created successfully")
 }

@@ -121,7 +121,10 @@ func main() {
 	allowedOrigins := strings.Split(allowedOriginsEnv, ",")
 	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager, allowedOrigins)
 	slog.Info("Listening on port 3001")
-	http.ListenAndServe(":3001", mux)
+	err = http.ListenAndServe(":3001", mux)
+	if err != nil {
+		slog.Error("Error on server listen", "error", err)
+	}
 }
 
 //TODO: Continue the implementation of https://grafana.com/blog/2024/02/09/how-i-write-http-services-in-go-after-13-years/

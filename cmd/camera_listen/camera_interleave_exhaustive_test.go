@@ -43,9 +43,9 @@ func NewCameraActivityLifecycle(camera models.Camera, username string, password 
 }
 
 func (cal *CameraActivityLifecycle) Initialize() error {
-	client := cameraactivity.NewCameraActivityClient(cal.ctx, &cal.camera, cal.deviceCommunicator)
-	if client == nil {
-		return errors.New("client was not created successfully")
+	client, err := cameraactivity.NewCameraActivityClient(cal.ctx, &cal.camera, cal.deviceCommunicator)
+	if err != nil {
+		return fmt.Errorf("client was not created successfully: %w", err)
 	}
 	cal.cameraActivity = client
 	cal.lifecycleState = CREATED_LIFECYCLE_STATE

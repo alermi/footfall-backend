@@ -25,16 +25,18 @@ type CameraActivityClient struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) *CameraActivityClient {
-	//TODO: Reconsider this
-	// if communicator == nil || !communicator.IsInitialized() {
-	// 	return nil
-	// }
+func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) (*CameraActivityClient, error) {
+	if communicator == nil {
+		return nil, errors.New("communicator is nil")
+	}
+	if !communicator.IsInitialized() {
+		return nil, errors.New("communicator was not initialized")
+	}
 	deviceId, err := communicator.CreateDevice(ctx)
 	if err != nil {
-		log.Println("Error on CreateDevice: ", err)
+		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
-	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}
+	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}, nil
 }
 
 func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {

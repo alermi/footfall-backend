@@ -9,9 +9,9 @@ import (
 
 func NewServer(deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManager *storage.TenantManager) http.Handler {
 	corsMiddleware := createCORSMiddleware()
-	headerAuthorizationMiddleware := auth.WithHeaderAuthorization(authService)
+	headerAuthorizationMiddleware := WithHeaderAuthorization(authService)
 	recoverMiddleware := createRecoverMiddleware()
-	userInformationMiddleware := auth.WithUserInformation(authService)
+	userInformationMiddleware := WithUserInformation(authService)
 
 	mux := http.NewServeMux()
 	addRoutes(mux, deviceCommunicator, authService, tenantManager)

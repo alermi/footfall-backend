@@ -5,7 +5,6 @@ import (
 	"go-listen/internal/auth"
 	"go-listen/internal/constants"
 	"go-listen/internal/storage"
-	"go-listen/internal/utils"
 	"log"
 	"os"
 	"runtime/debug"
@@ -16,10 +15,7 @@ import (
 	"net/http"
 )
 
-const (
-	USER_INFORMATION_CONTEXT_KEY = "user_information"
-	TENANT_ID_CONTEXT_KEY        = "tenant_id"
-)
+type tenantIdContextKey struct{}
 
 func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 	stringTenantID := r.Header.Get(constants.TENANT_ID_HEADER)
@@ -40,36 +36,36 @@ func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tena
 			tenantID := getTenantIDFromHeader(r)
 			if tenantID == uuid.Nil {
 				log.Println("Tenant ID is invalid: ", tenantID.String())
-				utils.WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
+				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
 				return
 			}
 			clerkOrgID, err := tenantManagementDB.GetClerkOrgIdByTenantID(tenantID)
 			if err != nil {
 				log.Println("Error getting clerk org ID by tenant ID: ", err)
-				utils.WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
+				WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
 				return
 			}
 			//TODO: Make sure this works when clerkOrgID is empty as it will be for the system admin login before there is an actual user has been created
-			userHasAccess, err := auth.CheckUserAccessToClerkOrganization(r, clerkOrgID)
+			userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 			if err != nil {
 				log.Println("Error checking user access to clerk organization: ", err)
-				utils.WriteHTTPError(w, http.StatusInternalServerError, "error checking user access")
+				WriteHTTPError(w, http.StatusInternalServerError, "error checking user access")
 				return
 			}
 			if !userHasAccess {
 				log.Println("User does not have access to clerk organization: ", clerkOrgID)
-				utils.WriteHTTPForbiddenError(w)
+				WriteHTTPForbiddenError(w)
 				return
 			}
 
-			r = r.WithContext(context.WithValue(r.Context(), TENANT_ID_CONTEXT_KEY, tenantID))
+			r = r.WithContext(context.WithValue(r.Context(), tenantIdContextKey{}, tenantID))
 			next.ServeHTTP(w, r)
 		})
 	}
 }
 
 func GetTenantIDFromRequestContext(r *http.Request) uuid.UUID {
-	tenantID, ok := r.Context().Value(TENANT_ID_CONTEXT_KEY).(uuid.UUID)
+	tenantID, ok := r.Context().Value(tenantIdContextKey{}).(uuid.UUID)
 	if !ok {
 		return uuid.Nil
 	}
@@ -82,7 +78,7 @@ func createRecoverMiddleware() func(http.Handler) http.Handler {
 				if rec := recover(); rec != nil {
 					log.Printf("panic recovered in HTTP handler: %v", rec)
 					log.Println(string(debug.Stack()))
-					utils.WriteHTTPError(w, http.StatusInternalServerError, "internal server error")
+					WriteHTTPError(w, http.StatusInternalServerError, "internal server error")
 				}
 			}()
 			next.ServeHTTP(w, r)

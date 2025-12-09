@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"go-listen/internal/cameraactivity"
 	"os"
 	"strconv"
@@ -25,6 +26,11 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error on CreateDevice: %v", err)
 	}
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
 
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
@@ -43,24 +49,8 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 		t.Fatalf("Timeout waiting for login response")
 	}
 
-	logoutTimeout := time.After(5 * time.Second)
-	logoutChannel := make(chan error, 1)
-	go func() {
-		if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId); err != nil {
-			logoutChannel <- err
-		}
-		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId); err != nil {
-			t.Fatalf("Error on DestroyDevice: %v", err)
-		}
-		logoutChannel <- nil
-	}()
-	select {
-	case err := <-logoutChannel:
-		if err != nil {
-			t.Fatalf("Error on DeviceLogout: %v", err)
-		}
-	case <-logoutTimeout:
-		t.Fatalf("Timeout waiting for logout and destroy to complete. Timestamp: %s", time.Now().Format(time.RFC3339))
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId); err != nil {
+		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 }
 
@@ -86,10 +76,22 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Error creating device: %v", err)
 	}
 
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
+
 	deviceId2, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error creating device: %v", err)
 	}
+
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
 
 	loginChannel1 := make(chan error, 1)
 	loginChannel2 := make(chan error, 1)
@@ -121,13 +123,6 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-
 }
 
 func TestSingleCameraSingleDeviceMultipleConcurrentLogins(t *testing.T) {
@@ -148,6 +143,12 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error on CreateDevice: %v", err)
 	}
+
+	defer func() {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+			t.Errorf("Error on DestroyDevice: %v", err)
+		}
+	}()
 
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
@@ -171,11 +172,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	}
 
 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
-	}
-
-	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
-		t.Fatalf("Error on DestroyDevice: %v", err)
+		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
 }
@@ -369,7 +366,7 @@ func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(par
 	return func(param string, userParam uintptr) {
 		var connectionResponse cameraactivity.ConnectionCallbackParam
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-			t.Fatalf("Error parsing main JSON: %v", err)
+			loginChannel <- fmt.Errorf("error parsing camera response JSON: %w", err)
 			return
 		}
 		switch connectionResponse.Status {

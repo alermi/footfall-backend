@@ -31,5 +31,4 @@ func main() {
 		os.Exit(1)
 	}
 	devutils.SeedTenants(tenantManager)
-	slog.Info("Database seeded successfully")
 }

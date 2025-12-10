@@ -24,7 +24,7 @@ func main() {
 
 	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, false)
 	if err != nil {
-		slog.Error("Error on tenant manager initialization", "error", err)
+		slog.Error("error on tenant manager initialization", "error", err)
 		os.Exit(1)
 	}
 

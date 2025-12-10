@@ -186,10 +186,10 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 
 	err := timeoutHelper(timeoutContext, getDestroyDeviceFunction(deviceId))
 	if err != nil {
-		slog.Error("Error on DestroyDevice", "error", err)
+		slog.Error("Error on DestroyDevice", "deviceId", deviceId, "error", err)
 		return err
 	}
-	slog.Info("DestroyDevice successful")
+	slog.Info("DestroyDevice successful", "deviceId", deviceId)
 	return nil
 }
 
@@ -210,11 +210,11 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 
 	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, adapterCallbacks[deviceId], ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, deviceId))
 	if err != nil {
-		slog.Error("Error on DeviceLogin", "error", err)
+		slog.Error("Error on DeviceLogin", "deviceId", deviceId, "error", err)
 		return err
 
 	}
-	slog.Info("DeviceLogin called successfully")
+	slog.Info("DeviceLogin called successfully", "deviceId", deviceId)
 	return nil
 }
 
@@ -228,15 +228,15 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
-		slog.Warn("adaptercallback is not nil. Deleting it.", "deviceId", deviceId)
+		slog.Warn("adapter callback is not nil. Deleting it.", "deviceId", deviceId)
 		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
 		adapterCallbacks[deviceId] = nil
 	}
 	if err != nil {
-		slog.Error("Error on DeviceLogout", "error", err)
+		slog.Error("Error on DeviceLogout", "deviceId", deviceId, "error", err)
 		return err
 	}
-	slog.Info("DeviceLogout called successfully")
+	slog.Info("DeviceLogout called successfully", "deviceId", deviceId)
 	return nil
 }
 

@@ -228,7 +228,7 @@ func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
-		slog.Warn("adaptercallback is not nil. Deleting it.")
+		slog.Warn("adaptercallback is not nil. Deleting it.", "deviceId", deviceId)
 		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
 		adapterCallbacks[deviceId] = nil
 	}

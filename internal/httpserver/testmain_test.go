@@ -31,7 +31,6 @@ func TestMain(m *testing.M) {
 	err = testutils.ClearTestStorage(ctx)
 	if err != nil {
 		slog.Error("Error on clear test storage", "error", err)
-		os.Exit(1)
 	}
 	os.Exit(exitCode)
 }

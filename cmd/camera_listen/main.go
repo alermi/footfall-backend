@@ -68,7 +68,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager.ConnectToExistingTenants()
+	if err := tenantManager.ConnectToExistingTenants(); err != nil {
+		slog.Error("Could not connect to existing tenants", "error", err)
+		os.Exit(1)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {

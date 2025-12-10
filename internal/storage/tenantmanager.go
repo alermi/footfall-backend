@@ -86,11 +86,10 @@ func (t *TenantManager) InitializeTenant(tenantName string) (*models.Tenant, err
 	return tenant, nil
 }
 
-func (t *TenantManager) ConnectToExistingTenants() {
+func (t *TenantManager) ConnectToExistingTenants() error {
 	tenants, err := t.Tenants.GetAllTenants()
 	if err != nil {
-		slog.Error("Error on get all tenants", "error", err)
-		panic(err)
+		return fmt.Errorf("failed to get all tenants: %w", err)
 	}
 	slog.Debug("Tenants loaded", "tenants", tenants)
 	for _, tenant := range tenants {
@@ -101,6 +100,7 @@ func (t *TenantManager) ConnectToExistingTenants() {
 			continue
 		}
 	}
+	return nil
 }
 
 func (t *TenantManager) CheckIfTenantSchemaExists(tenantId uuid.UUID) (bool, error) {

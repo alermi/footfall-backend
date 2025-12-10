@@ -26,7 +26,9 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	}
 	devutils.SeedTenants(tenantManager)
 
-	tenantManager.ConnectToExistingTenants()
+	if err := tenantManager.ConnectToExistingTenants(); err != nil {
+		t.Fatalf("Could not connect to existing tenants: ", err)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {

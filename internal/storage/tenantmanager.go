@@ -7,6 +7,7 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -133,7 +134,7 @@ func (t *TenantManager) GetAllTenantSchemas() ([]string, error) {
 	}
 	tenantSchemas := make([]string, 0)
 	for _, schema := range schemas {
-		if len(schema) > len("tenant_") && schema[:len("tenant_")] == "tenant_" {
+		if strings.HasPrefix(schema, "tenant_") {
 			tenantSchemas = append(tenantSchemas, schema)
 		}
 	}

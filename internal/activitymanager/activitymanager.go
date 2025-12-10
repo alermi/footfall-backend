@@ -91,7 +91,7 @@ func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHan
 	}
 	//TODO: Probably get this context from the caller
 	if err := cameraHandler.Connect(ctx, username, password); err != nil {
-		slog.Error("Error on camera connect", "error", err)
+		slog.Error("Error on camera connect", "error", err, "camera_id", camera.ID, "camera_p2p_id", camera.P2pId)
 		//TODO: Handle
 		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
 		cameraHandler.Disconnect(ctx)

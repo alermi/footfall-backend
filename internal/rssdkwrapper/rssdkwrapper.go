@@ -278,8 +278,7 @@ func timeoutHelper(ctx context.Context, funcToCall func() error) error {
 	go func() {
 		defer func() {
 			if rec := recover(); rec != nil {
-				slog.Error("panic recovered in timeoutHelper goroutine", "panic", rec)
-				slog.Error("panic stack trace", "stack", string(debug.Stack()))
+				slog.Error("panic recovered in timeoutHelper goroutine", "panic", rec, "stack", string(debug.Stack()))
 				errorChan <- errors.New("panic recovered in timeoutHelper goroutine")
 			}
 		}()
@@ -303,8 +302,7 @@ func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, 
 	go func() {
 		defer func() {
 			if rec := recover(); rec != nil {
-				slog.Error("panic recovered in createDeviceTimeoutHelper goroutine", "panic", rec)
-				slog.Error("panic stack trace", "stack", string(debug.Stack()))
+				slog.Error("panic recovered in createDeviceTimeoutHelper goroutine", "panic", rec, "stack", string(debug.Stack()))
 				resultChan <- result{deviceId: 0, err: errors.New("panic recovered in createDeviceTimeoutHelper goroutine")}
 			}
 		}()

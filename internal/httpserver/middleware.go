@@ -74,8 +74,7 @@ func createRecoverMiddleware() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					slog.Error("panic recovered in HTTP handler", "panic", rec)
-					slog.Error("panic stack trace", "stack", string(debug.Stack()))
+					slog.Error("panic recovered in HTTP handler", "panic", rec, "stack", string(debug.Stack()))
 					WriteHTTPError(w, http.StatusInternalServerError, "internal server error")
 				}
 			}()

@@ -3,7 +3,6 @@ package storage
 import (
 	"fmt"
 	"log/slog"
-	"os"
 	"time"
 
 	"errors"
@@ -18,11 +17,12 @@ type SQLExecutor interface {
 }
 
 type SchemaManager struct {
-	db SQLExecutor
+	db      SQLExecutor
+	devMode bool
 }
 
 // TODO: Adjust these settings for only schema edits
-func NewSchemaManager(dsn string) (*SchemaManager, error) {
+func NewSchemaManager(dsn string, devMode bool) (*SchemaManager, error) {
 	db, err := gorm.Open(postgres.Open(dsn))
 	if err != nil {
 		return nil, err
@@ -39,7 +39,8 @@ func NewSchemaManager(dsn string) (*SchemaManager, error) {
 	sqlDB.SetConnMaxLifetime(5 * time.Minute)
 
 	return &SchemaManager{
-		db: db,
+		db:      db,
+		devMode: devMode,
 	}, nil
 }
 
@@ -77,8 +78,7 @@ func (s *SchemaManager) createSchema(schemaName string) error {
 
 // TODO: Delete this. Do not use in production. Remove the connection and the clerk tenant instead so that data won't be fetched
 func (s *SchemaManager) DeleteSchema(schemaName string) error {
-	isDevMode, _ := os.LookupEnv("DEV_MODE")
-	if isDevMode != "true" {
+	if !s.devMode {
 		slog.Warn("Not in dev mode. Exiting...")
 		return errors.New("not in dev mode")
 	} // Check if the schema already exists

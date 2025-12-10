@@ -3,13 +3,13 @@ package main
 import (
 	"context"
 	"go-listen/internal/auth"
+	"go-listen/internal/config"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 
 	"go-listen/internal/constants"
 
@@ -26,60 +26,43 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	systemAdminOrgId, found := os.LookupEnv("SYSTEM_ADMIN_ORG_ID")
-	if !found {
-		slog.Error("SYSTEM_ADMIN_ORG_ID not found")
+	appConfig, err := config.LoadAppConfig()
+	if err != nil {
+		slog.Error("Failed to load app config", "error", err)
 		os.Exit(1)
 	}
 
-	clerkSecretKey, found := os.LookupEnv("CLERK_SECRET_KEY")
-	if !found {
-		slog.Error("CLERK_SECRET_KEY not found")
+	authConfig, err := config.LoadAuthConfig()
+	if err != nil {
+		slog.Error("Failed to load auth config", "error", err)
 		os.Exit(1)
 	}
 
 	ctx := context.Background()
-	authConfig := auth.AuthServiceConfig{
-		SystemAdminOrganizationID: systemAdminOrgId,
-		ClerkSecretKey:            clerkSecretKey,
+	authServiceConfig := auth.AuthServiceConfig{
+		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
+		ClerkSecretKey:            authConfig.ClerkSecretKey,
 	}
 
-	authService, err := auth.NewClerkAuthService(authConfig)
+	authService, err := auth.NewClerkAuthService(authServiceConfig)
 	if err != nil {
 		slog.Error("Error initializing auth service", "error", err)
 		os.Exit(1)
 	}
-	infisicalUrl, found := os.LookupEnv("INFISICAL_URL")
-	if !found {
-		slog.Error("INFISICAL_URL not found")
+
+	infisicalConfig, err := config.LoadInfisicalConfig()
+	if err != nil {
+		slog.Error("Failed to load infisical config", "error", err)
 		os.Exit(1)
 	}
-	machineClientId, found := os.LookupEnv("INFISICAL_MACHINE_CLIENT_ID")
-	if !found {
-		slog.Error("INFISICAL_MACHINE_CLIENT_ID not found")
+
+	dbConfig, err := config.LoadDatabaseConfig()
+	if err != nil {
+		slog.Error("Failed to load database config", "error", err)
 		os.Exit(1)
 	}
-	machineClientSecret, found := os.LookupEnv("INFISICAL_MACHINE_CLIENT_SECRET")
-	if !found {
-		slog.Error("INFISICAL_MACHINE_CLIENT_SECRET not found")
-		os.Exit(1)
-	}
-	infisicalEnvironment, found := os.LookupEnv("INFISICAL_ENVIRONMENT")
-	if !found {
-		slog.Error("INFISICAL_ENVIRONMENT not found")
-		os.Exit(1)
-	}
-	infisicalProjectId, found := os.LookupEnv("INFISICAL_PROJECT_ID")
-	if !found {
-		slog.Error("INFISICAL_PROJECT_ID not found")
-		os.Exit(1)
-	}
-	dsn, found := os.LookupEnv("GORM_DSN")
-	if !found {
-		slog.Error("GORM_DSN not found")
-		os.Exit(1)
-	}
-	tenantManager, err := storage.NewTenantManager(ctx, constants.BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+
+	tenantManager, err := storage.NewTenantManager(ctx, constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, appConfig.DevMode)
 	if err != nil {
 		slog.Error("Error on tenant manager initialization", "error", err)
 		os.Exit(1)
@@ -113,13 +96,8 @@ func main() {
 	// 	}
 	//
 	// }
-	allowedOriginsEnv, found := os.LookupEnv("ALLOWED_ORIGINS")
-	if !found {
-		slog.Error("ALLOWED_ORIGINS not found")
-		os.Exit(1)
-	}
-	allowedOrigins := strings.Split(allowedOriginsEnv, ",")
-	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager, allowedOrigins)
+
+	mux := httpserver.NewServer(deviceCommunicator, authService, tenantManager, appConfig.AllowedOrigins)
 	slog.Info("Listening on port 3001")
 	err = http.ListenAndServe(":3001", mux)
 	if err != nil {

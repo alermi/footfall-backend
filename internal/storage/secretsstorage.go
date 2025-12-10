@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
+	"go-listen/internal/config"
 )
 
 const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
@@ -19,15 +20,15 @@ type SecretsStorage struct {
 	infisicalMutex       sync.Mutex
 }
 
-func NewSecretsStorage(ctx context.Context, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client, err := connectVault(ctx, infisicalUrl, machineClientId, machineClientSecret)
+func NewSecretsStorage(ctx context.Context, cfg config.InfisicalConfig) (*SecretsStorage, error) {
+	client, err := connectVault(ctx, cfg.Url, cfg.MachineClientId, cfg.MachineClientSecret)
 	if err != nil {
 		return nil, err
 	}
 	return &SecretsStorage{
 		infisicalClient:      client,
-		infisicalEnvironment: infisicalEnvironment,
-		infisicalProjectId:   infisicalProjectId,
+		infisicalEnvironment: cfg.Environment,
+		infisicalProjectId:   cfg.ProjectId,
 		infisicalMutex:       sync.Mutex{},
 	}, nil
 }

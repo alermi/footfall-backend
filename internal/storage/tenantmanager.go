@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"log/slog"
 	"sync"
@@ -23,24 +24,21 @@ type TenantManager struct {
 func NewTenantManager(
 	ctx context.Context,
 	tenantManagementSchemaName string,
-	dsn string,
-	infisicalUrl string,
-	machineClientId string,
-	machineClientSecret string,
-	infisicalEnvironment string,
-	infisicalProjectId string,
+	dbConfig config.DatabaseConfig,
+	infisicalConfig config.InfisicalConfig,
+	devMode bool,
 ) (*TenantManager, error) {
-	schemaManager, err := NewSchemaManager(dsn)
+	schemaManager, err := NewSchemaManager(dbConfig.DSN, devMode)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the schema manager: %w", err)
 	}
 
-	secretsStorage, err := NewSecretsStorage(ctx, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	secretsStorage, err := NewSecretsStorage(ctx, infisicalConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the secrets storage: %w", err)
 	}
 
-	tenantManagementDB, err := NewTenantManagementDB(dsn, tenantManagementSchemaName)
+	tenantManagementDB, err := NewTenantManagementDB(dbConfig.DSN, tenantManagementSchemaName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the tenant management db: %w", err)
 	}
@@ -51,7 +49,7 @@ func NewTenantManager(
 		SchemaManager:             schemaManager,
 		tenantConnections:         make(map[uuid.UUID]*TenantContext),
 		tenantConnectionsMapMutex: sync.Mutex{},
-		dsn:                       dsn,
+		dsn:                       dbConfig.DSN,
 	}, nil
 }
 

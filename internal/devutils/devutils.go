@@ -1,65 +1,18 @@
 package devutils
 
 import (
+	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
-	"os"
-	"strconv"
 )
 
 func SeedTenants(tenantManager *storage.TenantManager) {
 	slog.Info("Seeding database...")
 
-	id1, ok := os.LookupEnv("TEST_P2P_ID_1")
-	if !ok {
-		slog.Error("TEST_P2P_ID_1 not found")
-		return
-	}
-	username1, ok := os.LookupEnv("TEST_USERNAME_1")
-	if !ok {
-		slog.Error("TEST_USERNAME_1 not found")
-		return
-	}
-
-	password1, ok := os.LookupEnv("TEST_PASSWORD_1")
-	if !ok {
-		slog.Error("TEST_PASSWORD_1 not found")
-		return
-	}
-	port1, ok := os.LookupEnv("TEST_PORT_1")
-	if !ok {
-		slog.Error("TEST_PORT_1 not found")
-		return
-	}
-	id2, ok := os.LookupEnv("TEST_P2P_ID_2")
-	if !ok {
-		slog.Error("TEST_P2P_ID_2 not found")
-		return
-	}
-	username2, ok := os.LookupEnv("TEST_USERNAME_2")
-	if !ok {
-		slog.Error("TEST_USERNAME_2 not found")
-		return
-	}
-	password2, ok := os.LookupEnv("TEST_PASSWORD_2")
-	if !ok {
-		slog.Error("TEST_PASSWORD_2 not found")
-		return
-	}
-	port2, ok := os.LookupEnv("TEST_PORT_2")
-	if !ok {
-		slog.Error("TEST_PORT_2 not found")
-		return
-	}
-	org1ID, ok := os.LookupEnv("CLERK_ORG_1_ID")
-	if !ok {
-		slog.Error("CLERK_ORG_1_ID not found")
-		return
-	}
-	org2ID, ok := os.LookupEnv("CLERK_ORG_2_ID")
-	if !ok {
-		slog.Error("CLERK_ORG_2_ID not found")
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		slog.Error("Failed to load test config", "error", err)
 		return
 	}
 
@@ -79,8 +32,8 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 	tenantId1 := tenant1.ID
 	tenantId2 := tenant2.ID
 
-	tenantManager.Tenants.SetClerkOrgID(tenantId1, org1ID)
-	tenantManager.Tenants.SetClerkOrgID(tenantId2, org2ID)
+	tenantManager.Tenants.SetClerkOrgID(tenantId1, testConfig.ClerkOrg1ID)
+	tenantManager.Tenants.SetClerkOrgID(tenantId2, testConfig.ClerkOrg2ID)
 
 	tenant1Storage, err := tenantManager.GetTenantConnection(tenantId1)
 	if err != nil {
@@ -93,8 +46,8 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 		return
 	}
 
-	port1IntValue, _ := strconv.Atoi(port1)
-	port2IntValue, _ := strconv.Atoi(port2)
+	port1IntValue := testConfig.Port1
+	port2IntValue := testConfig.Port2
 
 	org1Grouping1 := &models.CameraGrouping{
 		Name: "Org 1 Building 1",
@@ -108,7 +61,7 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 	tenant2Storage.TenantDB.InsertCameraGrouping(org2Grouping1)
 
 	tenant1Storage.TenantDB.InsertCamera(&models.Camera{
-		P2pId:            id1,
+		P2pId:            testConfig.P2PId1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
 		DdnsIdServerAddr: "",
@@ -118,7 +71,7 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 	})
 
 	tenant2Storage.TenantDB.InsertCamera(&models.Camera{
-		P2pId:            id2,
+		P2pId:            testConfig.P2PId2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
 		DdnsIdServerAddr: "",
@@ -129,10 +82,10 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 	slog.Info("Database seeded successfully.")
 	slog.Info("Seeding vault...")
 
-	if err := tenant1Storage.TenantSecrets.StoreCameraCredentials(id1, username1, password1); err != nil {
+	if err := tenant1Storage.TenantSecrets.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1); err != nil {
 		slog.Error("Error while seeding vault", "error", err)
 	}
-	if err := tenant2Storage.TenantSecrets.StoreCameraCredentials(id2, username2, password2); err != nil {
+	if err := tenant2Storage.TenantSecrets.StoreCameraCredentials(testConfig.P2PId2, testConfig.Username2, testConfig.Password2); err != nil {
 		slog.Error("Error while seeding vault", "error", err)
 	}
 

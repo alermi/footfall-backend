@@ -40,7 +40,7 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 				return
 			}
 			if !userAuthInformation.IsSystemAdmin {
-				slog.Warn("User is not a system admin. Denying access.", "user_id", userAuthInformation.ClerkUserID)
+				slog.Warn("Non admin user tried to pass WithSystemAdminAuthorization middleware")
 				WriteHTTPForbiddenError(w)
 				return
 			}

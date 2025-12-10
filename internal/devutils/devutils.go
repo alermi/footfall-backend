@@ -32,9 +32,14 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 	tenantId1 := tenant1.ID
 	tenantId2 := tenant2.ID
 
-	tenantManager.Tenants.SetClerkOrgID(tenantId1, testConfig.ClerkOrg1ID)
-	tenantManager.Tenants.SetClerkOrgID(tenantId2, testConfig.ClerkOrg2ID)
-
+	if err := tenantManager.Tenants.SetClerkOrgID(tenantId1, testConfig.ClerkOrg1ID); err != nil {
+		slog.Error("Error setting ClerkOrgID for tenant 1", "error", err)
+		return
+	}
+	if err := tenantManager.Tenants.SetClerkOrgID(tenantId2, testConfig.ClerkOrg2ID); err != nil {
+		slog.Error("Error setting ClerkOrgID for tenant 2", "error", err)
+		return
+	}
 	tenant1Storage, err := tenantManager.GetTenantConnection(tenantId1)
 	if err != nil {
 		slog.Error("Error on get tenant 1 connection", "error", err)

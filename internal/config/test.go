@@ -3,18 +3,16 @@ package config
 import "strconv"
 
 type TestConfig struct {
-	P2PId1          string
-	Username1       string
-	Password1       string
-	Port1           int
-	P2PId2          string
-	Username2       string
-	Password2       string
-	Port2           int
-	ClerkOrg1ID     string
-	ClerkOrg2ID     string
-	InfisicalConfig InfisicalConfig
-	DatabaseConfig  DatabaseConfig
+	P2PId1      string
+	Username1   string
+	Password1   string
+	Port1       int
+	P2PId2      string
+	Username2   string
+	Password2   string
+	Port2       int
+	ClerkOrg1ID string
+	ClerkOrg2ID string
 }
 
 func LoadTestConfig() (TestConfig, error) {

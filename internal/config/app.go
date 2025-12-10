@@ -15,7 +15,14 @@ func LoadAppConfig() (AppConfig, error) {
 	if err != nil {
 		return AppConfig{}, err
 	}
-	allowedOrigins := strings.Split(originsEnv, ",")
+	originsSlice := strings.Split(originsEnv, ",")
+	allowedOrigins := make([]string, 0, len(originsSlice))
+	for _, origin := range originsSlice {
+		trimmedValue := strings.TrimSpace(origin)
+		if trimmedValue != "" {
+			allowedOrigins = append(allowedOrigins, trimmedValue)
+		}
+	}
 
 	devModeEnv, _ := os.LookupEnv("DEV_MODE")
 	devMode := devModeEnv == "true"

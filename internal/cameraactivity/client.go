@@ -125,7 +125,6 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			slog.Error("Error parsing main JSON", "error", err)
-			slog.Error("Failed to parse the param", "param", param)
 			return
 		}
 		slog.Debug("Connection response status", "status", connectionResponse.Status)

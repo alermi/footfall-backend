@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go-listen/internal/config"
 	"go-listen/internal/models"
-	"log"
+	"log/slog"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -23,24 +25,21 @@ type TenantManager struct {
 func NewTenantManager(
 	ctx context.Context,
 	tenantManagementSchemaName string,
-	dsn string,
-	infisicalUrl string,
-	machineClientId string,
-	machineClientSecret string,
-	infisicalEnvironment string,
-	infisicalProjectId string,
+	dbConfig config.DatabaseConfig,
+	infisicalConfig config.InfisicalConfig,
+	devMode bool,
 ) (*TenantManager, error) {
-	schemaManager, err := NewSchemaManager(dsn)
+	schemaManager, err := NewSchemaManager(dbConfig.DSN, devMode)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the schema manager: %w", err)
 	}
 
-	secretsStorage, err := NewSecretsStorage(ctx, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	secretsStorage, err := NewSecretsStorage(ctx, infisicalConfig)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the secrets storage: %w", err)
 	}
 
-	tenantManagementDB, err := NewTenantManagementDB(dsn, tenantManagementSchemaName)
+	tenantManagementDB, err := NewTenantManagementDB(dbConfig.DSN, tenantManagementSchemaName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the tenant management db: %w", err)
 	}
@@ -51,7 +50,7 @@ func NewTenantManager(
 		SchemaManager:             schemaManager,
 		tenantConnections:         make(map[uuid.UUID]*TenantContext),
 		tenantConnectionsMapMutex: sync.Mutex{},
-		dsn:                       dsn,
+		dsn:                       dbConfig.DSN,
 	}, nil
 }
 
@@ -88,20 +87,21 @@ func (t *TenantManager) InitializeTenant(tenantName string) (*models.Tenant, err
 	return tenant, nil
 }
 
-func (t *TenantManager) ConnectToExistingTenants() {
+func (t *TenantManager) ConnectToExistingTenants() error {
 	tenants, err := t.Tenants.GetAllTenants()
 	if err != nil {
-		log.Panicf("Error on get all tenants. Code: %v", err)
+		return fmt.Errorf("failed to get all tenants: %w", err)
 	}
-	log.Printf("Tenants: %v", tenants)
+	slog.Debug("Tenants loaded", "tenants", tenants)
 	for _, tenant := range tenants {
 		id := tenant.ID
 		_, err := t.AddTenantConnection(id)
 		if err != nil {
-			log.Printf("WARNING: Error on add tenant connection. Code: %v", err)
+			slog.Warn("Error on add tenant connection", "error", err)
 			continue
 		}
 	}
+	return nil
 }
 
 func (t *TenantManager) CheckIfTenantSchemaExists(tenantId uuid.UUID) (bool, error) {
@@ -129,12 +129,12 @@ func (t *TenantManager) CreateSchemaForTenant(tenantId uuid.UUID) error {
 func (t *TenantManager) GetAllTenantSchemas() ([]string, error) {
 	schemas, err := t.SchemaManager.getAllSchemas()
 	if err != nil {
-		log.Println("Error getting all schemas:", err)
+		slog.Error("Error getting all schemas", "error", err)
 		return nil, err
 	}
 	tenantSchemas := make([]string, 0)
 	for _, schema := range schemas {
-		if len(schema) > len("tenant_") && schema[:len("tenant_")] == "tenant_" {
+		if strings.HasPrefix(schema, "tenant_") {
 			tenantSchemas = append(tenantSchemas, schema)
 		}
 	}
@@ -189,12 +189,12 @@ func (t *TenantManager) AddTenantConnection(tenantID uuid.UUID) (*TenantContext,
 
 	tenantDB, err := NewTenantDB(tenantID, t.dsn)
 	if err != nil {
-		log.Println("error creating tenant DB connection:", err)
+		slog.Error("Error creating tenant DB connection", "error", err)
 		return nil, err
 	}
 	tenantSecretsStorage, err := NewTenantSecretsStorage(t.SecretsStorage, tenantID)
 	if err != nil {
-		log.Println("error creating tenant secrets storage:", err)
+		slog.Error("Error creating tenant secrets storage", "error", err)
 		return nil, err
 	}
 	tenantClient := &TenantContext{

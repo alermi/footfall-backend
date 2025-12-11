@@ -2,27 +2,20 @@ package testutils
 
 import (
 	"context"
+	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/storage"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 
 	"github.com/google/uuid"
 )
 
-var infisicalUrl string = os.Getenv("TEST_INFISICAL_URL")
-var machineClientId string = os.Getenv("TEST_INFISICAL_MACHINE_CLIENT_ID")
-var machineClientSecret string = os.Getenv("TEST_INFISICAL_MACHINE_CLIENT_SECRET")
-var infisicalEnvironment string = os.Getenv("TEST_INFISICAL_ENVIRONMENT")
-var infisicalProjectId string = os.Getenv("TEST_INFISICAL_PROJECT_ID")
-var dsn string = os.Getenv("TEST_GORM_DSN")
-
 func InitializeTestStorage(ctx context.Context) error {
-	log.Println("Initializing test storage...")
+	slog.Info("Initializing test storage...")
 	tenantManager, err := NewTestTenantManager(ctx)
 	if err != nil {
 		return err
@@ -32,18 +25,18 @@ func InitializeTestStorage(ctx context.Context) error {
 		return err
 	}
 
-	log.Println("Starting to migrate base schema...")
+	slog.Info("Starting to migrate base schema...")
 	err = tenantManager.Tenants.MigrateTenantManagementSchema()
 	if err != nil {
 		return err
 	}
-	log.Println("Base schema migrated successfully")
-	log.Println("Test storage initialized successfully")
+	slog.Info("Base schema migrated successfully")
+	slog.Info("Test storage initialized successfully")
 	return nil
 }
 
 func ClearTestStorage(ctx context.Context) error {
-	log.Println("Clearing test storage...")
+	slog.Info("Clearing test storage...")
 	tenantManager, err := NewTestTenantManager(ctx)
 	if err != nil {
 		return err
@@ -53,12 +46,21 @@ func ClearTestStorage(ctx context.Context) error {
 	devutils.RemoveAllTenantSchemas(tenantManager)
 	devutils.RemoveBaseSchema(tenantManager)
 
-	log.Println("Test storage cleared successfully")
+	slog.Info("Test storage cleared successfully")
 	return nil
 }
 
 func NewTestTenantManager(ctx context.Context) (*storage.TenantManager, error) {
-	return storage.NewTenantManager(ctx, constants.TEST_BASE_SCHEMA_NAME, dsn, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId)
+	infisicalConfig, err := config.LoadTestInfisicalConfig()
+	if err != nil {
+		return nil, err
+	}
+	dbConfig, err := config.LoadTestDatabaseConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	return storage.NewTenantManager(ctx, constants.TEST_BASE_SCHEMA_NAME, dbConfig, infisicalConfig, true)
 }
 
 func SendRequestToServer(server *httptest.Server, method, endpoint, body string, tenantID uuid.UUID) (*http.Response, error) {

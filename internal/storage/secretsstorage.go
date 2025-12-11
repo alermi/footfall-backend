@@ -2,12 +2,13 @@ package storage
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
+	"go-listen/internal/config"
 )
 
 const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
@@ -19,15 +20,15 @@ type SecretsStorage struct {
 	infisicalMutex       sync.Mutex
 }
 
-func NewSecretsStorage(ctx context.Context, infisicalUrl, machineClientId, machineClientSecret, infisicalEnvironment, infisicalProjectId string) (*SecretsStorage, error) {
-	client, err := connectVault(ctx, infisicalUrl, machineClientId, machineClientSecret)
+func NewSecretsStorage(ctx context.Context, cfg config.InfisicalConfig) (*SecretsStorage, error) {
+	client, err := connectVault(ctx, cfg.Url, cfg.MachineClientId, cfg.MachineClientSecret)
 	if err != nil {
 		return nil, err
 	}
 	return &SecretsStorage{
 		infisicalClient:      client,
-		infisicalEnvironment: infisicalEnvironment,
-		infisicalProjectId:   infisicalProjectId,
+		infisicalEnvironment: cfg.Environment,
+		infisicalProjectId:   cfg.ProjectId,
 		infisicalMutex:       sync.Mutex{},
 	}, nil
 }
@@ -40,7 +41,7 @@ func connectVault(ctx context.Context, siteUrl, clientId, clientSecret string) (
 	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
 
 	if err != nil {
-		log.Printf("Authentication failed: %v", err)
+		slog.Error("Authentication failed", "error", err)
 		return nil, err
 	}
 
@@ -72,7 +73,7 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 		Path:        path,
 	})
 	if err != nil {
-		log.Printf("Error listing folders in path %s: %v", path, err)
+		slog.Error("Error listing folders in path", "path", path, "error", err)
 		return nil, err
 	}
 	return folders, nil
@@ -88,10 +89,10 @@ func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
 		Path:        path,
 	})
 	if err != nil {
-		log.Printf("Error deleting folder %s: %v", folderId, err)
+		slog.Error("Error deleting folder", "folderId", folderId, "error", err)
 		return err
 	}
-	log.Printf("Folder %s deleted successfully", folderId)
+	slog.Info("Folder deleted successfully", "folderId", folderId)
 	return nil
 }
 

@@ -9,7 +9,7 @@ import (
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -43,7 +43,7 @@ func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
 	if destroyDeviceErr != nil {
-		log.Println("Error on DestroyDevice: ", destroyDeviceErr)
+		slog.Error("Error on DestroyDevice", "error", destroyDeviceErr)
 		return destroyDeviceErr
 	}
 	return nil
@@ -62,18 +62,18 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol)
 	if err != nil {
-		log.Println("Error on DeviceLogin: ", err)
+		slog.Error("Error on DeviceLogin", "error", err)
 		return err
 	}
 	select {
 	case <-timeoutContext.Done():
-		log.Println("Context timed out while waiting for login response")
+		slog.Warn("Context timed out while waiting for login response")
 		return errors.New("login timed out")
 	case loginResponse := <-loginChannel:
 		// Successfully received login response
-		log.Println("Login response received")
+		slog.Info("Login response received")
 		if loginResponse.err != nil {
-			log.Println("Error in login response: ", loginResponse.err)
+			slog.Error("Error in login response", "error", loginResponse.err)
 			return loginResponse.err
 		}
 		connectionInfo := loginResponse.connectionInfo
@@ -105,7 +105,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 		ch.channelName = channel.Channel
 
 		if ch.channelName != "CH1" {
-			log.Println("WARNING: Channel is not CH1: " + ch.channelName)
+			slog.Warn("Channel is not CH1", "channel_name", ch.channelName)
 		}
 		ch.connectionInfo = &loginResponse.connectionInfo
 
@@ -124,11 +124,10 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-			log.Println("Error parsing main JSON: ", err)
-			log.Println("Failed to parse the param: ", param)
+			slog.Error("Error parsing main JSON", "error", err)
 			return
 		}
-		log.Println("Connection response status: ", connectionResponse.Status)
+		slog.Debug("Connection response status", "status", connectionResponse.Status)
 		switch connectionResponse.Status {
 		case "p2p mode":
 			//TODO: Handle
@@ -159,7 +158,7 @@ func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
 	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
 
 	if logOutErr != nil {
-		log.Println("Error on DeviceLogout: ", logOutErr)
+		slog.Error("Error on DeviceLogout", "error", logOutErr)
 		return logOutErr
 	}
 
@@ -242,7 +241,7 @@ func sendPOSTRequest(ctx context.Context, url string, body string, cookie string
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
 
 	if err != nil {
-		log.Println("error creating POST request:", err)
+		slog.Error("Error creating POST request", "error", err)
 		return nil, err
 	}
 

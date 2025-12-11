@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"go-listen/internal/auth"
-	"log"
+	"log/slog"
 	"net/http"
 )
 
@@ -19,7 +19,7 @@ func WithUserInformation(authService auth.AuthService) func(http.Handler) http.H
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestUser, err := authService.BuildUserAuthInformationFromRequest(r.Context(), r)
 			if err != nil {
-				log.Println("Error building user auth information from request: ", err)
+				slog.Error("Error building user auth information from request", "error", err)
 				WriteHTTPUnauthorizedError(w)
 				return
 			}
@@ -35,12 +35,12 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
 			if err != nil {
-				log.Printf("Error getting user auth information from request context: %v", err)
+				slog.Error("Error getting user auth information from request context", "error", err)
 				WriteHTTPForbiddenError(w)
 				return
 			}
 			if !userAuthInformation.IsSystemAdmin {
-				log.Printf("User %s is not a system admin. Denying access.", userAuthInformation.ClerkUserID)
+				slog.Warn("Non admin user tried to pass WithSystemAdminAuthorization middleware")
 				WriteHTTPForbiddenError(w)
 				return
 			}
@@ -54,7 +54,7 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID string) (bool, error) {
 	userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
 	if err != nil {
-		log.Printf("Error getting user auth information from request context: %v", err)
+		slog.Error("Error getting user auth information from request context", "error", err)
 		return false, errors.New("user access could not be verified")
 	}
 	if userAuthInformation.IsSystemAdmin {

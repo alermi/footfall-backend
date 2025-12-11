@@ -8,7 +8,6 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/testutils"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -21,17 +20,15 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 
-	if err := authService.Initialize(); err != nil {
-		log.Panicf("Error initializing auth service: %v", err)
-	}
-
 	tenantManager, err := testutils.NewTestTenantManager(ctx)
 	if err != nil {
 		t.Fatalf("Error on new test storage connection: %v", err)
 	}
 	devutils.SeedTenants(tenantManager)
 
-	tenantManager.ConnectToExistingTenants()
+	if err := tenantManager.ConnectToExistingTenants(); err != nil {
+		t.Fatalf("Could not connect to existing tenants: %v", err)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	if err := deviceCommunicator.Init(); err != nil {
@@ -46,7 +43,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	authService.BuildUserAuthInformationFromRequestFunc = func(ctx context.Context, r *http.Request) (*auth.UserAuthInformation, error) {
 		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
 	}
-	server := httptest.NewServer(NewServer(deviceCommunicator, authService, tenantManager))
+	server := httptest.NewServer(NewServer(deviceCommunicator, authService, tenantManager, []string{}))
 	defer server.Close()
 
 	det := string(models.DetectionTypePerson)

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -91,7 +91,7 @@ func (am *ActivityManager) FetchMissingCCActivity(ctx context.Context, cameraHan
 	}
 	//TODO: Probably get this context from the caller
 	if err := cameraHandler.Connect(ctx, username, password); err != nil {
-		log.Printf("Error on camera connect: %v", err)
+		slog.Error("Error on camera connect", "error", err, "camera_id", camera.ID, "camera_p2p_id", camera.P2pId)
 		//TODO: Handle
 		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
 		cameraHandler.Disconnect(ctx)
@@ -191,7 +191,7 @@ func (am *ActivityManager) fetchAndStoreMissingCCType(ctx context.Context, camer
 	wg.Wait()
 
 	endTime := time.Now()
-	log.Println("Time taken to fetch data in seconds:", endTime.Sub(startTime).Seconds())
+	slog.Debug("Time taken to fetch data", "duration_seconds", endTime.Sub(startTime).Seconds())
 	if err := am.tenantDB.InsertCameraDailyCrossCounts(fetchResults); err != nil {
 		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, fetchParams.crossType, fetchParams.detectionType, err)
 		allErrors := append([]error{insertError}, fetchErrors...)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/testutils"
-	"log"
+	"log/slog"
 	"os"
 	"testing"
 )
@@ -13,11 +13,13 @@ func TestMain(m *testing.M) {
 	ctx := context.Background()
 	err := testutils.ClearTestStorage(ctx)
 	if err != nil {
-		log.Fatalf("Error on clear test storage: %v", err)
+		slog.Error("Error on clear test storage", "error", err)
+		os.Exit(1)
 	}
 	err = testutils.InitializeTestStorage(ctx)
 	if err != nil {
-		log.Fatalf("Error on initialize test storage: %v", err)
+		slog.Error("Error on initialize test storage", "error", err)
+		os.Exit(1)
 	}
 	exitCode := m.Run()
 
@@ -28,7 +30,7 @@ func TestMain(m *testing.M) {
 
 	err = testutils.ClearTestStorage(ctx)
 	if err != nil {
-		log.Fatalf("Error on clear test storage: %v", err)
+		slog.Error("Error on clear test storage", "error", err)
 	}
 	os.Exit(exitCode)
 }

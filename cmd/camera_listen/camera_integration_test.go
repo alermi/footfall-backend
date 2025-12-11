@@ -4,28 +4,26 @@ import (
 	"context"
 	"fmt"
 	"go-listen/internal/cameraactivity"
+	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
-	"os"
-	"strconv"
 	"testing"
 	"time"
 )
 
 func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	port1IntValue, _ := strconv.Atoi(port1)
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
 	camera := models.Camera{
 		ID:               1,
-		P2pId:            id1,
-		Port:             port1IntValue,
+		P2pId:            testConfig.P2PId1,
+		Port:             testConfig.Port1,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -43,7 +41,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		}
 		t.Log("Camera destroyed")
 	}()
-	if err := cameraHandler.Connect(ctx, username1, password1); err != nil {
+	if err := cameraHandler.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
 	t.Log("Camera connected")
@@ -57,25 +55,18 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 }
 
 func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
-	username2, _ := os.LookupEnv("TEST_USERNAME_2")
-	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
-	port2, _ := os.LookupEnv("TEST_PORT_2")
-
-	port1IntValue, _ := strconv.Atoi(port1)
-	port2IntValue, _ := strconv.Atoi(port2)
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
 	camera1 := models.Camera{
 		ID:               1,
-		P2pId:            id1,
-		Port:             port1IntValue,
+		P2pId:            testConfig.P2PId1,
+		Port:             testConfig.Port1,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -83,8 +74,8 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	}
 	camera2 := models.Camera{
 		ID:               2,
-		P2pId:            id2,
-		Port:             port2IntValue,
+		P2pId:            testConfig.P2PId2,
+		Port:             testConfig.Port2,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -113,7 +104,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 1")
-		if err := cameraHandler1.Connect(ctx, username1, password1); err != nil {
+		if err := cameraHandler1.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return
@@ -144,7 +135,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 2")
-		if err := cameraHandler2.Connect(ctx, username2, password2); err != nil {
+		if err := cameraHandler2.Connect(ctx, testConfig.Username2, testConfig.Password2); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return

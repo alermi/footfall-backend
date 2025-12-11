@@ -6,7 +6,7 @@ import (
 	"go-listen/external/rssdkadapter"
 	"go-listen/internal/cameraactivity"
 	"go-listen/internal/constants"
-	"log"
+	"log/slog"
 	"runtime/debug"
 	"sync"
 )
@@ -123,7 +123,7 @@ func (_ *SDKWrapper) IsInitialized() bool {
 func (w *SDKWrapper) Init() error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("InitSDK called")
+	slog.Info("InitSDK called")
 	if isSDKInitialized {
 		return errors.New("sdk already initialized")
 	}
@@ -139,7 +139,7 @@ func (w *SDKWrapper) Init() error {
 func (_ *SDKWrapper) Uninit() error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("UninitSDK called")
+	slog.Info("UninitSDK called")
 	if !isSDKInitialized {
 		return errors.New("sdk is not initialized")
 	}
@@ -163,43 +163,43 @@ func (_ *SDKWrapper) Uninit() error {
 func (_ *SDKWrapper) CreateDevice(ctx context.Context) (uintptr, error) {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("CreateDevice called")
+	slog.Info("CreateDevice called")
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_CREATE_DEVICE_CALL_TIMEOUT)
 	defer cancel()
 
 	deviceId, err := createDeviceTimeoutHelper(timeoutContext, getCreateDeviceFunction())
 	if err != nil {
-		log.Println("Error on CreateDevice:", err)
+		slog.Error("Error on CreateDevice", "error", err)
 		return 0, err
 	}
-	log.Println("CreateDevice successful, deviceId:", deviceId)
+	slog.Info("CreateDevice successful", "deviceId", deviceId)
 	return deviceId, nil
 }
 
 func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("DestroyDevice called for deviceId:", deviceId)
+	slog.Info("DestroyDevice called", "deviceId", deviceId)
 
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_DESTROY_DEVICE_CALL_TIMEOUT)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getDestroyDeviceFunction(deviceId))
 	if err != nil {
-		log.Println("Error on DestroyDevice:", err)
+		slog.Error("Error on DestroyDevice", "deviceId", deviceId, "error", err)
 		return err
 	}
-	log.Println("DestroyDevice successful")
+	slog.Info("DestroyDevice successful", "deviceId", deviceId)
 	return nil
 }
 
 func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("DeviceLogin called for deviceId:", deviceId)
+	slog.Info("DeviceLogin called", "deviceId", deviceId)
 	if adapterCallbacks[deviceId] != nil {
 		//TODO: Check if the device is actually logged in. We might have gotten logged out in the meantime.
-		log.Println("Device callback is not nil on login call. Deleting the callback.")
+		slog.Warn("Device callback is not nil on login call. Deleting the callback.", "deviceId", deviceId)
 		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
 		adapterCallbacks[deviceId] = nil
 	}
@@ -210,33 +210,33 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 
 	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, adapterCallbacks[deviceId], ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, deviceId))
 	if err != nil {
-		log.Println("Error on DeviceLogin:", err)
+		slog.Error("Error on DeviceLogin", "deviceId", deviceId, "error", err)
 		return err
 
 	}
-	log.Println("DeviceLogin called successfully")
+	slog.Info("DeviceLogin called successfully", "deviceId", deviceId)
 	return nil
 }
 
 func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
-	log.Println("DeviceLogout called for deviceId:", deviceId)
+	slog.Info("DeviceLogout called", "deviceId", deviceId)
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_LOGOUT_CALL_TIMEOUT)
 	defer cancel()
 
 	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
-		log.Println("adaptercallback is not nil. Deleting it.")
+		slog.Warn("adapter callback is not nil. Deleting it.", "deviceId", deviceId)
 		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
 		adapterCallbacks[deviceId] = nil
 	}
 	if err != nil {
-		log.Println("Error on DeviceLogout:", err)
+		slog.Error("Error on DeviceLogout", "deviceId", deviceId, "error", err)
 		return err
 	}
-	log.Println("DeviceLogout called successfully")
+	slog.Info("DeviceLogout called successfully", "deviceId", deviceId)
 	return nil
 }
 
@@ -278,8 +278,7 @@ func timeoutHelper(ctx context.Context, funcToCall func() error) error {
 	go func() {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("panic recovered in timeoutHelper goroutine: %v", rec)
-				log.Println(string(debug.Stack()))
+				slog.Error("panic recovered in timeoutHelper goroutine", "panic", rec, "stack", string(debug.Stack()))
 				errorChan <- errors.New("panic recovered in timeoutHelper goroutine")
 			}
 		}()
@@ -303,8 +302,7 @@ func createDeviceTimeoutHelper(ctx context.Context, funcToCall func() (uintptr, 
 	go func() {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("panic recovered in createDeviceTimeoutHelper goroutine: %v", rec)
-				log.Println(string(debug.Stack()))
+				slog.Error("panic recovered in createDeviceTimeoutHelper goroutine", "panic", rec, "stack", string(debug.Stack()))
 				resultChan <- result{deviceId: 0, err: errors.New("panic recovered in createDeviceTimeoutHelper goroutine")}
 			}
 		}()

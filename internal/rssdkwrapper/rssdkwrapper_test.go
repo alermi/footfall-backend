@@ -6,19 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/cameraactivity"
-	"os"
-	"strconv"
+	"go-listen/internal/config"
 	"testing"
 	"time"
 )
 
 func TestSingleCameraEndToEnd(t *testing.T) {
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	port1IntValue, _ := strconv.Atoi(port1)
-
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 	deviceCommunicator := &SDKWrapper{}
 	deviceCommunicator.Init()
 
@@ -35,7 +32,7 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 
@@ -55,19 +52,10 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 }
 
 func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
-
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
-	username2, _ := os.LookupEnv("TEST_USERNAME_2")
-	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
-	port2, _ := os.LookupEnv("TEST_PORT_2")
-
-	port1IntValue, _ := strconv.Atoi(port1)
-	port2IntValue, _ := strconv.Atoi(port2)
-
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 	deviceCommunicator := &SDKWrapper{}
 	deviceCommunicator.Init()
 
@@ -99,10 +87,10 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 1: %v", err)
 	}
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, id2, port2IntValue, username2, password2, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, testConfig.P2PId2, testConfig.Port2, testConfig.Username2, testConfig.Password2, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 2: %v", err)
 	}
 
@@ -130,12 +118,10 @@ func TestSingleCameraSingleDeviceMultipleConcurrentLogins(t *testing.T) {
 }
 
 func TestSingleDeviceMultipleLogouts(t *testing.T) {
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	port1IntValue, _ := strconv.Atoi(port1)
-
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 	deviceCommunicator := &SDKWrapper{}
 	deviceCommunicator.Init()
 
@@ -153,7 +139,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 

@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/cameraactivity"
+	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
-	"os"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -160,25 +159,18 @@ func TestInterleavedScenarios(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping TestInterleavedScenarios in short mode")
 	}
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-	id2, _ := os.LookupEnv("TEST_P2P_ID_2")
-	username2, _ := os.LookupEnv("TEST_USERNAME_2")
-	password2, _ := os.LookupEnv("TEST_PASSWORD_2")
-	port2, _ := os.LookupEnv("TEST_PORT_2")
-
-	port1IntValue, _ := strconv.Atoi(port1)
-	port2IntValue, _ := strconv.Atoi(port2)
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
 	camera1 := models.Camera{
 		ID:               1,
-		P2pId:            id1,
-		Port:             port1IntValue,
+		P2pId:            testConfig.P2PId1,
+		Port:             testConfig.Port1,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -186,8 +178,8 @@ func TestInterleavedScenarios(t *testing.T) {
 	}
 	camera2 := models.Camera{
 		ID:               2,
-		P2pId:            id2,
-		Port:             port2IntValue,
+		P2pId:            testConfig.P2PId2,
+		Port:             testConfig.Port2,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -197,10 +189,10 @@ func TestInterleavedScenarios(t *testing.T) {
 	scenarios := produceInterleavedProgressToNextStateArrays()
 	for i, currScenario := range scenarios {
 		t.Run(fmt.Sprintf("scenario-%d: %v", i+1, currScenario), func(t *testing.T) {
-			lifecycle1 := NewCameraActivityLifecycle(camera1, username1, password1, deviceCommunicator, ctx, t)
+			lifecycle1 := NewCameraActivityLifecycle(camera1, testConfig.Username1, testConfig.Password1, deviceCommunicator, ctx, t)
 			defer lifecycle1.CleanUp()
 
-			lifecycle2 := NewCameraActivityLifecycle(camera2, username2, password2, deviceCommunicator, ctx, t)
+			lifecycle2 := NewCameraActivityLifecycle(camera2, testConfig.Username2, testConfig.Password2, deviceCommunicator, ctx, t)
 			defer lifecycle2.CleanUp()
 
 			for j := range currScenario {

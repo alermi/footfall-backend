@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"go-listen/internal/cameraactivity"
+	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"io"
-	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -87,26 +86,24 @@ func (m *mockTenantSecretsStorage) SetCameraCredentials(p2pId, username, passwor
 }
 
 func TestLargeDateRangeFetch(t *testing.T) {
-	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
-	username1, _ := os.LookupEnv("TEST_USERNAME_1")
-	password1, _ := os.LookupEnv("TEST_PASSWORD_1")
-	port1, _ := os.LookupEnv("TEST_PORT_1")
-
-	port1IntValue, _ := strconv.Atoi(port1)
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
 
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	mockStore := NewMockTenantStorage()
 	mockSecretsStore := NewMockTenantSecretsStorage()
-	mockSecretsStore.SetCameraCredentials(id1, username1, password1)
+	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
 	activityManager := NewActivityManager(mockStore, mockSecretsStore)
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	testCameraId := uint(1)
 	deviceCommunicator.Init()
 	camera := &models.Camera{
 		ID:               testCameraId,
-		P2pId:            id1,
-		Port:             port1IntValue,
+		P2pId:            testConfig.P2PId1,
+		Port:             testConfig.Port1,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",

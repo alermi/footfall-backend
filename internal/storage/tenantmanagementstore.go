@@ -23,11 +23,11 @@ type TenantManagementStore struct {
 }
 
 func NewTenantManagementStore(db BaseDB, tenantManagementSchemaName string) (*TenantManagementStore, error) {
+	if db.DB == nil {
+		return nil, errors.New("db is nil")
+	}
 	//TODO: Validate base schema name
-	return &TenantManagementStore{
-		db:                         db,
-		tenantManagementSchemaName: tenantManagementSchemaName,
-	}, nil
+	return &TenantManagementStore{db: db, tenantManagementSchemaName: tenantManagementSchemaName}, nil
 }
 
 func (t *TenantManagementStore) WithTenantManagementTx(ctx context.Context, fn func(tx TenantManagementTx) error) error {

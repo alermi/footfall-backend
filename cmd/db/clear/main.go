@@ -47,6 +47,7 @@ func main() {
 		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
+	defer storageLayer.Close()
 
 	serviceLayer, err := service.BootstrapServiceLayer(context.Background(), service.ServiceDependencies{
 		TenantManagementRepository: storageLayer.TenantManagementRepository,

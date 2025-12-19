@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
@@ -19,6 +20,7 @@ type StorageDependencies struct {
 }
 
 type StorageLayer struct {
+	sqlDB                      *sql.DB
 	BaseStore                  *BaseStore
 	TenantStore                *TenantStore
 	TenantRepository           *TenantRepository
@@ -26,6 +28,10 @@ type StorageLayer struct {
 	TenantManagementRepository *TenantManagementRepository
 	SchemaManager              *SchemaManager
 	SecretsStorage             *SecretsStorage
+}
+
+func (s *StorageLayer) Close() error {
+	return s.sqlDB.Close()
 }
 
 func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (StorageLayer, error) {
@@ -75,6 +81,7 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	}
 
 	return StorageLayer{
+		sqlDB:                      sqlDB,
 		BaseStore:                  baseStore,
 		TenantStore:                tenantStore,
 		TenantRepository:           tenantRepository,

@@ -123,7 +123,10 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		t.Fatalf("could not create a new camera activity client: %v", err)
 	}
 	defer cameraHandler.DestroyDevice(ctx)
-	activityService.FillMissingCCActivity(ctx, testCameraId, cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	if err != nil {
+		t.Fatalf("could not fill missing activity: %v", err)
+	}
 
 	byCamera := mockActivityRepository.existingCounts[testCameraId]
 	if byCamera == nil {

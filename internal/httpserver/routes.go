@@ -481,20 +481,6 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return
 		}
 
-		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
-		if err != nil {
-			slog.Error("Error fetching camera", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera")
-			return
-		}
-
-		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera.CameraConnectionConfig, deviceCommunicator)
-		if err != nil {
-			slog.Error("Could not create a camera activity client", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not create a camera activity client")
-			return
-		}
-		defer cameraHandler.DestroyDevice(r.Context())
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {
 			slog.Warn("Error parsing start_date", "error", err)

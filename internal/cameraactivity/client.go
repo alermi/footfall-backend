@@ -249,5 +249,8 @@ func sendPOSTRequest(ctx context.Context, url string, body string, cookie string
 	request.Header.Add("X-csrftoken", token)
 	request.Header.Add("Content-Type", "application/json")
 
-	return http.DefaultClient.Do(request)
+	httpClient := &http.Client{
+		Timeout: constants.HTTP_CLIENT_TIMEOUT,
+	}
+	return httpClient.Do(request)
 }

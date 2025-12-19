@@ -15,4 +15,6 @@ const (
 	SDK_LOGOUT_CALL_TIMEOUT         = 10 * time.Second
 	SDK_CREATE_DEVICE_CALL_TIMEOUT  = 10 * time.Second
 	SDK_DESTROY_DEVICE_CALL_TIMEOUT = 10 * time.Second
+
+	HTTP_CLIENT_TIMEOUT = 10 * time.Second
 )

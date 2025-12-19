@@ -4,6 +4,7 @@ import (
 	"context"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
@@ -24,25 +25,50 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, false)
+	appConfig, err := config.LoadAppConfig()
 	if err != nil {
-		slog.Error("error on tenant manager initialization", "error", err)
+		slog.Error("Failed to load app config", "error", err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+		DBConfig:                   dbConfig,
+		AppConfig:                  appConfig,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
 
-	if err := tenantManager.ConnectToExistingTenants(); err != nil {
-		slog.Error("Could not connect to existing tenants", "error", err)
+	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
 
-	tenantConnections := tenantManager.GetAllTenantConnections()
-	for _, tenantConnection := range tenantConnections {
-		err := tenantConnection.TenantDB.MigrateDB()
+	allTenants, err := serviceLayer.TenantManagementService.GetAllTenants(ctx)
+	if err != nil {
+		slog.Error("Error on get all tenants", "error", err)
+		os.Exit(1)
+	}
+
+	for _, tenant := range allTenants {
+		err := serviceLayer.TenantManagementService.MigrateTenantSchema(ctx, tenant.ID)
 		if err != nil {
-			slog.Error("Error on migrate DB for tenant", "tenant_id", tenantConnection.TenantId.String(), "error", err)
+			slog.Error("Error on migrate DB for tenant", "tenant_id", tenant.ID.String(), "error", err)
 			os.Exit(1)
 		}
-		slog.Info("Tenant migrated successfully", "tenant_id", tenantConnection.TenantId.String())
+		slog.Info("Tenant migrated successfully", "tenant_id", tenant.ID.String())
 	}
 	slog.Info("Tenant schemas migrated successfully")
 }

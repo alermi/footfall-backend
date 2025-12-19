@@ -6,6 +6,27 @@ import (
 	"github.com/google/uuid"
 )
 
+type TenantSecrets interface {
+	StoreCameraCredentials(p2pId, username, password string) error
+	GetCameraCredentials(p2pId string) (string, string, error)
+}
+
+type TenantSecretsFactory interface {
+	ForTenant(tenantID uuid.UUID) (TenantSecrets, error)
+}
+
+type TenantSecretsStorageFactory struct {
+	secretsStorage *SecretsStorage
+}
+
+func NewTenantSecretsStorageFactory(secretsStorage *SecretsStorage) TenantSecretsFactory {
+	return &TenantSecretsStorageFactory{secretsStorage: secretsStorage}
+}
+
+func (f *TenantSecretsStorageFactory) ForTenant(tenantID uuid.UUID) (TenantSecrets, error) {
+	return NewTenantSecretsStorage(f.secretsStorage, tenantID)
+}
+
 type TenantSecretsStorage struct {
 	secretsStorage *SecretsStorage
 	TenantId       uuid.UUID

@@ -1,4 +1,4 @@
-package activitymanager
+package service
 
 import (
 	"go-listen/internal/rssdkwrapper"

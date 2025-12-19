@@ -3,8 +3,9 @@ package constants
 import "time"
 
 const (
-	BASE_SCHEMA_NAME = "base"
-	TENANT_ID_HEADER = "X-Tenant-ID"
+	BASE_SCHEMA_NAME     = "base"
+	TENANT_ID_HEADER     = "X-Tenant-ID"
+	TENANT_SCHEMA_PREFIX = "tenant_"
 
 	HOURS_IN_DAY = 24
 

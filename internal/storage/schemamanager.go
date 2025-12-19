@@ -3,11 +3,9 @@ package storage
 import (
 	"fmt"
 	"log/slog"
-	"time"
 
 	"errors"
 
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
@@ -21,25 +19,13 @@ type SchemaManager struct {
 	devMode bool
 }
 
-// TODO: Adjust these settings for only schema edits
-func NewSchemaManager(dsn string, devMode bool) (*SchemaManager, error) {
-	db, err := gorm.Open(postgres.Open(dsn))
-	if err != nil {
-		return nil, err
-	}
-	sqlDB, err := db.DB()
+//TODO: Pass in context to the db operations here
 
-	if err != nil {
-		return nil, err
-	}
-	//TODO: Revisit this number, now that we have a connection for each tenant/schema
-	sqlDB.SetMaxIdleConns(10)
-	sqlDB.SetMaxOpenConns(50)
-	//TODO: Figure out if the app dies after 5 minutes
-	sqlDB.SetConnMaxLifetime(5 * time.Minute)
+// TODO: Adjust these settings for only schema edits
+func NewSchemaManager(baseDB SQLExecutor, devMode bool) (*SchemaManager, error) {
 
 	return &SchemaManager{
-		db:      db,
+		db:      baseDB,
 		devMode: devMode,
 	}, nil
 }
@@ -55,7 +41,7 @@ func (s *SchemaManager) CheckSchemaExists(schemaName string) (bool, error) {
 }
 
 // This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
-func (s *SchemaManager) createSchema(schemaName string) error {
+func (s *SchemaManager) CreateSchema(schemaName string) error {
 	// Check if the schema already exists
 	exists, err := s.CheckSchemaExists(schemaName)
 	if err != nil {
@@ -69,7 +55,7 @@ func (s *SchemaManager) createSchema(schemaName string) error {
 	// Create the schema
 	slog.Info("Creating schema", "schema", schemaName)
 	//TODO: Make sure this is sanitized
-	if err := s.db.Exec(fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS "%s"`, schemaName)).Error; err != nil {
+	if err := s.db.Exec(fmt.Sprintf(`CREATE SCHEMA "%s"`, schemaName)).Error; err != nil {
 		slog.Error("Failed to create schema", "error", err)
 		return err
 	}
@@ -99,7 +85,7 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 	return nil
 }
 
-func (s *SchemaManager) getAllSchemas() ([]string, error) {
+func (s *SchemaManager) GetAllSchemas() ([]string, error) {
 	var schemas []string
 	if err := s.db.Raw(`SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog', 'information_schema', 'pg_toast')`).Scan(&schemas).Error; err != nil {
 		slog.Error("Error getting all schemas", "error", err)

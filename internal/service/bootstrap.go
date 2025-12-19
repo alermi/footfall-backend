@@ -1,0 +1,55 @@
+package service
+
+import (
+	"context"
+	"go-listen/internal/cameraactivity"
+	"go-listen/internal/storage"
+)
+
+type ServiceDependencies struct {
+	TenantStore                *storage.TenantStore
+	TenantRepository           *storage.TenantRepository
+	TenantManagementStore      *storage.TenantManagementStore
+	TenantManagementRepository *storage.TenantManagementRepository
+	SchemaManager              *storage.SchemaManager
+	SecretsStorage             *storage.SecretsStorage
+	DeviceCommunicator         cameraactivity.DeviceCommunicator
+}
+
+type ServiceLayer struct {
+	TenantServiceFactory    *TenantServiceFactory
+	TenantManagementService *TenantManagementService
+}
+
+func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
+	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository, deps.TenantManagementStore, deps.SecretsStorage, deps.SchemaManager, deps.TenantRepository, deps.TenantStore)
+	tenantSecretsFactory := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
+	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.DeviceCommunicator)
+
+	return ServiceLayer{
+		TenantServiceFactory:    tenantServiceFactory,
+		TenantManagementService: tenantManagementService,
+	}, nil
+}
+
+func InitializeTestTenantManagementSchema(ctx context.Context) error {
+	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
+	if err != nil {
+		return err
+	}
+
+	testServiceLayer, err := BootstrapServiceLayer(ctx, ServiceDependencies{
+		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
+		TenantManagementStore:      testStorageLayer.TenantManagementStore,
+		SecretsStorage:             testStorageLayer.SecretsStorage,
+		SchemaManager:              testStorageLayer.SchemaManager,
+		TenantRepository:           testStorageLayer.TenantRepository,
+		TenantStore:                testStorageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+	if err != nil {
+		return err
+	}
+
+	return testServiceLayer.TenantManagementService.InitializeTenantManagementSchema(ctx)
+}

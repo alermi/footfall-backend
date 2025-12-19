@@ -1,4 +1,4 @@
-package activitymanager
+package service
 
 import (
 	"context"
@@ -7,24 +7,32 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
+	"go-listen/internal/storage"
 	"io"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/google/uuid"
 )
 
-type mockTenantStorage struct {
+type mockTenantStore struct{}
+
+func (ts *mockTenantStore) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn func(tx storage.TenantTx) error) error {
+	return fn(storage.TenantTx{})
+}
+
+type mockActivityRepository struct {
 	existingCounts map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32
 }
 
-func NewMockTenantStorage() *mockTenantStorage {
-	return &mockTenantStorage{
+func NewMockActivityRepository() *mockActivityRepository {
+	return &mockActivityRepository{
 		existingCounts: map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32{},
 	}
 }
 
-func (m *mockTenantStorage) InsertCameraDailyCrossCounts(data []*models.CameraDailyCrossCount) error {
+func (m *mockActivityRepository) InsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error {
 	for _, d := range data {
 		if d == nil {
 			continue
@@ -43,9 +51,9 @@ func (m *mockTenantStorage) InsertCameraDailyCrossCounts(data []*models.CameraDa
 	return nil
 }
 
-func (m *mockTenantStorage) GetCameraDailyCrossCountsInRange(camera *models.Camera, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	var res []models.CameraDailyCrossCount
-	byCamera := m.existingCounts[camera.ID]
+	byCamera := m.existingCounts[cameraID]
 	if byCamera == nil {
 		return res, nil
 	}
@@ -90,16 +98,18 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
-
+	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator.Init()
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
-	mockStore := NewMockTenantStorage()
+	ctx := context.Background()
+
 	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockActivityRepository := NewMockActivityRepository()
 	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
-	activityManager := NewActivityManager(mockStore, mockSecretsStore)
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
+
 	testCameraId := uint(1)
-	deviceCommunicator.Init()
 	camera := &models.Camera{
 		ID:               testCameraId,
 		P2pId:            testConfig.P2PId1,
@@ -109,15 +119,14 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	ctx := context.Background()
 	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
 	if err != nil {
 		t.Fatalf("could not create a new camera activity client: %v", err)
 	}
 	defer cameraHandler.DestroyDevice(ctx)
-	activityManager.FetchMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	activityService.FillMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
-	byCamera := mockStore.existingCounts[testCameraId]
+	byCamera := mockActivityRepository.existingCounts[testCameraId]
 	if byCamera == nil {
 		t.Fatalf("Expected stored counts for camera %d, found none", testCameraId)
 	}
@@ -176,21 +185,22 @@ func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civi
 func TestFetchWithEOFRetry(t *testing.T) {
 	startDate := civil.Date{Year: 2025, Month: 9, Day: 2}
 	endDate := civil.Date{Year: 2025, Month: 9, Day: 9} // exclusive
+	ctx := context.Background()
 
-	mockStore := NewMockTenantStorage()
 	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockActivityRepository := NewMockActivityRepository()
+	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
+
 	cam := models.Camera{ID: 1, P2pId: "p2p", Port: 0}
 	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
-	am := NewActivityManager(mockStore, mockSecretsStore)
 
 	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
 
-	ctx := context.Background()
-	if err := am.FetchMissingCCActivity(ctx, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
+	if err := activityService.FillMissingCCActivity(ctx, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	byCamera := mockStore.existingCounts[cam.ID]
+	byCamera := mockActivityRepository.existingCounts[cam.ID]
 	if byCamera == nil {
 		t.Fatalf("no data stored for camera")
 	}

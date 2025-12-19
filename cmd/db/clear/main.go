@@ -5,6 +5,7 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
@@ -36,13 +37,33 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, appConfig.DevMode)
+	storageLayer, err := storage.BootstrapStorageLayer(context.Background(), storage.StorageDependencies{
+		DBConfig:                   dbConfig,
+		AppConfig:                  appConfig,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+	})
 	if err != nil {
-		slog.Error("error on tenant manager initialization", "error", err)
+		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
-	devutils.RemoveBaseSchema(tenantManager)
-	devutils.RemoveAllTenantSecretFolders(tenantManager.SecretsStorage)
-	devutils.RemoveAllTenantSchemas(tenantManager)
+
+	serviceLayer, err := service.BootstrapServiceLayer(context.Background(), service.ServiceDependencies{
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap service", "error", err)
+		os.Exit(1)
+	}
+
+	devutils.RemoveAllTenantSecretFolders(storageLayer.SecretsStorage)
+	devutils.RemoveAllTenantSchemas(serviceLayer.TenantManagementService, storageLayer.SchemaManager)
+	devutils.RemoveTenantManagementSchema(storageLayer.SchemaManager, storageLayer.TenantManagementStore)
 	slog.Info("Database cleared")
 }

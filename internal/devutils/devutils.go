@@ -1,71 +1,67 @@
 package devutils
 
 import (
+	"context"
+	"fmt"
 	"go-listen/internal/config"
-	"go-listen/internal/models"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 )
 
-func SeedTenants(tenantManager *storage.TenantManager) {
+func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) error {
 	slog.Info("Seeding database...")
 
 	testConfig, err := config.LoadTestConfig()
 	if err != nil {
-		slog.Error("Failed to load test config", "error", err)
-		return
+		return fmt.Errorf("failed to load test config: %v", err)
 	}
 
-	tenant1, err := tenantManager.InitializeTenant("Tenant 1")
+	tenant1, err := tenantManagementService.InitializeTenant(ctx, "Tenant 1")
 
 	if err != nil {
-		slog.Error("Error on initialize tenant 1", "error", err)
-		return
+		return fmt.Errorf("error on initialize tenant 1: %v", err)
 	}
 
-	tenant2, err := tenantManager.InitializeTenant("Tenant 2")
+	tenant2, err := tenantManagementService.InitializeTenant(ctx, "Tenant 2")
 	if err != nil {
-		slog.Error("Error on initialize tenant 2", "error", err)
-		return
+		return fmt.Errorf("error on initialize tenant 2: %v", err)
 	}
 
 	tenantId1 := tenant1.ID
 	tenantId2 := tenant2.ID
 
-	if err := tenantManager.Tenants.SetClerkOrgID(tenantId1, testConfig.ClerkOrg1ID); err != nil {
-		slog.Error("Error setting ClerkOrgID for tenant 1", "error", err)
-		return
+	if err := tenantManagementService.SetClerkOrgID(ctx, tenantId1, testConfig.ClerkOrg1ID); err != nil {
+		return fmt.Errorf("error setting ClerkOrgID for tenant 1: %v", err)
 	}
-	if err := tenantManager.Tenants.SetClerkOrgID(tenantId2, testConfig.ClerkOrg2ID); err != nil {
-		slog.Error("Error setting ClerkOrgID for tenant 2", "error", err)
-		return
-	}
-	tenant1Storage, err := tenantManager.GetTenantConnection(tenantId1)
-	if err != nil {
-		slog.Error("Error on get tenant 1 connection", "error", err)
-		return
-	}
-	tenant2Storage, err := tenantManager.GetTenantConnection(tenantId2)
-	if err != nil {
-		slog.Error("Error on get tenant 2 connection", "error", err)
-		return
+	if err := tenantManagementService.SetClerkOrgID(ctx, tenantId2, testConfig.ClerkOrg2ID); err != nil {
+		return fmt.Errorf("error setting ClerkOrgID for tenant 2: %v", err)
 	}
 
 	port1IntValue := testConfig.Port1
 	port2IntValue := testConfig.Port2
 
-	org1Grouping1 := &models.CameraGrouping{
-		Name: "Org 1 Building 1",
+	tenant1Service, err := tenantServiceFactory.ForTenant(tenantId1)
+	if err != nil {
+		return fmt.Errorf("error on get tenant 1 service: %v", err)
 	}
-	org2Grouping1 := &models.CameraGrouping{
-		Name: "Org 2 Building 1",
+	tenant2Service, err := tenantServiceFactory.ForTenant(tenantId2)
+	if err != nil {
+		return fmt.Errorf("error on get tenant 2 service: %v", err)
+	}
+	org1Grouping1, err := tenant1Service.CreateCameraGrouping(ctx, "Org 1 Building 1")
+	if err != nil {
+		return fmt.Errorf("error on create camera grouping for tenant 1: %v", err)
+	}
+	org2Grouping1, err := tenant2Service.CreateCameraGrouping(ctx, "Org 2 Building 1")
+	if err != nil {
+		return fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
 	}
 
-	tenant1Storage.TenantDB.InsertCameraGrouping(org1Grouping1)
-
-	tenant2Storage.TenantDB.InsertCameraGrouping(org2Grouping1)
-
-	tenant1Storage.TenantDB.InsertCamera(&models.Camera{
+	err = tenant1Service.CreateCamera(ctx, service.CameraCredentials{
+		Username: testConfig.Username1,
+		Password: testConfig.Password1,
+	}, service.CameraConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
@@ -73,9 +69,14 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	})
-
-	tenant2Storage.TenantDB.InsertCamera(&models.Camera{
+	}, false)
+	if err != nil {
+		return fmt.Errorf("error on create camera for tenant 1: %v", err)
+	}
+	err = tenant2Service.CreateCamera(ctx, service.CameraCredentials{
+		Username: testConfig.Username2,
+		Password: testConfig.Password2,
+	}, service.CameraConfig{
 		P2pId:            testConfig.P2PId2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
@@ -83,29 +84,17 @@ func SeedTenants(tenantManager *storage.TenantManager) {
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	})
-	slog.Info("Database seeded successfully.")
-	slog.Info("Seeding vault...")
-
-	if err := tenant1Storage.TenantSecrets.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1); err != nil {
-		slog.Error("Error while seeding vault", "error", err)
+	}, false)
+	if err != nil {
+		return fmt.Errorf("error on create camera for tenant 2: %v", err)
 	}
-	if err := tenant2Storage.TenantSecrets.StoreCameraCredentials(testConfig.P2PId2, testConfig.Username2, testConfig.Password2); err != nil {
-		slog.Error("Error while seeding vault", "error", err)
-	}
-
-	slog.Info("Vault seeded successfully.")
-
-	//Remove the connection to reset to the initial state. Let the main function create the connection
-	slog.Info("Removing org connections...")
-	tenantManager.RemoveAllTenantConnections()
-	slog.Info("Org connections removed.")
+	return nil
 }
 
-func RemoveBaseSchema(tenantManager *storage.TenantManager) {
-	mainSchemaName := tenantManager.Tenants.TenantManagementSchemaName
+func RemoveTenantManagementSchema(schemaManager *storage.SchemaManager, tenantManagementStore *storage.TenantManagementStore) {
+	mainSchemaName := tenantManagementStore.GetTenantManagementSchemaName()
 	slog.Info("Removing base schema", "schema", mainSchemaName)
-	schemaExists, err := tenantManager.SchemaManager.CheckSchemaExists(mainSchemaName)
+	schemaExists, err := schemaManager.CheckSchemaExists(mainSchemaName)
 	if err != nil {
 		slog.Error("Error on check schema exists", "error", err)
 		panic(err)
@@ -114,7 +103,7 @@ func RemoveBaseSchema(tenantManager *storage.TenantManager) {
 		slog.Info("Schema does not exist. Nothing to remove.", "schema", mainSchemaName)
 		return
 	}
-	err = tenantManager.SchemaManager.DeleteSchema(mainSchemaName)
+	err = schemaManager.DeleteSchema(mainSchemaName)
 	if err != nil {
 		slog.Error("Error on delete schema", "error", err)
 		panic(err)
@@ -123,15 +112,15 @@ func RemoveBaseSchema(tenantManager *storage.TenantManager) {
 }
 
 // TODO: Remove this function
-func RemoveAllTenantSchemas(tenantManager *storage.TenantManager) {
-	tenantSchemas, err := tenantManager.GetAllTenantSchemas()
+func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) {
+	tenantSchemas, err := tenantManagementService.GetAllTenantSchemas()
 	if err != nil {
 		slog.Error("Error on get all tenant schemas", "error", err)
 		panic(err)
 	}
 
 	for _, schema := range tenantSchemas {
-		err = tenantManager.SchemaManager.DeleteSchema(schema)
+		err = schemaManager.DeleteSchema(schema)
 		if err != nil {
 			slog.Error("Error on delete schema", "error", err)
 			panic(err)

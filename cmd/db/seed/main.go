@@ -5,6 +5,7 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
@@ -37,10 +38,33 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, appConfig.DevMode)
+	ctx := context.Background()
+	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+		DBConfig:                   dbConfig,
+		AppConfig:                  appConfig,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+	})
 	if err != nil {
-		slog.Error("error on tenant manager initialization", "error", err)
+		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
-	devutils.SeedTenants(tenantManager)
+
+	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap service", "error", err)
+		os.Exit(1)
+	}
+	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory); err != nil {
+		slog.Error("Error on seed tenants", "error", err)
+		os.Exit(1)
+	}
 }

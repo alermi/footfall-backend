@@ -4,6 +4,7 @@ import (
 	"context"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
@@ -22,13 +23,38 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, false)
+	appConfig, err := config.LoadAppConfig()
 	if err != nil {
-		slog.Error("error on tenant manager initialization", "error", err)
+		slog.Error("Failed to load app config", "error", err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+		DBConfig:                   dbConfig,
+		AppConfig:                  appConfig,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
 
-	exists, err := tenantManager.SchemaManager.CheckSchemaExists(constants.BASE_SCHEMA_NAME)
+	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap service", "error", err)
+		os.Exit(1)
+	}
+
+	exists, err := storageLayer.SchemaManager.CheckSchemaExists(constants.BASE_SCHEMA_NAME)
 	if err != nil {
 		slog.Error("Error on check schema exists", "error", err)
 		os.Exit(1)
@@ -39,7 +65,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	err = tenantManager.CreateTenantManagementSchema()
+	err = serviceLayer.TenantManagementService.InitializeTenantManagementSchema(ctx)
 	if err != nil {
 		slog.Error("Error on create base schema", "error", err)
 		os.Exit(1)

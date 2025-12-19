@@ -2,9 +2,10 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"go-listen/internal/auth"
 	"go-listen/internal/constants"
-	"go-listen/internal/storage"
+	"go-listen/internal/service"
 	"log/slog"
 	"runtime/debug"
 
@@ -28,7 +29,7 @@ func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 }
 
 // TODO: Consider some of this to the auth package
-func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tenants) func(http.Handler) http.Handler {
+func WithTenantID(authService auth.AuthService, tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromHeader(r)
@@ -37,7 +38,7 @@ func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tena
 				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
 				return
 			}
-			clerkOrgID, err := tenantManagementDB.GetClerkOrgIdByTenantID(tenantID)
+			clerkOrgID, err := tenantManagementService.GetClerkOrgIdByTenantID(r.Context(), tenantID)
 			if err != nil {
 				slog.Error("Error getting clerk org ID by tenant ID", "error", err)
 				WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
@@ -62,12 +63,12 @@ func WithTenantID(authService auth.AuthService, tenantManagementDB *storage.Tena
 	}
 }
 
-func GetTenantIDFromRequestContext(r *http.Request) uuid.UUID {
+func GetTenantIDFromRequestContext(r *http.Request) (uuid.UUID, error) {
 	tenantID, ok := r.Context().Value(tenantIdContextKey{}).(uuid.UUID)
-	if !ok {
-		return uuid.Nil
+	if !ok || tenantID == uuid.Nil {
+		return uuid.Nil, errors.New("tenant id not found in request context")
 	}
-	return tenantID
+	return tenantID, nil
 }
 func createRecoverMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

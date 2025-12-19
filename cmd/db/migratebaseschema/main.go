@@ -4,6 +4,7 @@ import (
 	"context"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
+	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
@@ -24,13 +25,39 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManager, err := storage.NewTenantManager(context.Background(), constants.BASE_SCHEMA_NAME, dbConfig, infisicalConfig, false)
+	appConfig, err := config.LoadAppConfig()
 	if err != nil {
-		slog.Error("error on tenant manager initialization", "error", err)
+		slog.Error("Failed to load app config", "error", err)
 		os.Exit(1)
 	}
-	slog.Info("Starting to migrate base schema...")
-	err = tenantManager.Tenants.MigrateTenantManagementSchema()
+	ctx := context.Background()
+	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+		DBConfig:                   dbConfig,
+		AppConfig:                  appConfig,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+	})
+	if err != nil {
+		slog.Error("Error on bootstrap storage", "error", err)
+		os.Exit(1)
+	}
+
+	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		DeviceCommunicator:         nil,
+	})
+
+	if err != nil {
+		slog.Error("Error on bootstrap service", "error", err)
+		os.Exit(1)
+	}
+
+	err = serviceLayer.TenantManagementService.MigrateTenantManagementSchema(ctx)
 	if err != nil {
 		slog.Error("Error on migrate base schema", "error", err)
 		os.Exit(1)

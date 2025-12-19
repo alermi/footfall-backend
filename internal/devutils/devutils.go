@@ -92,50 +92,52 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	return nil
 }
 
-func RemoveTenantManagementSchema(schemaManager *storage.SchemaManager, tenantManagementStore *storage.TenantManagementStore) {
+func RemoveTenantManagementSchema(schemaManager *storage.SchemaManager, tenantManagementStore *storage.TenantManagementStore) error {
 	mainSchemaName := tenantManagementStore.GetTenantManagementSchemaName()
 	slog.Info("Removing base schema", "schema", mainSchemaName)
 	schemaExists, err := schemaManager.CheckSchemaExists(mainSchemaName)
 	if err != nil {
 		slog.Error("Error on check schema exists", "error", err)
-		panic(err)
+		return err
 	}
 	if !schemaExists {
 		slog.Info("Schema does not exist. Nothing to remove.", "schema", mainSchemaName)
-		return
+		return nil
 	}
 	err = schemaManager.DeleteSchema(mainSchemaName)
 	if err != nil {
 		slog.Error("Error on delete schema", "error", err)
-		panic(err)
+		return err
 	}
 	slog.Info("Schema removed successfully", "schema", mainSchemaName)
+	return nil
 }
 
 // TODO: Remove this function
-func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) {
+func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) error {
 	tenantSchemas, err := tenantManagementService.GetAllTenantSchemas()
 	if err != nil {
 		slog.Error("Error on get all tenant schemas", "error", err)
-		panic(err)
+		return err
 	}
 
 	for _, schema := range tenantSchemas {
 		err = schemaManager.DeleteSchema(schema)
 		if err != nil {
 			slog.Error("Error on delete schema", "error", err)
-			panic(err)
+			return err
 		}
 		slog.Info("Schema deleted successfully", "schema", schema)
 	}
+	return nil
 }
 
 // TODO: Delete
-func RemoveAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) {
+func RemoveAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) error {
 	folders, err := secretsStorage.GetAllFoldersInPath("/")
 	if err != nil {
 		slog.Error("Error listing folders", "error", err)
-		return
+		return err
 	}
 
 	slog.Info("Found folders to delete", "count", len(folders))
@@ -143,8 +145,9 @@ func RemoveAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) {
 		err = secretsStorage.DeleteFolder(folder.ID, "/")
 		if err != nil {
 			slog.Error("Error deleting folder", "folder", folder.Name, "error", err)
-			continue
+			return err
 		}
 		slog.Info("Folder deleted successfully", "folder", folder.Name)
 	}
+	return nil
 }

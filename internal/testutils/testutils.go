@@ -35,9 +35,18 @@ func ClearTestStorage(ctx context.Context) error {
 		return err
 	}
 
-	devutils.RemoveAllTenantSecretFolders(testStorageLayer.SecretsStorage)
-	devutils.RemoveAllTenantSchemas(testServiceLayer.TenantManagementService, testStorageLayer.SchemaManager)
-	devutils.RemoveTenantManagementSchema(testStorageLayer.SchemaManager, testStorageLayer.TenantManagementStore)
+	err = devutils.RemoveAllTenantSecretFolders(testStorageLayer.SecretsStorage)
+	if err != nil {
+		return err
+	}
+	err = devutils.RemoveAllTenantSchemas(testServiceLayer.TenantManagementService, testStorageLayer.SchemaManager)
+	if err != nil {
+		return err
+	}
+	err = devutils.RemoveTenantManagementSchema(testStorageLayer.SchemaManager, testStorageLayer.TenantManagementStore)
+	if err != nil {
+		return err
+	}
 
 	slog.Info("Test storage cleared successfully")
 	return nil

@@ -63,8 +63,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	devutils.RemoveAllTenantSecretFolders(storageLayer.SecretsStorage)
-	devutils.RemoveAllTenantSchemas(serviceLayer.TenantManagementService, storageLayer.SchemaManager)
-	devutils.RemoveTenantManagementSchema(storageLayer.SchemaManager, storageLayer.TenantManagementStore)
+	err = devutils.RemoveAllTenantSecretFolders(storageLayer.SecretsStorage)
+	if err != nil {
+		slog.Error("Error on remove all tenant secret folders", "error", err)
+		os.Exit(1)
+	}
+	err = devutils.RemoveAllTenantSchemas(serviceLayer.TenantManagementService, storageLayer.SchemaManager)
+	if err != nil {
+		slog.Error("Error on remove all tenant schemas", "error", err)
+		os.Exit(1)
+	}
+	err = devutils.RemoveTenantManagementSchema(storageLayer.SchemaManager, storageLayer.TenantManagementStore)
+	if err != nil {
+		slog.Error("Error on remove tenant management schema", "error", err)
+		os.Exit(1)
+	}
 	slog.Info("Database cleared")
 }

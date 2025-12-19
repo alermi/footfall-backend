@@ -342,13 +342,13 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
 			slog.Error("Error connecting to camera", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not connect to camera")
+			WriteHTTPError(w, http.StatusUnauthorized, "could not connect to camera")
 			return
 		}
 
 		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig); err != nil {
 			//TODO: Separate between error types and respond accordingly
-			WriteHTTPError(w, http.StatusInternalServerError, err.Error())
+			WriteHTTPError(w, http.StatusInternalServerError, "could not create camera")
 			return
 		}
 

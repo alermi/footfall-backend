@@ -35,10 +35,20 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 	if clerkOrgID == "" {
 		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
 	}
-	if err := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID).Error; err != nil {
+
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID)
+	if err := updateQuery.Error; err != nil {
 		slog.Error("Error setting Clerk Org ID", "error", err)
 		return err
 	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return errors.New("no rows affected")
+	}
+	if rowsAffected > 1 {
+		slog.Error("When setting Clerk Org ID, multiple rows were affected", "tenantID", tenantID, "clerkOrgID", clerkOrgID)
+	}
+	slog.Info("Clerk Org ID set successfully", "tenantID", tenantID, "clerkOrgID", clerkOrgID)
 	return nil
 }
 

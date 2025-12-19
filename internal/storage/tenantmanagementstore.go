@@ -3,9 +3,11 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go-listen/internal/constants"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -26,7 +28,7 @@ func NewTenantManagementStore(db BaseDB, tenantManagementSchemaName string) (*Te
 
 func (t *TenantManagementStore) WithTenantManagementTx(ctx context.Context, fn func(tx TenantManagementTx) error) error {
 	return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`SET LOCAL search_path TO "` + t.tenantManagementSchemaName + `"`).Error; err != nil {
+		if err := tx.Exec(fmt.Sprintf(`SET LOCAL search_path TO %s`, pq.QuoteIdentifier(t.tenantManagementSchemaName))).Error; err != nil {
 			return err
 		}
 		return fn(TenantManagementTx{tx.WithContext(ctx)})

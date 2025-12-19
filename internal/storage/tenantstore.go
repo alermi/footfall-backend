@@ -3,8 +3,10 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -35,7 +37,7 @@ func (ts *TenantStore) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn 
 	}
 
 	return ts.baseDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`SET LOCAL search_path TO "` + tenantSchemaName + `"`).Error; err != nil {
+		if err := tx.Exec(fmt.Sprintf(`SET LOCAL search_path TO %s`, pq.QuoteIdentifier(tenantSchemaName))).Error; err != nil {
 			return err
 		}
 		return fn(TenantTx{tx.WithContext(ctx)})

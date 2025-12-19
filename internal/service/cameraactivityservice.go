@@ -92,8 +92,8 @@ func (am *CameraActivityService) findMissingDates(ctx context.Context, cameraID 
 	for i := range filledDates {
 		existsMap[filledDates[i]] = true
 	}
-
-	missingDates := []civil.Date{}
+	expectedDays := endDate.DaysSince(startDate)
+	missingDates := make([]civil.Date, 0, expectedDays)
 	currDate := startDate
 
 	for currDate.Compare(endDate) == -1 {

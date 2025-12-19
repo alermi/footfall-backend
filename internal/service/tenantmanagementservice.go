@@ -93,17 +93,18 @@ func (t *TenantManagementService) MigrateTenantSchema(ctx context.Context, tenan
 	})
 }
 
-// TODO: Roll back schema creation if migration fails
 // TODO: Probably move out of here, into a separate flow
 func (t *TenantManagementService) InitializeTenantManagementSchema(ctx context.Context) error {
-	// MAKE SURE that we are not taking user input and passing it to this function.
-	// This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
-	err := t.schemaManager.CreateSchema(t.tenantManagementStore.GetTenantManagementSchemaName())
-	if err != nil {
-		return err
-	}
+	return t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+		err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), t.tenantManagementStore.GetTenantManagementSchemaName())
+		if err != nil {
+			return err
+		}
+		return t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
+			return t.tenantManagementRepository.MigrateTenantManagementSchema(tx)
+		})
 
-	return t.MigrateTenantManagementSchema(ctx)
+	})
 }
 
 // TODO: Delete, switch to another tool

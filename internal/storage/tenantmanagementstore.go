@@ -42,6 +42,21 @@ func (t *TenantManagementStore) WithTenantManagementTx(ctx context.Context, fn f
 	})
 }
 
+func (t *TenantManagementStore) WithTenantManagementTxOnBaseTx(ctx context.Context, baseTx BaseTx, fn func(tx TenantManagementTx) error) error {
+	if fn == nil {
+		return errors.New("fn is nil")
+	}
+	if baseTx == nil || baseTx.Gorm() == nil {
+		return errors.New("baseTx is nil or baseTx.Gorm() is nil")
+	}
+
+	tx := baseTx.Gorm().WithContext(ctx)
+	if err := setLocalSearchPath(tx, t.tenantManagementSchemaName); err != nil {
+		return err
+	}
+	return fn(tenantManagementTx{db: tx})
+}
+
 func (t *TenantManagementStore) GetTenantManagementSchemaName() string {
 	return t.tenantManagementSchemaName
 }

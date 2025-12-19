@@ -60,6 +60,10 @@ func (ts *TenantStore) WithTenantTxOnBaseTx(ctx context.Context, baseTx BaseTx, 
 		return errors.New("fn is nil")
 	}
 
+	if baseTx == nil || baseTx.Gorm() == nil {
+		return errors.New("baseTx is nil or baseTx.Gorm() is nil")
+	}
+
 	tenantSchemaName, err := GetSchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return err

@@ -30,6 +30,8 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		t.Fatalf("Error on bootstrap test storage layer: %v", err)
 	}
 
+	defer testStorageLayer.Close()
+
 	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,

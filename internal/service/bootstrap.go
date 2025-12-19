@@ -38,6 +38,7 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer testStorageLayer.Close()
 
 	testServiceLayer, err := BootstrapServiceLayer(ctx, ServiceDependencies{
 		BaseStore:                  testStorageLayer.BaseStore,

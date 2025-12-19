@@ -20,7 +20,7 @@ func ClearTestStorage(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-
+	defer testStorageLayer.Close()
 	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,

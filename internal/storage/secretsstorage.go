@@ -2,13 +2,16 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strings"
 	"sync"
+
+	"go-listen/internal/config"
 
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
-	"go-listen/internal/config"
 )
 
 const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
@@ -98,7 +101,20 @@ func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
 
 //TODO: Find out if we need to close the client
 
+func validateInfisicalKey(key string) error {
+	if key == "" {
+		return errors.New("secret key is empty")
+	}
+	if strings.Contains(key, "/") {
+		return errors.New("secret key must not contain '/'")
+	}
+	return nil
+}
+
 func (s *SecretsStorage) createSecret(key, value, path string) error {
+	if err := validateInfisicalKey(key); err != nil {
+		return err
+	}
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
@@ -126,6 +142,9 @@ func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 }
 
 func (s *SecretsStorage) getSecret(key, path string) (string, error) {
+	if err := validateInfisicalKey(key); err != nil {
+		return "", err
+	}
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	secret, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{

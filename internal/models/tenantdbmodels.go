@@ -12,8 +12,12 @@ import (
 // TODO: Set character limit to strings
 type Camera struct {
 	gorm.Model `json:"-"`
-	ID         uint   `gorm:"primaryKey" json:"id"`
-	P2pId      string `gorm:"not null;unique,WHERE:deleted_at IS NULL" json:"p2p_id"`
+	ID         uint `gorm:"primaryKey" json:"id"`
+	CameraConnectionConfig
+}
+
+type CameraConnectionConfig struct {
+	P2pId string `gorm:"not null;unique,WHERE:deleted_at IS NULL" json:"p2p_id"`
 	//TODO: Consider uint16 port
 	Port int `gorm:"not null" json:"port"`
 	//TODO: Add detect type?

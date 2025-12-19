@@ -110,8 +110,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testCameraId := uint(1)
-	camera := &models.Camera{
-		ID:               testCameraId,
+	camera := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             testConfig.Port1,
 		OemType:          "default",
@@ -124,7 +123,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		t.Fatalf("could not create a new camera activity client: %v", err)
 	}
 	defer cameraHandler.DestroyDevice(ctx)
-	activityService.FillMissingCCActivity(ctx, cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	activityService.FillMissingCCActivity(ctx, testCameraId, cameraHandler, startDate, endDate, models.DetectionTypePerson)
 
 	byCamera := mockActivityRepository.existingCounts[testCameraId]
 	if byCamera == nil {
@@ -166,12 +165,12 @@ func TestLargeDateRangeFetch(t *testing.T) {
 
 // mock camera handler that can simulate EOF for a specific date once, then succeed
 type mockHandler struct {
-	camera models.Camera
+	camera models.CameraConnectionConfig
 	failOn civil.Date
 	failed bool
 }
 
-func (m *mockHandler) GetCameraModel() models.Camera                                { return m.camera }
+func (m *mockHandler) GetCameraConnectionConfig() models.CameraConnectionConfig     { return m.camera }
 func (m *mockHandler) Connect(ctx context.Context, username, password string) error { return nil }
 func (m *mockHandler) Disconnect(ctx context.Context) error                         { return nil }
 func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
@@ -191,16 +190,17 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	mockActivityRepository := NewMockActivityRepository()
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
-	cam := models.Camera{ID: 1, P2pId: "p2p", Port: 0}
+	cameraID := uint(1)
+	cam := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
 	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
 
 	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
 
-	if err := activityService.FillMissingCCActivity(ctx, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
+	if err := activityService.FillMissingCCActivity(ctx, cameraID, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	byCamera := mockActivityRepository.existingCounts[cam.ID]
+	byCamera := mockActivityRepository.existingCounts[cameraID]
 	if byCamera == nil {
 		t.Fatalf("no data stored for camera")
 	}

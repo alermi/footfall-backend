@@ -118,40 +118,15 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 	return cameraGrouping, nil
 }
 
-type CameraConfig struct {
-	P2pId            string
-	Port             int
-	CameraGroupingId uint
-	DdnsIdServerAddr string
-	P2pType          string
-	OemType          string
-	Protocol         string
-}
-
 type CameraCredentials struct {
 	Username string
 	Password string
 }
 
 // TODO: Add roll back on errors
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config CameraConfig, shouldCheckCameraConnection bool) error {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
 	camera := &models.Camera{
-		P2pId:            config.P2pId,
-		Port:             config.Port,
-		CameraGroupingId: config.CameraGroupingId,
-		DdnsIdServerAddr: config.DdnsIdServerAddr,
-		P2pType:          config.P2pType,
-		OemType:          config.OemType,
-		Protocol:         config.Protocol,
-	}
-	if shouldCheckCameraConnection {
-		err := checkCameraConnection(ctx, ts.deviceCommunicator, camera, credentials)
-		if err != nil {
-			//TODO: Need a way to distinguish between returned connection errors vs storing errors when writing back to response
-			slog.Error("Error connecting to camera", "error", err)
-			return err
-		}
-		slog.Info("Camera connection successful, storing camera...")
+		CameraConnectionConfig: config,
 	}
 
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
@@ -177,10 +152,9 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func checkCameraConnection(ctx context.Context, deviceCommunicator cameraactivity.DeviceCommunicator, camera *models.Camera, credentials CameraCredentials) error {
+func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
-
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, config, ts.deviceCommunicator)
 	if err != nil {
 		return fmt.Errorf("error while creating a new camera activity client: %w", err)
 	}
@@ -212,10 +186,10 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 	if err != nil {
 		return err
 	}
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, ts.deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera.CameraConnectionConfig, ts.deviceCommunicator)
 	if err != nil {
 		return err
 	}
 	defer cameraHandler.DestroyDevice(ctx)
-	return ts.activityManager.FillMissingCCActivity(ctx, cameraHandler, startDate, endDate, detectionType)
+	return ts.activityManager.FillMissingCCActivity(ctx, cameraID, cameraHandler, startDate, endDate, detectionType)
 }

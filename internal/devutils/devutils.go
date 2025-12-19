@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"go-listen/internal/config"
+	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
@@ -61,7 +62,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	err = tenant1Service.CreateCamera(ctx, service.CameraCredentials{
 		Username: testConfig.Username1,
 		Password: testConfig.Password1,
-	}, service.CameraConfig{
+	}, models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             port1IntValue,
 		CameraGroupingId: org1Grouping1.ID,
@@ -69,14 +70,14 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	}, false)
+	})
 	if err != nil {
 		return fmt.Errorf("error on create camera for tenant 1: %v", err)
 	}
 	err = tenant2Service.CreateCamera(ctx, service.CameraCredentials{
 		Username: testConfig.Username2,
 		Password: testConfig.Password2,
-	}, service.CameraConfig{
+	}, models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId2,
 		Port:             port2IntValue,
 		CameraGroupingId: org2Grouping1.ID,
@@ -84,7 +85,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	}, false)
+	})
 	if err != nil {
 		return fmt.Errorf("error on create camera for tenant 2: %v", err)
 	}

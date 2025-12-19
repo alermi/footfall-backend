@@ -20,8 +20,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
-	camera := models.Camera{
-		ID:               1,
+	cameraConnectionConfig := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             testConfig.Port1,
 		OemType:          "default",
@@ -30,7 +29,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, &camera, deviceCommunicator)
+	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, cameraConnectionConfig, deviceCommunicator)
 	if err != nil {
 		t.Fatalf("could not create a new camera activity client: %v", err)
 	}
@@ -63,8 +62,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
-	camera1 := models.Camera{
-		ID:               1,
+	camera1 := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             testConfig.Port1,
 		OemType:          "default",
@@ -72,8 +70,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	camera2 := models.Camera{
-		ID:               2,
+	camera2 := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId2,
 		Port:             testConfig.Port2,
 		OemType:          "default",
@@ -89,7 +86,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraHandler1, err := cameraactivity.NewCameraActivityClient(ctx, &camera1, deviceCommunicator)
+		cameraHandler1, err := cameraactivity.NewCameraActivityClient(ctx, camera1, deviceCommunicator)
 		if err != nil {
 			done <- fmt.Errorf("could not create a new camera activity client: %v", err)
 			return
@@ -120,7 +117,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraHandler2, err := cameraactivity.NewCameraActivityClient(ctx, &camera2, deviceCommunicator)
+		cameraHandler2, err := cameraactivity.NewCameraActivityClient(ctx, camera2, deviceCommunicator)
 		if err != nil {
 			done <- fmt.Errorf("could not create a new camera activity client: %v", err)
 			return

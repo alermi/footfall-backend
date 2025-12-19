@@ -324,7 +324,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			Username: cameraReq.Username,
 			Password: cameraReq.Password,
 		}
-		cameraConfig := service.CameraConfig{
+		cameraConfig := models.CameraConnectionConfig{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			CameraGroupingId: cameraReq.CameraGroupingID,
@@ -340,7 +340,13 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
 			return
 		}
-		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig, true); err != nil {
+		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
+			slog.Error("Error connecting to camera", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not connect to camera")
+			return
+		}
+
+		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig); err != nil {
 			//TODO: Separate between error types and respond accordingly
 			WriteHTTPError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -438,6 +444,8 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			WriteHTTPError(w, http.StatusBadRequest, "missing camera_id parameter")
 			return
 		}
+		cameraId := *fetchReq.CameraId
+
 		if fetchReq.StartDate == "" {
 			slog.Warn("Missing start_date parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing start_date parameter")
@@ -473,14 +481,14 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return
 		}
 
-		camera, err := tenantService.GetCameraById(r.Context(), *fetchReq.CameraId)
+		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
 		if err != nil {
 			slog.Error("Error fetching camera", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera")
 			return
 		}
 
-		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera, deviceCommunicator)
+		cameraHandler, err := cameraactivity.NewCameraActivityClient(r.Context(), camera.CameraConnectionConfig, deviceCommunicator)
 		if err != nil {
 			slog.Error("Could not create a camera activity client", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create a camera activity client")
@@ -501,7 +509,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return
 		}
 		//TODO: Also fetch other types of crossing
-		err = tenantService.FillMissingCCActivity(r.Context(), *fetchReq.CameraId, startDate, endDate, fetchReq.DetectionType)
+		err = tenantService.FillMissingCCActivity(r.Context(), cameraId, startDate, endDate, fetchReq.DetectionType)
 		if err != nil {
 			slog.Error("Error fetching missing activity data", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch missing activity data")
@@ -510,7 +518,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Missing CC activity fetched successfully"}`))
-		slog.Info("Missing CC activity fetched successfully", "camera_id", *fetchReq.CameraId)
+		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraId)
 	}
 }
 

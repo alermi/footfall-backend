@@ -16,7 +16,7 @@ import (
 )
 
 type cameraActivityClient interface {
-	GetCameraModel() models.Camera
+	GetCameraConnectionConfig() models.CameraConnectionConfig
 	Connect(ctx context.Context, username string, password string) error
 	Disconnect(ctx context.Context) error
 	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) ([]int32, error)
@@ -107,16 +107,16 @@ func (am *CameraActivityService) findMissingDates(ctx context.Context, cameraID 
 	return missingDates, nil
 }
 
-func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
-	camera := cameraHandler.GetCameraModel()
+func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+	cameraConnectionConfig := cameraHandler.GetCameraConnectionConfig()
 
-	username, password, err := am.tenantSecrets.GetCameraCredentials(camera.P2pId)
+	username, password, err := am.tenantSecrets.GetCameraCredentials(cameraConnectionConfig.P2pId)
 	if err != nil {
 		return err
 	}
 	//TODO: Probably get this context from the caller
 	if err := cameraHandler.Connect(ctx, username, password); err != nil {
-		slog.Error("Error on camera connect", "error", err, "camera_id", camera.ID, "camera_p2p_id", camera.P2pId)
+		slog.Error("Error on camera connect", "error", err, "camera_id", cameraID, "camera_p2p_id", cameraConnectionConfig.P2pId)
 		//TODO: Handle
 		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
 		cameraHandler.Disconnect(ctx)
@@ -143,8 +143,8 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, came
 		numTriesPerFetch:     3,
 		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
 	}
-	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, crossInOptions)
-	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraHandler, crossOutOptions)
+	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions)
+	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
@@ -160,7 +160,7 @@ type ccFetchParameters struct {
 	timeoutPerFetch      time.Duration
 }
 
-func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler cameraActivityClient, fetchParams ccFetchParameters) error {
+func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters) error {
 	//TODO: Validate other parameters
 	if fetchParams.numConcurrentFetches < 1 {
 		return errors.New("number of concurrent fetches must not be less than 1")
@@ -170,8 +170,7 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 	}
 	startTime := time.Now()
 
-	camera := cameraHandler.GetCameraModel()
-	missingDates, err := am.findMissingDates(ctx, camera.ID, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)
+	missingDates, err := am.findMissingDates(ctx, cameraID, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)
 	if err != nil {
 		return err
 	}
@@ -204,7 +203,7 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 			//TODO: Validate the inputs including the array length
 
 			fetchResults[index] = &models.CameraDailyCrossCount{
-				CameraId:      camera.ID,
+				CameraId:      cameraID,
 				CrossType:     fetchParams.crossType,
 				DetectionType: fetchParams.detectionType,
 				Date:          date,
@@ -218,7 +217,7 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 	endTime := time.Now()
 	slog.Debug("Time taken to fetch data", "duration_seconds", endTime.Sub(startTime).Seconds())
 	if err := am.StoreCameraDailyCrossCounts(ctx, fetchResults); err != nil {
-		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", camera.ID, fetchParams.crossType, fetchParams.detectionType, err)
+		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", cameraID, fetchParams.crossType, fetchParams.detectionType, err)
 		allErrors := append([]error{insertError}, fetchErrors...)
 		return errors.Join(allErrors...)
 	}

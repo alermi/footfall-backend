@@ -27,7 +27,7 @@ const NUMBER_OF_LIFECYCLE_TRANSITIONS = NUMBER_OF_LIFECYCLE_STATES - 1
 type LifecycleState int
 
 type CameraActivityLifecycle struct {
-	camera             models.Camera
+	camera             models.CameraConnectionConfig
 	deviceCommunicator cameraactivity.DeviceCommunicator
 	lifecycleState     LifecycleState
 	cameraActivity     *cameraactivity.CameraActivityClient
@@ -37,12 +37,12 @@ type CameraActivityLifecycle struct {
 	t                  *testing.T
 }
 
-func NewCameraActivityLifecycle(camera models.Camera, username string, password string, deviceCommunicator cameraactivity.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraActivityLifecycle {
+func NewCameraActivityLifecycle(camera models.CameraConnectionConfig, username string, password string, deviceCommunicator cameraactivity.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraActivityLifecycle {
 	return &CameraActivityLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: INITIAL_LIFECYCLE_STATE, t: t, cameraActivity: nil}
 }
 
 func (cal *CameraActivityLifecycle) Initialize() error {
-	client, err := cameraactivity.NewCameraActivityClient(cal.ctx, &cal.camera, cal.deviceCommunicator)
+	client, err := cameraactivity.NewCameraActivityClient(cal.ctx, cal.camera, cal.deviceCommunicator)
 	if err != nil {
 		return fmt.Errorf("client was not created successfully: %w", err)
 	}
@@ -167,8 +167,7 @@ func TestInterleavedScenarios(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
 	deviceCommunicator.Init()
 
-	camera1 := models.Camera{
-		ID:               1,
+	camera1 := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             testConfig.Port1,
 		OemType:          "default",
@@ -176,8 +175,7 @@ func TestInterleavedScenarios(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	camera2 := models.Camera{
-		ID:               2,
+	camera2 := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId2,
 		Port:             testConfig.Port2,
 		OemType:          "default",

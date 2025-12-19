@@ -20,10 +20,16 @@ type TenantSecretsStorageFactory struct {
 }
 
 func NewTenantSecretsStorageFactory(secretsStorage *SecretsStorage) TenantSecretsFactory {
+	if secretsStorage == nil {
+		return nil
+	}
 	return &TenantSecretsStorageFactory{secretsStorage: secretsStorage}
 }
 
 func (f *TenantSecretsStorageFactory) ForTenant(tenantID uuid.UUID) (TenantSecrets, error) {
+	if tenantID == uuid.Nil {
+		return nil, errors.New("tenantId is required")
+	}
 	return NewTenantSecretsStorage(f.secretsStorage, tenantID)
 }
 
@@ -35,6 +41,9 @@ type TenantSecretsStorage struct {
 func NewTenantSecretsStorage(secretsStorage *SecretsStorage, tenantId uuid.UUID) (*TenantSecretsStorage, error) {
 	if tenantId == uuid.Nil {
 		return nil, errors.New("tenantId is required")
+	}
+	if secretsStorage == nil {
+		return nil, errors.New("secretsStorage is required")
 	}
 	return &TenantSecretsStorage{
 		secretsStorage: secretsStorage,

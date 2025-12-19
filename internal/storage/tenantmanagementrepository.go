@@ -11,6 +11,9 @@ import (
 type TenantManagementRepository struct{}
 
 func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name string) (*models.Tenant, error) {
+	if name == "" {
+		return nil, errors.New("tried creating tenant with empty name")
+	}
 	tenant := &models.Tenant{Name: name}
 	if err := tx.Gorm().Create(tenant).Error; err != nil {
 		slog.Error("Error creating tenant", "error", err)

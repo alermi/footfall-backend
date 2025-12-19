@@ -61,7 +61,6 @@ func (t *TenantManagementStore) GetTenantManagementSchemaName() string {
 	return t.tenantManagementSchemaName
 }
 
-// TODO: Add null check
 func GetSchemaNameFromTenantID(tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tenantID is nil")

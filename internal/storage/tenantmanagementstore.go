@@ -3,15 +3,19 @@ package storage
 import (
 	"context"
 	"errors"
-	"fmt"
 	"go-listen/internal/constants"
 
 	"github.com/google/uuid"
-	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
-type TenantManagementTx struct{ *gorm.DB }
+type TenantManagementTx interface {
+	Gorm() *gorm.DB
+}
+
+type tenantManagementTx struct{ db *gorm.DB }
+
+func (t tenantManagementTx) Gorm() *gorm.DB { return t.db }
 
 type TenantManagementStore struct {
 	db                         BaseDB
@@ -27,11 +31,14 @@ func NewTenantManagementStore(db BaseDB, tenantManagementSchemaName string) (*Te
 }
 
 func (t *TenantManagementStore) WithTenantManagementTx(ctx context.Context, fn func(tx TenantManagementTx) error) error {
+	if fn == nil {
+		return errors.New("fn is nil")
+	}
 	return t.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(fmt.Sprintf(`SET LOCAL search_path TO %s`, pq.QuoteIdentifier(t.tenantManagementSchemaName))).Error; err != nil {
+		if err := setLocalSearchPath(tx, t.tenantManagementSchemaName); err != nil {
 			return err
 		}
-		return fn(TenantManagementTx{tx.WithContext(ctx)})
+		return fn(tenantManagementTx{db: tx.WithContext(ctx)})
 	})
 }
 

@@ -7,6 +7,7 @@ import (
 )
 
 type ServiceDependencies struct {
+	BaseStore                  *storage.BaseStore
 	TenantStore                *storage.TenantStore
 	TenantRepository           *storage.TenantRepository
 	TenantManagementStore      *storage.TenantManagementStore
@@ -22,7 +23,7 @@ type ServiceLayer struct {
 }
 
 func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
-	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository, deps.TenantManagementStore, deps.SecretsStorage, deps.SchemaManager, deps.TenantRepository, deps.TenantStore)
+	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository, deps.TenantManagementStore, deps.SecretsStorage, deps.SchemaManager, deps.TenantRepository, deps.TenantStore, deps.BaseStore)
 	tenantSecretsFactory := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
 	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.DeviceCommunicator)
 
@@ -39,6 +40,7 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 	}
 
 	testServiceLayer, err := BootstrapServiceLayer(ctx, ServiceDependencies{
+		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
 		TenantManagementStore:      testStorageLayer.TenantManagementStore,
 		SecretsStorage:             testStorageLayer.SecretsStorage,

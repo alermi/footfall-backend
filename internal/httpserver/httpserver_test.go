@@ -31,6 +31,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	}
 
 	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
 		TenantManagementStore:      testStorageLayer.TenantManagementStore,
 		SecretsStorage:             testStorageLayer.SecretsStorage,

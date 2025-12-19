@@ -12,7 +12,7 @@ type TenantManagementRepository struct{}
 
 func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name string) (*models.Tenant, error) {
 	tenant := &models.Tenant{Name: name}
-	if err := tx.Create(tenant).Error; err != nil {
+	if err := tx.Gorm().Create(tenant).Error; err != nil {
 		slog.Error("Error creating tenant", "error", err)
 		return nil, err
 	}
@@ -21,7 +21,7 @@ func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name st
 
 func (t *TenantManagementRepository) GetAllTenants(tx TenantManagementTx) ([]models.Tenant, error) {
 	var tenants []models.Tenant
-	if err := tx.Find(&tenants).Error; err != nil {
+	if err := tx.Gorm().Find(&tenants).Error; err != nil {
 		slog.Error("Error getting all tenants", "error", err)
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 	if clerkOrgID == "" {
 		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
 	}
-	if err := tx.Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID).Error; err != nil {
+	if err := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID).Error; err != nil {
 		slog.Error("Error setting Clerk Org ID", "error", err)
 		return err
 	}
@@ -47,7 +47,7 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagement
 		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
 	var tenant models.Tenant
-	if err := tx.Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
 		slog.Error("Error getting Clerk Org ID by Tenant ID", "error", err)
 		return "", err
 	}
@@ -62,7 +62,7 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 		return nil, errors.New("tried getting tenant with empty Clerk Org ID")
 	}
 	var tenant models.Tenant
-	if err := tx.Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
+	if err := tx.Gorm().Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
 		slog.Error("Error getting tenant by Clerk Org ID", "error", err)
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 
 // TODO: Get rid of auto migrate
 func (t *TenantManagementRepository) MigrateTenantManagementSchema(tx TenantManagementTx) error {
-	return tx.AutoMigrate(
+	return tx.Gorm().AutoMigrate(
 		models.Tenant{},
 	)
 }

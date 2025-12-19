@@ -19,6 +19,7 @@ type StorageDependencies struct {
 }
 
 type StorageLayer struct {
+	BaseStore                  *BaseStore
 	TenantStore                *TenantStore
 	TenantRepository           *TenantRepository
 	TenantManagementStore      *TenantManagementStore
@@ -38,6 +39,10 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	}
 
 	baseDB := BaseDB{DB: db}
+	baseStore, err := NewBaseStore(baseDB)
+	if err != nil {
+		return StorageLayer{}, fmt.Errorf("Could not create base store: %v", err)
+	}
 	tenantRepository := &TenantRepository{}
 	tenantStore, err := NewTenantStore(baseDB)
 	if err != nil {
@@ -60,6 +65,7 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	}
 
 	return StorageLayer{
+		BaseStore:                  baseStore,
 		TenantStore:                tenantStore,
 		TenantRepository:           tenantRepository,
 		TenantManagementStore:      tenantManagementStore,

@@ -9,16 +9,16 @@ import (
 type TenantRepository struct{}
 
 func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *models.CameraGrouping) error {
-	return tx.Create(cameraGrouping).Error
+	return tx.Gorm().Create(cameraGrouping).Error
 }
 
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
-	return tx.Create(camera).Error
+	return tx.Gorm().Create(camera).Error
 }
 
 func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.Camera, error) {
 	var camera models.Camera
-	if err := tx.Where("id = ?", cameraId).First(&camera).Error; err != nil {
+	if err := tx.Gorm().Where("id = ?", cameraId).First(&camera).Error; err != nil {
 		return nil, err
 	}
 	return &camera, nil
@@ -26,14 +26,14 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 
 func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrouping, error) {
 	var cameraGroupings []models.CameraGrouping
-	if err := tx.Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
+	if err := tx.Gorm().Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
 		return nil, err
 	}
 	return cameraGroupings, nil
 }
 
 func (tr *TenantRepository) InsertCameraDailyCrossCount(tx TenantTx, data *models.CameraDailyCrossCount) error {
-	return tx.Create(data).Error
+	return tx.Gorm().Create(data).Error
 
 }
 
@@ -49,14 +49,14 @@ func (tr *TenantRepository) InsertCameraDailyCrossCounts(tx TenantTx, data []*mo
 	if len(filtered) == 0 {
 		return nil
 	}
-	return tx.CreateInBatches(filtered, 100).Error
+	return tx.Gorm().CreateInBatches(filtered, 100).Error
 }
 
 // End date exclusive, start date inclusive
 // TODO: Probably change to a pointer array or pointer to an array (return type)
 func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
-	result := tx.Where(&models.CameraDailyCrossCount{
+	result := tx.Gorm().Where(&models.CameraDailyCrossCount{
 		CameraId: cameraID,
 		// Date:          date,
 		CrossType:     crossType,
@@ -72,7 +72,7 @@ func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, camera
 
 func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
-	result := tx.
+	result := tx.Gorm().
 		Preload("Camera").
 		Preload("Camera.CameraGrouping").
 		Where("date >= ?", startDate).
@@ -88,7 +88,7 @@ func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, sta
 }
 
 func (tr *TenantRepository) MigrateTenantSchema(tx TenantTx) error {
-	return tx.AutoMigrate(
+	return tx.Gorm().AutoMigrate(
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
 		&models.CameraGrouping{},

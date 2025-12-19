@@ -6,6 +6,7 @@ import (
 
 	"errors"
 
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
 
@@ -31,8 +32,12 @@ func NewSchemaManager(baseDB SQLExecutor, devMode bool) (*SchemaManager, error) 
 }
 
 func (s *SchemaManager) CheckSchemaExists(schemaName string) (bool, error) {
+	return s.CheckSchemaExistsWithExecutor(s.db, schemaName)
+}
+
+func (s *SchemaManager) CheckSchemaExistsWithExecutor(db SQLExecutor, schemaName string) (bool, error) {
 	var exists bool
-	err := s.db.Raw(`SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)`, schemaName).Scan(&exists).Error
+	err := db.Raw(`SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)`, schemaName).Scan(&exists).Error
 	if err != nil {
 		slog.Error("Error checking schema existence", "error", err)
 		return false, err
@@ -42,8 +47,12 @@ func (s *SchemaManager) CheckSchemaExists(schemaName string) (bool, error) {
 
 // This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
 func (s *SchemaManager) CreateSchema(schemaName string) error {
+	return s.CreateSchemaWithExecutor(s.db, schemaName)
+}
+
+func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName string) error {
 	// Check if the schema already exists
-	exists, err := s.CheckSchemaExists(schemaName)
+	exists, err := s.CheckSchemaExistsWithExecutor(db, schemaName)
 	if err != nil {
 		slog.Error("Error checking schema existence", "error", err)
 		return err
@@ -55,7 +64,7 @@ func (s *SchemaManager) CreateSchema(schemaName string) error {
 	// Create the schema
 	slog.Info("Creating schema", "schema", schemaName)
 	//TODO: Make sure this is sanitized
-	if err := s.db.Exec(fmt.Sprintf(`CREATE SCHEMA "%s"`, schemaName)).Error; err != nil {
+	if err := db.Exec(fmt.Sprintf(`CREATE SCHEMA %s`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to create schema", "error", err)
 		return err
 	}
@@ -78,7 +87,7 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 		return errors.New("schema does not exist")
 	}
 	//TODO: Make sure this is sanitized
-	if err := s.db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS "%s" CASCADE`, schemaName)).Error; err != nil {
+	if err := s.db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to drop schema", "error", err)
 		return err
 	}

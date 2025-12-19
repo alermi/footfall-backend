@@ -19,7 +19,7 @@ import (
 type mockTenantStore struct{}
 
 func (ts *mockTenantStore) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn func(tx storage.TenantTx) error) error {
-	return fn(storage.TenantTx{})
+	return fn(nil)
 }
 
 type mockActivityRepository struct {

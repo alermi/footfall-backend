@@ -19,6 +19,7 @@ type TenantManagementService struct {
 	schemaManager              *storage.SchemaManager
 	tenantRepository           *storage.TenantRepository
 	tenantStore                *storage.TenantStore
+	baseStore                  *storage.BaseStore
 }
 
 func NewTenantManagementService(
@@ -28,6 +29,7 @@ func NewTenantManagementService(
 	schemaManager *storage.SchemaManager,
 	tenantRepository *storage.TenantRepository,
 	tenantStore *storage.TenantStore,
+	baseStore *storage.BaseStore,
 ) *TenantManagementService {
 	return &TenantManagementService{
 		tenantManagementRepository: tenantManagementRepository,
@@ -36,6 +38,7 @@ func NewTenantManagementService(
 		schemaManager:              schemaManager,
 		tenantRepository:           tenantRepository,
 		tenantStore:                tenantStore,
+		baseStore:                  baseStore,
 	}
 }
 
@@ -65,20 +68,22 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	return tenant, nil
 }
 
-// TODO: Revert the schema creation if migration fails
 func (t *TenantManagementService) initializeTenantSchema(ctx context.Context, tenantID uuid.UUID) error {
 	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return err
 	}
-	err = t.schemaManager.CreateSchema(tenantSchemaName)
-	if err != nil {
-		return err
-	}
 
 	//TODO: Find a better way to handle migrations
-	// This is a temporary solution to ensure the tenant database is migrated.
-	return t.MigrateTenantSchema(ctx, tenantID)
+	// This is a temporary solution to ensure the tenant database is initialized.
+	return t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+		if err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), tenantSchemaName); err != nil {
+			return err
+		}
+		return t.tenantStore.WithTenantTxOnBaseTx(ctx, tx, tenantID, func(tenantTx storage.TenantTx) error {
+			return t.tenantRepository.MigrateTenantSchema(tenantTx)
+		})
+	})
 }
 
 // TODO: Delete, switch to another tool

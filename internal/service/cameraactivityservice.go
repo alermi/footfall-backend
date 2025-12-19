@@ -181,7 +181,7 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 
 	numDatesToFetch := len(missingDates)
 
-	semaphore := make(chan struct{}, fetchParams.numConcurrentFetches)
+	rateLimiterSemaphore := make(chan struct{}, fetchParams.numConcurrentFetches)
 	fetchResults := make([]*models.CameraDailyCrossCount, numDatesToFetch)
 	var fetchErrors []error
 	var errorMutex sync.Mutex
@@ -189,11 +189,11 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 
 	for i := 0; i < numDatesToFetch; i++ {
 		wg.Add(1)
-		semaphore <- struct{}{}
+		rateLimiterSemaphore <- struct{}{}
 		date := missingDates[i]
 		go func(index int, date civil.Date) {
 			defer wg.Done()
-			defer func() { <-semaphore }()
+			defer func() { <-rateLimiterSemaphore }()
 			val, err := fetchWithRetry(ctx, cameraHandler, date, fetchParams.detectionType, fetchParams.crossType, fetchParams.numTriesPerFetch, fetchParams.timeoutPerFetch)
 			if err != nil {
 				errorMutex.Lock()

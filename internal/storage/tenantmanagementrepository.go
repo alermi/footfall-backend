@@ -46,9 +46,8 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 		return errors.New("no rows affected")
 	}
 	if rowsAffected > 1 {
-		slog.Error("When setting Clerk Org ID, multiple rows were affected", "tenantID", tenantID, "clerkOrgID", clerkOrgID)
+		return errors.New("multiple rows were affected when setting Clerk Org ID")
 	}
-	slog.Info("Clerk Org ID set successfully", "tenantID", tenantID, "clerkOrgID", clerkOrgID)
 	return nil
 }
 

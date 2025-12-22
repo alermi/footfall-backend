@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"fmt"
 	"go-listen/internal/models"
 	"log/slog"
 
@@ -33,10 +34,10 @@ func (t *TenantManagementRepository) DeleteTenant(tx TenantManagementTx, tenantI
 	}
 	rowsAffected := deleteQuery.RowsAffected
 	if rowsAffected == 0 {
-		return errors.New("no rows affected")
+		return fmt.Errorf("tenant not found: %v", tenantID)
 	}
 	if rowsAffected > 1 {
-		return errors.New("multiple rows were affected when deleting tenant")
+		return fmt.Errorf("multiple rows were affected when deleting tenant: %v", tenantID)
 	}
 	return nil
 }

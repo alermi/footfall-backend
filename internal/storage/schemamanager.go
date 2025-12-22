@@ -46,10 +46,6 @@ func (s *SchemaManager) CheckSchemaExistsWithExecutor(db SQLExecutor, schemaName
 }
 
 // This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
-func (s *SchemaManager) CreateSchema(schemaName string) error {
-	return s.CreateSchemaWithExecutor(s.db, schemaName)
-}
-
 func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName string) error {
 	// Check if the schema already exists
 	exists, err := s.CheckSchemaExistsWithExecutor(db, schemaName)
@@ -72,12 +68,8 @@ func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName stri
 }
 
 // TODO: Delete this. Do not use in production. Remove the connection and the clerk tenant instead so that data won't be fetched
-func (s *SchemaManager) DeleteSchema(schemaName string) error {
-	if !s.devMode {
-		slog.Warn("Not in dev mode. Exiting...")
-		return errors.New("not in dev mode")
-	} // Check if the schema already exists
-	exists, err := s.CheckSchemaExists(schemaName)
+func (s *SchemaManager) DeleteSchemaWithExecutor(db SQLExecutor, schemaName string) error {
+	exists, err := s.CheckSchemaExistsWithExecutor(db, schemaName)
 	if err != nil {
 		slog.Error("Error checking schema existence", "error", err)
 		return err
@@ -87,11 +79,19 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 		return errors.New("schema does not exist")
 	}
 	//TODO: Make sure this is sanitized
-	if err := s.db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
+	if err := db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to drop schema", "error", err)
 		return err
 	}
 	return nil
+}
+
+func (s *SchemaManager) DeleteSchema(schemaName string) error {
+	if !s.devMode {
+		slog.Warn("Not in dev mode. Exiting...")
+		return errors.New("not in dev mode")
+	} // Check if the schema already exists
+	return s.DeleteSchemaWithExecutor(s.db, schemaName)
 }
 
 func (s *SchemaManager) GetAllSchemas() ([]string, error) {

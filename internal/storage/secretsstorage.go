@@ -56,7 +56,9 @@ func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
 }
 
 // TODO: Get rid of this clear!
-func (s *SecretsStorage) ClearTenant(tenantId uuid.UUID) error {
+func (s *SecretsStorage) DeleteTenantFolder(tenantId uuid.UUID) error {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
 		FolderName:  tenantId.String(),
 		ProjectID:   s.infisicalProjectId,
@@ -82,7 +84,7 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 	return folders, nil
 }
 
-func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
+func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{

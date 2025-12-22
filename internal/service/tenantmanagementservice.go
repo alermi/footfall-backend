@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"go-listen/internal/compensator"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
@@ -42,47 +44,100 @@ func NewTenantManagementService(
 	}
 }
 
-// TODO: If any of these operations fail, we should rollback the changes made so far.
-func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (*models.Tenant, error) {
-	var tenant *models.Tenant
-	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		var err error
-		tenant, err = t.tenantManagementRepository.CreateTenant(tx, tenantName)
-		return err
-	})
+// TODO: Improve rollback by determining the uuid initially, and creating the secrets folder first, then the tenant.
+func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
+	compensator := compensator.NewCompensator(2)
+	defer func() {
+		if r := recover(); r != nil {
+			if err := compensator.ExecuteRollbacks(); err != nil {
+				slog.Error("Error executing rollbacks", "error", err)
+			}
+			panic(r)
+		}
+		if retErr == nil {
+			return
+		}
+		if err := compensator.ExecuteRollbacks(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("rollback failed: %w", err))
+		}
+	}()
+
+	tenant, err := t.createTenant(ctx, tenantName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
+	compensator.AddRollback(func() error {
+		return t.rollbackTenantCreation(ctx, tenant)
+	})
 
-	tenantId := tenant.ID
-
-	err = t.secretsStorage.CreateTenantFolder(tenantId)
+	err = t.secretsStorage.CreateTenantFolder(tenant.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant secrets folder: %w", err)
 	}
+	// We register this immediately after the side effect so a future refactor that adds steps
+	// (or encounters a panic) before SetSuccess won't leak an orphaned secrets folder.
+	compensator.AddRollback(func() error {
+		return t.secretsStorage.DeleteTenantFolder(tenant.ID)
+	})
 
-	if err := t.initializeTenantSchema(ctx, tenantId); err != nil {
-		return nil, fmt.Errorf("failed to initialize tenant schema: %w", err)
-	}
-
+	compensator.SetSuccess()
 	return tenant, nil
 }
 
-func (t *TenantManagementService) initializeTenantSchema(ctx context.Context, tenantID uuid.UUID) error {
-	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
-	if err != nil {
-		return err
-	}
-
-	//TODO: Find a better way to handle migrations
-	// This is a temporary solution to ensure the tenant database is initialized.
-	return t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+func (t *TenantManagementService) createTenant(ctx context.Context, tenantName string) (*models.Tenant, error) {
+	var tenant *models.Tenant
+	err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+		err := t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
+			var err error
+			tenant, err = t.tenantManagementRepository.CreateTenant(tx, tenantName)
+			if err != nil {
+				return err
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenant.ID)
+		if err != nil {
+			return err
+		}
 		if err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), tenantSchemaName); err != nil {
 			return err
 		}
-		return t.tenantStore.WithTenantTxOnBaseTx(ctx, tx, tenantID, func(tenantTx storage.TenantTx) error {
+		return t.tenantStore.WithTenantTxOnBaseTx(ctx, tx, tenant.ID, func(tenantTx storage.TenantTx) error {
+			//TODO: Find a better way to handle migrations
+			// This is a temporary solution to ensure the tenant database is initialized.
 			return t.tenantRepository.MigrateTenantSchema(tenantTx)
 		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tenant, nil
+}
+
+func (t *TenantManagementService) rollbackTenantCreation(ctx context.Context, tenant *models.Tenant) error {
+	slog.Info("Rolling back tenant creation", "id", tenant.ID)
+	cleanupCtx := context.WithoutCancel(ctx)
+	return t.baseStore.WithTx(cleanupCtx, func(tx storage.BaseTx) error {
+		var joinedErr error
+
+		err := t.tenantManagementStore.WithTenantManagementTxOnBaseTx(cleanupCtx, tx, func(tx storage.TenantManagementTx) error {
+			return t.tenantManagementRepository.DeleteTenant(tx, tenant.ID)
+		})
+		if err != nil {
+			joinedErr = errors.Join(joinedErr, err)
+		}
+
+		tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenant.ID)
+		if err != nil {
+			return errors.Join(joinedErr, err)
+		}
+		if err := t.schemaManager.DeleteSchemaWithExecutor(tx.Gorm(), tenantSchemaName); err != nil {
+			joinedErr = errors.Join(joinedErr, err)
+		}
+		return joinedErr
 	})
 }
 

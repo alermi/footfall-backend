@@ -22,6 +22,13 @@ func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name st
 	return tenant, nil
 }
 
+func (t *TenantManagementRepository) DeleteTenant(tx TenantManagementTx, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried deleting tenant with empty tenantID")
+	}
+	return tx.Gorm().Delete(&models.Tenant{}, tenantID).Error
+}
+
 func (t *TenantManagementRepository) GetAllTenants(tx TenantManagementTx) ([]models.Tenant, error) {
 	var tenants []models.Tenant
 	if err := tx.Gorm().Find(&tenants).Error; err != nil {

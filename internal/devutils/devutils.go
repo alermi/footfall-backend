@@ -142,7 +142,7 @@ func RemoveAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) error 
 
 	slog.Info("Found folders to delete", "count", len(folders))
 	for _, folder := range folders {
-		err = secretsStorage.DeleteFolder(folder.ID, "/")
+		err = secretsStorage.DeleteFolderByID(folder.ID, "/")
 		if err != nil {
 			slog.Error("Error deleting folder", "folder", folder.Name, "error", err)
 			return err

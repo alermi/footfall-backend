@@ -140,16 +140,16 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 		return ts.tenantRepository.InsertCamera(tx, camera)
 	})
 
-	comp.AddRollback(func() error {
-		return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
-			return ts.tenantRepository.DeleteCamera(tx, camera.ID)
-		})
-	})
 	if err != nil {
 		slog.Error("Error inserting camera", "error", err)
 		return err
 	}
 
+	comp.AddRollback(func() error {
+		return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+			return ts.tenantRepository.DeleteCamera(tx, camera.ID)
+		})
+	})
 	//TODO: Probably insert or OVERWRITE the credentials if it already exists
 	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials.Username, credentials.Password)
 	if err != nil {

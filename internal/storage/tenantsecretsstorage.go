@@ -6,9 +6,12 @@ import (
 	"github.com/google/uuid"
 )
 
+const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
+
 type TenantSecrets interface {
 	StoreCameraCredentials(p2pId, username, password string) error
 	GetCameraCredentials(p2pId string) (string, string, error)
+	DeleteCameraCredentials(p2pId string) error
 }
 
 type TenantSecretsFactory interface {
@@ -79,4 +82,12 @@ func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (string, strin
 		return "", "", err
 	}
 	return username, password, nil
+}
+
+func (s *TenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
+	if p2pId == "" {
+		return errors.New("p2pId is required")
+	}
+	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	return s.secretsStorage.DeleteFolderByName(p2pId, path)
 }

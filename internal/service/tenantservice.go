@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/cameraactivity"
+	"go-listen/internal/compensator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
@@ -125,6 +126,12 @@ type CameraCredentials struct {
 
 // TODO: Add roll back on errors
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
 	camera := &models.Camera{
 		CameraConnectionConfig: config,
 	}
@@ -133,6 +140,11 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 		return ts.tenantRepository.InsertCamera(tx, camera)
 	})
 
+	comp.AddRollback(func() error {
+		return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+			return ts.tenantRepository.DeleteCamera(tx, camera.ID)
+		})
+	})
 	if err != nil {
 		slog.Error("Error inserting camera", "error", err)
 		return err
@@ -147,7 +159,11 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 		slog.Error("Error storing camera credentials", "error", err)
 		return err
 	}
+	comp.AddRollback(func() error {
+		return ts.tenantSecrets.DeleteCameraCredentials(config.P2pId)
+	})
 
+	comp.SetSuccess()
 	return nil
 }
 

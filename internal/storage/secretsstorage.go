@@ -14,8 +14,6 @@ import (
 	"github.com/infisical/go-sdk/packages/models"
 )
 
-const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
-
 type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
 	infisicalEnvironment string
@@ -57,15 +55,7 @@ func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
 
 // TODO: Get rid of this clear!
 func (s *SecretsStorage) DeleteTenantFolder(tenantId uuid.UUID) error {
-	s.infisicalMutex.Lock()
-	defer s.infisicalMutex.Unlock()
-	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderName:  tenantId.String(),
-		ProjectID:   s.infisicalProjectId,
-		Environment: s.infisicalEnvironment,
-		Path:        "/",
-	})
-	return err
+	return s.DeleteFolderByName(tenantId.String(), "/")
 }
 
 func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, error) {
@@ -82,6 +72,23 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 		return nil, err
 	}
 	return folders, nil
+}
+
+func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
+		FolderName:  folderName,
+		ProjectID:   s.infisicalProjectId,
+		Environment: s.infisicalEnvironment,
+		Path:        path,
+	})
+	if err != nil {
+		slog.Error("Error deleting folder", "folderName", folderName, "path", path, "error", err)
+		return err
+	}
+	slog.Info("Folder deleted successfully", "folderName", folderName, "path", path)
+	return err
 }
 
 func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {

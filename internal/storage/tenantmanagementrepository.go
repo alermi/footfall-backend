@@ -26,7 +26,19 @@ func (t *TenantManagementRepository) DeleteTenant(tx TenantManagementTx, tenantI
 	if tenantID == uuid.Nil {
 		return errors.New("tried deleting tenant with empty tenantID")
 	}
-	return tx.Gorm().Delete(&models.Tenant{}, tenantID).Error
+	deleteQuery := tx.Gorm().Delete(&models.Tenant{}, tenantID)
+	if err := deleteQuery.Error; err != nil {
+		slog.Error("Error deleting tenant", "error", err)
+		return err
+	}
+	rowsAffected := deleteQuery.RowsAffected
+	if rowsAffected == 0 {
+		return errors.New("no rows affected")
+	}
+	if rowsAffected > 1 {
+		return errors.New("multiple rows were affected when deleting tenant")
+	}
+	return nil
 }
 
 func (t *TenantManagementRepository) GetAllTenants(tx TenantManagementTx) ([]models.Tenant, error) {

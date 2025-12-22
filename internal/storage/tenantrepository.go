@@ -16,6 +16,10 @@ func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) err
 	return tx.Gorm().Create(camera).Error
 }
 
+func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
+	return tx.Gorm().Delete(&models.Camera{ID: cameraID}).Error
+}
+
 func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Where("id = ?", cameraId).First(&camera).Error; err != nil {

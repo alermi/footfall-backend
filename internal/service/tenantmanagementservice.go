@@ -46,10 +46,10 @@ func NewTenantManagementService(
 
 // TODO: Improve rollback by determining the uuid initially, and creating the secrets folder first, then the tenant.
 func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
-	compensator := compensator.NewCompensator(2)
+	comp := compensator.NewCompensator(2)
 	defer func() {
 		if r := recover(); r != nil {
-			if err := compensator.ExecuteRollbacks(); err != nil {
+			if err := comp.ExecuteRollbacks(); err != nil {
 				slog.Error("Error executing rollbacks", "error", err)
 			}
 			panic(r)
@@ -57,7 +57,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 		if retErr == nil {
 			return
 		}
-		if err := compensator.ExecuteRollbacks(); err != nil {
+		if err := comp.ExecuteRollbacks(); err != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("rollback failed: %w", err))
 		}
 	}()
@@ -66,7 +66,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
-	compensator.AddRollback(func() error {
+	comp.AddRollback(func() error {
 		return t.rollbackTenantCreation(ctx, tenant)
 	})
 
@@ -76,11 +76,11 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	}
 	// We register this immediately after the side effect so a future refactor that adds steps
 	// (or encounters a panic) before SetSuccess won't leak an orphaned secrets folder.
-	compensator.AddRollback(func() error {
+	comp.AddRollback(func() error {
 		return t.secretsStorage.DeleteTenantFolder(tenant.ID)
 	})
 
-	compensator.SetSuccess()
+	comp.SetSuccess()
 	return tenant, nil
 }
 

@@ -93,8 +93,8 @@ func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, sta
 
 func (tr *TenantRepository) MigrateTenantSchema(tx TenantTx) error {
 	return tx.Gorm().AutoMigrate(
+		&models.CameraGrouping{},
 		&models.Camera{},
 		&models.CameraDailyCrossCount{},
-		&models.CameraGrouping{},
 	)
 }

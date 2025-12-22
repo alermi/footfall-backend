@@ -88,7 +88,7 @@ func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
 		return err
 	}
 	slog.Info("Folder deleted successfully", "folderName", folderName, "path", path)
-	return err
+	return nil
 }
 
 func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {

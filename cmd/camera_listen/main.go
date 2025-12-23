@@ -84,6 +84,7 @@ func main() {
 		SchemaManager:              storageLayer.SchemaManager,
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
+		BaseStore:                  storageLayer.BaseStore,
 		DeviceCommunicator:         deviceCommunicator,
 	})
 	if err != nil {

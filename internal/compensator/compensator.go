@@ -21,11 +21,16 @@ func (c *Compensator) ExecuteRollbacks() error {
 	if c.success {
 		return nil
 	}
-	var err error
+	var allErrors error
 	for i := len(c.rollbacks) - 1; i >= 0; i-- {
-		err = errors.Join(err, c.rollbacks[i]())
+		if err := c.rollbacks[i](); err != nil {
+			allErrors = errors.Join(allErrors, err)
+			continue
+		}
+		// Remove the rollback from the list after it has been executed
+		c.rollbacks = append(c.rollbacks[:i], c.rollbacks[i+1:]...)
 	}
-	return err
+	return allErrors
 }
 
 func (c *Compensator) SetSuccess() {

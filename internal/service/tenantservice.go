@@ -115,7 +115,7 @@ type CameraCredentials struct {
 }
 
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
-	comp := compensator.NewCompensator(1)
+	comp := compensator.NewCompensator(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -142,9 +142,6 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 	//TODO: Probably insert or OVERWRITE the credentials if it already exists
 	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials.Username, credentials.Password)
 	if err != nil {
-		//TODO: Roll back camera insertion if this fails
-		//TODO: Make sure we are separating tenants in secrets storage so that they cannot
-		// overwrite each other's credentials
 		slog.Error("Error storing camera credentials", "error", err)
 		return err
 	}
@@ -203,6 +200,10 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 	if err != nil {
 		return err
 	}
-	defer cameraHandler.DestroyDevice(ctx)
+	defer func() {
+		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+			slog.Error("Error on camera destroy", "error", err)
+		}
+	}()
 	return ts.activityManager.FillMissingCCActivity(ctx, cameraID, cameraHandler, startDate, endDate, detectionType)
 }

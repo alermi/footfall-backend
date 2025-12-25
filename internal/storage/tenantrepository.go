@@ -24,7 +24,14 @@ func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) err
 }
 
 func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
-	return tx.Gorm().Delete(&models.Camera{ID: cameraID}).Error
+	query := tx.Gorm().Delete(&models.Camera{ID: cameraID})
+	if query.Error != nil {
+		return query.Error
+	}
+	if query.RowsAffected == 0 {
+		return errors.New("camera not found")
+	}
+	return nil
 }
 
 func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.Camera, error) {
@@ -92,8 +99,6 @@ func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, sta
 	if result.Error != nil {
 		return nil, result.Error
 	}
-	//TODO: Delete
-	// log.Println(foundActivities)
 	return foundActivities, nil
 }
 

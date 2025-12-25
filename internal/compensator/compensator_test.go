@@ -2,6 +2,7 @@ package compensator
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -21,7 +22,7 @@ func TestCompensatorBaseCase(t *testing.T) {
 		t.Errorf("Function not called")
 	}
 	if len(comp.rollbacks) != 0 {
-		t.Errorf("Rollbacks not empty")
+		t.Errorf("Rollbacks should be empty")
 	}
 }
 
@@ -39,8 +40,8 @@ func TestCompensatorWithError(t *testing.T) {
 	if !functionCalled {
 		t.Errorf("Function not called")
 	}
-	if len(comp.rollbacks) != 1 {
-		t.Errorf("Rollbacks with error got emptied")
+	if len(comp.rollbacks) != 0 {
+		t.Errorf("Rollbacks with error should be empty")
 	}
 }
 
@@ -77,30 +78,31 @@ func TestCompensatorSetSuccessDoesNotExecuteRollbacks(t *testing.T) {
 }
 
 func TestCompensatorWithMultipleSuccessfulRollbacks(t *testing.T) {
-	var function1CalledTimestamp, function2CalledTimestamp, function3CalledTimestamp time.Time
+	var callOrder []int
 
 	comp := NewCompensator(1)
 	comp.AddRollback(func() error {
-		function1CalledTimestamp = time.Now()
+		callOrder = append(callOrder, 1)
 		time.Sleep(10 * time.Millisecond)
 		return nil
 	})
 	comp.AddRollback(func() error {
-		function2CalledTimestamp = time.Now()
+		callOrder = append(callOrder, 2)
 		time.Sleep(10 * time.Millisecond)
 		return nil
 	})
 	comp.AddRollback(func() error {
-		function3CalledTimestamp = time.Now()
+		callOrder = append(callOrder, 3)
 		time.Sleep(10 * time.Millisecond)
 		return nil
 	})
-	comp.ExecuteRollbacks()
-	if function1CalledTimestamp.Before(function2CalledTimestamp) {
-		t.Errorf("Function 1 should have been called after function 2")
+	if err := comp.ExecuteRollbacks(); err != nil {
+		t.Errorf("ExecuteRollbacks should return no error")
 	}
-	if function2CalledTimestamp.Before(function3CalledTimestamp) {
-		t.Errorf("Function 2 should have been called after function 3")
+	//LIFO
+	expectedCallOrder := []int{3, 2, 1}
+	if !reflect.DeepEqual(callOrder, expectedCallOrder) {
+		t.Errorf("Call order should be %v", expectedCallOrder)
 	}
 
 }

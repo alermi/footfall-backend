@@ -38,9 +38,8 @@ func (c *Compensator) ExecuteRollbacks() error {
 			allErrors = errors.Join(allErrors, err)
 			continue
 		}
-		// Remove the rollback from the list after it has been executed
-		c.rollbacks = append(c.rollbacks[:i], c.rollbacks[i+1:]...)
 	}
+	c.rollbacks = nil
 	return allErrors
 }
 

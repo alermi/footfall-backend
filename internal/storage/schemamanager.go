@@ -59,7 +59,6 @@ func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName stri
 	}
 	// Create the schema
 	slog.Info("Creating schema", "schema", schemaName)
-	//TODO: Make sure this is sanitized
 	if err := db.Exec(fmt.Sprintf(`CREATE SCHEMA %s`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to create schema", "error", err)
 		return err
@@ -78,7 +77,6 @@ func (s *SchemaManager) DeleteSchemaWithExecutor(db SQLExecutor, schemaName stri
 		slog.Info("Schema does not exist, skipping deletion", "schema", schemaName)
 		return errors.New("schema does not exist")
 	}
-	//TODO: Make sure this is sanitized
 	if err := db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to drop schema", "error", err)
 		return err

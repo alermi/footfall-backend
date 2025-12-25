@@ -76,11 +76,14 @@ func (tr *TenantRepository) InsertCameraDailyCrossCounts(tx TenantTx, data []*mo
 // TODO: Probably change to a pointer array or pointer to an array (return type)
 func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
-	result := tx.Gorm().Where(&models.CameraDailyCrossCount{
-		CameraId:      cameraID,
-		CrossType:     crossType,
-		DetectionType: detectionType,
-	}).Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities)
+	result := tx.Gorm().
+		Where(models.ColCameraDailyCrossCountCameraId+" = ?", cameraID).
+		Where(models.ColCameraDailyCrossCountCrossType+" = ?", crossType).
+		Where(models.ColCameraDailyCrossCountDetectionType+" = ?", detectionType).
+		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
+		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
+		Order(models.ColCameraDailyCrossCountDate).
+		Find(&foundActivities)
 	if result.Error != nil {
 		return nil, result.Error
 	}
@@ -92,9 +95,9 @@ func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, sta
 	result := tx.Gorm().
 		Preload("Camera").
 		Preload("Camera.CameraGrouping").
-		Where("date >= ?", startDate).
-		Where("date < ?", endDate).
-		Order("date").
+		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
+		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
+		Order(models.ColCameraDailyCrossCountDate).
 		Find(&foundActivities)
 	if result.Error != nil {
 		return nil, result.Error

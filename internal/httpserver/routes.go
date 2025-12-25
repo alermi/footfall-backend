@@ -342,7 +342,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
 			slog.Error("Error connecting to camera", "error", err)
-			WriteHTTPError(w, http.StatusUnauthorized, "could not connect to camera")
+			WriteHTTPError(w, http.StatusBadRequest, "could not connect to camera")
 			return
 		}
 

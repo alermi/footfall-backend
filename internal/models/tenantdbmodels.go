@@ -36,13 +36,20 @@ func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
 	return
 }
 
+const (
+	ColCameraDailyCrossCountCameraId      = "camera_id"
+	ColCameraDailyCrossCountDate          = "date"
+	ColCameraDailyCrossCountCrossType     = "cross_type"
+	ColCameraDailyCrossCountDetectionType = "detection_type"
+)
+
 type CameraDailyCrossCount struct {
 	gorm.Model    `json:"-"`
-	CameraId      uint          `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	CameraId      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	Camera        *Camera       `gorm:"not null;foreignKey:CameraId"`
-	Date          civil.Date    `gorm:"type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	CrossType     CrossType     `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
-	DetectionType DetectionType `gorm:"not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	Date          civil.Date    `gorm:"column:date;type:date;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	CrossType     CrossType     `gorm:"column:cross_type;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
+	DetectionType DetectionType `gorm:"column:detection_type;not null;uniqueIndex:idx_camera_activity,WHERE:deleted_at IS NULL"`
 	HourlyData    pq.Int32Array `gorm:"type:integer[]"`
 }
 

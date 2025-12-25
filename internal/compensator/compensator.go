@@ -1,6 +1,9 @@
 package compensator
 
-import "errors"
+import (
+	"errors"
+	"log/slog"
+)
 
 type Compensator struct {
 	rollbacks []func() error
@@ -8,12 +11,20 @@ type Compensator struct {
 }
 
 func NewCompensator(initialCapacity int) *Compensator {
+	if initialCapacity < 0 {
+		slog.Warn("initial capacity cannot be negative")
+		initialCapacity = 0
+	}
 	return &Compensator{
 		rollbacks: make([]func() error, 0, initialCapacity),
 	}
 }
 
 func (c *Compensator) AddRollback(rollback func() error) {
+	if rollback == nil {
+		slog.Error("tried to add nil rollback function")
+		return
+	}
 	c.rollbacks = append(c.rollbacks, rollback)
 }
 

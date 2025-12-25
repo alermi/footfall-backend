@@ -347,7 +347,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 
 		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig); err != nil {
-			//TODO: Separate between error types and respond accordingly
+			slog.Error("Error creating camera", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create camera")
 			return
 		}

@@ -32,15 +32,15 @@ func TestCompensatorWithError(t *testing.T) {
 		functionCalled = true
 		return errors.New("error")
 	})
-	comp.ExecuteRollbacks()
+	err := comp.ExecuteRollbacks()
+	if err == nil {
+		t.Errorf("ExecuteRollbacks should return error")
+	}
 	if !functionCalled {
 		t.Errorf("Function not called")
 	}
 	if len(comp.rollbacks) != 1 {
 		t.Errorf("Rollbacks with error got emptied")
-	}
-	if comp.ExecuteRollbacks() == nil {
-		t.Errorf("ExecuteRollbacks should return an error")
 	}
 }
 

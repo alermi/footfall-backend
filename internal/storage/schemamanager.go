@@ -90,7 +90,7 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 	if !s.devMode {
 		slog.Warn("Not in dev mode. Exiting...")
 		return errors.New("not in dev mode")
-	} // Check if the schema already exists
+	}
 	return s.DeleteSchemaWithExecutor(s.db, schemaName)
 }
 

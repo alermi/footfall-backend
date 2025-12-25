@@ -24,7 +24,7 @@ type TenantStore struct {
 
 func NewTenantStore(baseDB BaseDB) (*TenantStore, error) {
 	if baseDB.DB == nil {
-		return nil, errors.New("baseDB is nil")
+		return nil, errors.New("baseDB.DB is nil")
 	}
 	return &TenantStore{baseDB: baseDB}, nil
 }

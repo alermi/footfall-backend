@@ -114,7 +114,6 @@ type CameraCredentials struct {
 	Password string
 }
 
-// TODO: Add roll back on errors
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
 	comp := compensator.NewCompensator(1)
 	defer func() {
@@ -164,13 +163,21 @@ func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials 
 	if err != nil {
 		return fmt.Errorf("error while creating a new camera activity client: %w", err)
 	}
-	defer cameraHandler.DestroyDevice(ctx)
+	defer func() {
+		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+			slog.Error("Error on camera destroy", "error", err)
+		}
+	}()
 	err = cameraHandler.Connect(ctx, credentials.Username, credentials.Password)
 	if err != nil {
 		slog.Error("Error on camera connect", "error", err)
 		return err
 	}
-	defer cameraHandler.Disconnect(ctx)
+	defer func() {
+		if err := cameraHandler.Disconnect(ctx); err != nil {
+			slog.Error("Error on camera disconnect", "error", err)
+		}
+	}()
 	slog.Info("Camera connection successful")
 	return nil
 }

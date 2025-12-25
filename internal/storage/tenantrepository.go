@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"errors"
 	"go-listen/internal/models"
 
 	"cloud.google.com/go/civil"
@@ -9,10 +10,16 @@ import (
 type TenantRepository struct{}
 
 func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *models.CameraGrouping) error {
+	if cameraGrouping == nil {
+		return errors.New("cameraGrouping cannot be nil")
+	}
 	return tx.Gorm().Create(cameraGrouping).Error
 }
 
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
+	if camera == nil {
+		return errors.New("camera cannot be nil")
+	}
 	return tx.Gorm().Create(camera).Error
 }
 
@@ -37,8 +44,10 @@ func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrou
 }
 
 func (tr *TenantRepository) InsertCameraDailyCrossCount(tx TenantTx, data *models.CameraDailyCrossCount) error {
+	if data == nil {
+		return errors.New("data cannot be nil")
+	}
 	return tx.Gorm().Create(data).Error
-
 }
 
 // TODO: Reconsider the batch size. Is it even necessary?
@@ -61,16 +70,13 @@ func (tr *TenantRepository) InsertCameraDailyCrossCounts(tx TenantTx, data []*mo
 func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().Where(&models.CameraDailyCrossCount{
-		CameraId: cameraID,
-		// Date:          date,
+		CameraId:      cameraID,
 		CrossType:     crossType,
 		DetectionType: detectionType,
 	}).Where("date >= ?", startDate).Where("date < ?", endDate).Order("date").Find(&foundActivities)
 	if result.Error != nil {
 		return nil, result.Error
 	}
-	//TODO: Delete
-	// log.Println(foundActivities)
 	return foundActivities, nil
 }
 

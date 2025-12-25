@@ -6,7 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
+const CameraCredentialsFolderPath = "/cameraCredentials/"
 
 type TenantSecrets interface {
 	StoreCameraCredentials(p2pId, username, password string) error
@@ -55,7 +55,7 @@ func NewTenantSecretsStorage(secretsStorage *SecretsStorage, tenantId uuid.UUID)
 }
 
 func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
-	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
 	err := s.secretsStorage.createSecretFolder(p2pId, path)
 	if err != nil {
 		return err
@@ -72,7 +72,7 @@ func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId, username, password 
 }
 
 func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
-	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
 	username, err := s.secretsStorage.getSecret("username", path+p2pId)
 	if err != nil {
 		return "", "", err
@@ -88,6 +88,6 @@ func (s *TenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
 	if p2pId == "" {
 		return errors.New("p2pId is required")
 	}
-	path := "/" + s.TenantId.String() + CAMERA_CREDENTIALS_FOLDER_PATH
+	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
 	return s.secretsStorage.DeleteFolderByName(p2pId, path)
 }

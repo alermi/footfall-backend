@@ -69,10 +69,7 @@ func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.Camer
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
 		groupings, err = ts.tenantRepository.GetAllCameraGroups(tx)
-		if err != nil {
-			return err
-		}
-		return nil
+		return err
 	}); err != nil {
 		return nil, err
 	}
@@ -86,10 +83,7 @@ func (ts *TenantService) GetAllCameraDailyCrossCountsInRange(ctx context.Context
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
 		crossCounts, err = ts.tenantRepository.GetAllCameraDailyCrossCountsInRange(tx, queryStartDate, queryEndDate)
-		if err != nil {
-			return err
-		}
-		return nil
+		return err
 	}); err != nil {
 		return nil, err
 	}
@@ -107,11 +101,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 		cameraGrouping = &models.CameraGrouping{
 			Name: name,
 		}
-		err := ts.tenantRepository.InsertCameraGrouping(tx, cameraGrouping)
-		if err != nil {
-			return err
-		}
-		return nil
+		return ts.tenantRepository.InsertCameraGrouping(tx, cameraGrouping)
 	})
 	if err != nil {
 		return nil, err

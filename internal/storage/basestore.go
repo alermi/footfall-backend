@@ -23,7 +23,7 @@ type BaseStore struct {
 
 func NewBaseStore(baseDB BaseDB) (*BaseStore, error) {
 	if baseDB.DB == nil {
-		return nil, errors.New("baseDB is nil")
+		return nil, errors.New("baseDB.DB is nil")
 	}
 	return &BaseStore{baseDB: baseDB}, nil
 }

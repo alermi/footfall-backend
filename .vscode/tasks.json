@@ -1,0 +1,30 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "debug-test",
+            "type": "shell",
+            "command": "make debug-test PKG=${input:package}",
+            "isBackground": true,
+            "problemMatcher": {
+                "pattern": {
+                    "regexp": "^$"
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^docker compose",
+                    "endsPattern": "API server listening at"
+                }
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "package",
+            "type": "promptString",
+            "description": "Package to test (e.g. ./internal/compensator)",
+            "default": "./internal/compensator"
+        }
+    ]
+}
+

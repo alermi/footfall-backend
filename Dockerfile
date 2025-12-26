@@ -43,13 +43,19 @@ RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdka
 RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/external/rssdkadapter/rssdkadapter.i
 ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
 
-# Debugging
-# RUN go install github.com/go-delve/delve/cmd/dlv@latest
-# RUN CGO_ENABLED=1 GOOS=linux go build -gcflags "all=-N -l" -o /camera_listen ./cmd/camera_listen
-# CMD ["dlv", "--listen=:4040", "--continue", "--accept-multiclient", "--headless=true", "--api-version=2", "--log", "exec", "/camera_listen" ]
-
 ENV CGO_ENABLED=1
 ENV GOOS=linux
+
+# ----------------------------
+# Debug target (Delve debugger + vendored modules)
+# ----------------------------
+FROM base AS debug
+WORKDIR /app
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
+COPY go.mod go.sum ./
+COPY vendor/ vendor/
+COPY internal/ internal/
+COPY cmd/ cmd/
 
 # ----------------------------
 # Dev target (Air + vendored modules)

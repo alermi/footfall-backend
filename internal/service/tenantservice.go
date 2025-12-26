@@ -117,7 +117,7 @@ type CameraCredentials struct {
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
 	comp := compensator.NewCompensator(2)
 	defer func() {
-		if err := comp.ExecuteRollbacks(); err != nil {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
@@ -134,8 +134,8 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 		return err
 	}
 
-	comp.AddRollback(func() error {
-		return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		return ts.tenantStore.WithTenantTx(rollbackCtx, ts.tenantID, func(tx storage.TenantTx) error {
 			return ts.tenantRepository.DeleteCamera(tx, camera.ID)
 		})
 	})
@@ -145,7 +145,8 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 		slog.Error("Error storing camera credentials", "error", err)
 		return err
 	}
-	comp.AddRollback(func() error {
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		//TODO: Make this take in a context
 		return ts.tenantSecrets.DeleteCameraCredentials(config.P2pId)
 	})
 

@@ -49,7 +49,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	comp := compensator.NewCompensator(2)
 	defer func() {
 		if r := recover(); r != nil {
-			if err := comp.ExecuteRollbacks(); err != nil {
+			if err := comp.ExecuteRollbacks(ctx); err != nil {
 				slog.Error("Error executing rollbacks", "error", err)
 			}
 			panic(r)
@@ -57,7 +57,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 		if retErr == nil {
 			return
 		}
-		if err := comp.ExecuteRollbacks(); err != nil {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			retErr = errors.Join(retErr, fmt.Errorf("rollback failed: %w", err))
 		}
 	}()
@@ -66,17 +66,16 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
-	comp.AddRollback(func() error {
-		return t.rollbackTenantCreation(ctx, tenant)
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		return t.rollbackTenantCreation(rollbackCtx, tenant)
 	})
 
 	err = t.secretsStorage.CreateTenantFolder(tenant.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant secrets folder: %w", err)
 	}
-	// We register this immediately after the side effect so a future refactor that adds steps
-	// (or encounters a panic) before SetSuccess won't leak an orphaned secrets folder.
-	comp.AddRollback(func() error {
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		//TODO: Make this take in a context
 		return t.secretsStorage.DeleteTenantFolder(tenant.ID)
 	})
 

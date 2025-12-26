@@ -16,6 +16,8 @@ SERVICE ?=
 	test-short \
 	test \
 	test-race \
+	debug-test \
+	debug-down \
 	prod-sim \
 	init-db \
 	prod
@@ -64,11 +66,28 @@ dev:
 test-short:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -v -p 1 ./...
 
+test-short-race:
+	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -timeout=30m -v -p 1 -race ./...
+
 test:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 ./...
 
 test-race:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
+
+# Debug tests with Delve on port 2345
+# Usage: make debug-test PKG=./internal/compensator
+#        make debug-down
+
+DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
+
+debug-test:
+	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
+	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
+		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m
+
+debug-down:
+	$(DEBUG_COMPOSE) down
 
 prod-sim:
 	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up

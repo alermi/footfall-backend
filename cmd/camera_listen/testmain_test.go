@@ -12,8 +12,9 @@ import (
 func TestMain(m *testing.M) {
 	exitCode := m.Run()
 
-	if rssdkwrapper.IsInitialized() {
-		_ = rssdkwrapper.Uninit()
+	adapter := rssdkwrapper.SDKAdapter{}
+	if adapter.IsInitialized() {
+		_ = adapter.Uninit()
 	}
 
 	os.Exit(exitCode)

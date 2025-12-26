@@ -90,7 +90,7 @@ func main() {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
-	mux := httpserver.NewServer(deviceCommunicator, authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, appConfig.AllowedOrigins)
+	mux := httpserver.NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, appConfig.AllowedOrigins)
 	slog.Info("Listening on port 3001")
 	err = http.ListenAndServe(":3001", mux)
 	if err != nil {

@@ -22,6 +22,7 @@ type CameraActivityClient struct {
 	deviceId               uintptr
 	connectionInfo         *ConnectionCallbackInfo
 	channelName            string
+	httpClient             *http.Client
 }
 
 // TODO: Probably move the create device outside the constructor
@@ -36,7 +37,10 @@ func NewCameraActivityClient(ctx context.Context, cameraConnectionConfig models.
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
-	return &CameraActivityClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: ""}, nil
+	httpClient := &http.Client{
+		Timeout: constants.HTTP_CLIENT_TIMEOUT,
+	}
+	return &CameraActivityClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
 }
 
 func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
@@ -226,7 +230,7 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	response, err := sendPOSTRequest(ctx, url, bytes.NewReader(jsonBody), ch.connectionInfo.Cookie, ch.connectionInfo.Token)
+	response, err := sendPOSTRequest(ctx, url, bytes.NewReader(jsonBody), ch.connectionInfo.Cookie, ch.connectionInfo.Token, ch.httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +259,7 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	return returnedStats, nil
 }
 
-func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cookie string, token string) (*http.Response, error) {
+func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cookie string, token string, httpClient *http.Client) (*http.Response, error) {
 	//TODO: Consider https
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bodyReader)
 
@@ -268,8 +272,5 @@ func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cook
 	request.Header.Add("X-csrftoken", token)
 	request.Header.Add("Content-Type", "application/json")
 
-	httpClient := &http.Client{
-		Timeout: constants.HTTP_CLIENT_TIMEOUT,
-	}
 	return httpClient.Do(request)
 }

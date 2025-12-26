@@ -36,7 +36,7 @@ func addRoutes(mux *http.ServeMux, deviceCommunicator cameraactivity.DeviceCommu
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodPost+" "+ROUTE_FETCH_MISSING_CC_ACTIVITY, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory, deviceCommunicator, authService)))
+	mux.Handle(http.MethodPost+" "+ROUTE_FETCH_MISSING_CC_ACTIVITY, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService, authService))
@@ -421,7 +421,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 	}
 }
 
-func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantServiceFactory, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService) http.HandlerFunc {
+func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Parse JSON request body
 		type FetchMissingCameraCCActivityRequest struct {

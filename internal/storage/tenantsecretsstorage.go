@@ -22,11 +22,11 @@ type TenantSecretsStorageFactory struct {
 	secretsStorage *SecretsStorage
 }
 
-func NewTenantSecretsStorageFactory(secretsStorage *SecretsStorage) TenantSecretsFactory {
+func NewTenantSecretsStorageFactory(secretsStorage *SecretsStorage) (TenantSecretsFactory, error) {
 	if secretsStorage == nil {
-		return nil
+		return nil, errors.New("secretsStorage is required")
 	}
-	return &TenantSecretsStorageFactory{secretsStorage: secretsStorage}
+	return &TenantSecretsStorageFactory{secretsStorage: secretsStorage}, nil
 }
 
 func (f *TenantSecretsStorageFactory) ForTenant(tenantID uuid.UUID) (TenantSecrets, error) {

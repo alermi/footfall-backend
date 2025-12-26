@@ -24,13 +24,13 @@ type ServiceLayer struct {
 
 func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
 	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository, deps.TenantManagementStore, deps.SecretsStorage, deps.SchemaManager, deps.TenantRepository, deps.TenantStore, deps.BaseStore)
-	tenantSecretsFactory := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
+	tenantSecretsFactory, err := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
+	if err != nil {
+		return ServiceLayer{}, err
+	}
 	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.DeviceCommunicator)
 
-	return ServiceLayer{
-		TenantServiceFactory:    tenantServiceFactory,
-		TenantManagementService: tenantManagementService,
-	}, nil
+	return ServiceLayer{TenantServiceFactory: tenantServiceFactory, TenantManagementService: tenantManagementService}, nil
 }
 
 func InitializeTestTenantManagementSchema(ctx context.Context) error {

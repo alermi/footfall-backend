@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -48,6 +49,9 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	if err != nil {
 		return StorageLayer{}, fmt.Errorf("could not get underlying database connection: %v", err)
 	}
+	sqlDB.SetConnMaxLifetime(time.Hour)
+	sqlDB.SetMaxIdleConns(10)
+	sqlDB.SetMaxOpenConns(100)
 
 	baseDB := BaseDB{DB: db}
 	baseStore, err := NewBaseStore(baseDB)

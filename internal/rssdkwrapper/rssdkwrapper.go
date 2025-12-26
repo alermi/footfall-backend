@@ -143,11 +143,12 @@ func Init() error {
 	}
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
 	mappedError := mapRsErrorToError(err)
-	if mappedError == nil {
-		isSDKInitialized = true
+	if mappedError != nil {
+		return mappedError
 	}
+	isSDKInitialized = true
 	adapterCallbacks = make(map[uintptr]ConnectionCallbackGo)
-	return mappedError
+	return nil
 }
 
 func Uninit() error {
@@ -225,6 +226,7 @@ func DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.
 	err := timeoutHelper(timeoutContext, getLoginFunction(deviceId, adapterCallbacks[deviceId], ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol, deviceId))
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "deviceId", deviceId, "error", err)
+		//TODO: Consider cleaning the adapter callback here. However, we need to make sure that the callback is not used after this point when the login fails..
 		return err
 
 	}

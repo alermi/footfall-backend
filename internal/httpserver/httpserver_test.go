@@ -22,7 +22,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)

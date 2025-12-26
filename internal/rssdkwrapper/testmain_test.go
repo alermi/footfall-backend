@@ -9,9 +9,8 @@ import (
 func TestMain(m *testing.M) {
 	exitCode := m.Run()
 
-	wrapper := &SDKWrapper{}
-	if wrapper.IsInitialized() {
-		_ = wrapper.Uninit()
+	if IsInitialized() {
+		_ = Uninit()
 	}
 
 	os.Exit(exitCode)

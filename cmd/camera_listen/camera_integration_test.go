@@ -17,7 +17,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
 
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	cameraConnectionConfig := models.CameraConnectionConfig{
@@ -59,7 +59,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
 
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{

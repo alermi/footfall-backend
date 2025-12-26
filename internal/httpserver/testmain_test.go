@@ -24,9 +24,8 @@ func TestMain(m *testing.M) {
 	}
 	exitCode := m.Run()
 
-	wrapper := &rssdkwrapper.SDKWrapper{}
-	if wrapper.IsInitialized() {
-		_ = wrapper.Uninit()
+	if rssdkwrapper.IsInitialized() {
+		_ = rssdkwrapper.Uninit()
 	}
 
 	err = testutils.ClearTestStorage(ctx)

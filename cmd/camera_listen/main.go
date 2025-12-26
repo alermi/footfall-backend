@@ -55,7 +55,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	if err := deviceCommunicator.Init(); err != nil {
 		slog.Error("Error on init SDK", "error", err)
 		os.Exit(1)

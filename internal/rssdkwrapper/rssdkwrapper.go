@@ -104,23 +104,37 @@ func deleteConnectionCallbackGo(cb ConnectionCallbackGo) {
 	cb.deleteConnectionCallbackAbstract()
 }
 
+// Package-level state tracks initialization of the underlying C++ SDK.
+// The SDK must be initialized before use and uninitialized before re-initializing.
 var sdkMutex sync.Mutex
 var isSDKInitialized bool = false
 
+// adapterCallbacks maps device IDs to their Go callback wrappers,
+// enabling CGO callbacks to route back to the correct Go function.
 // TODO: Log the size of this on additions. Are we clearning it? Is it leaking?
 var adapterCallbacks map[uintptr]ConnectionCallbackGo
 
-type SDKWrapper struct {
+type SDKAdapter struct{}
+
+var _ cameraactivity.DeviceCommunicator = SDKAdapter{}
+
+func (SDKAdapter) Init() error                                         { return Init() }
+func (SDKAdapter) Uninit() error                                       { return Uninit() }
+func (SDKAdapter) IsInitialized() bool                                 { return IsInitialized() }
+func (SDKAdapter) CreateDevice(ctx context.Context) (uintptr, error)   { return CreateDevice(ctx) }
+func (SDKAdapter) DestroyDevice(ctx context.Context, id uintptr) error { return DestroyDevice(ctx, id) }
+func (SDKAdapter) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+	return DeviceLogin(ctx, deviceId, callback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
+}
+func (SDKAdapter) DeviceLogout(ctx context.Context, deviceId uintptr) error {
+	return DeviceLogout(ctx, deviceId)
 }
 
-// Compile-time assertion that SDKWrapper implements cameraactivity.DeviceCommunicator
-var _ cameraactivity.DeviceCommunicator = (*SDKWrapper)(nil)
-
-func (_ *SDKWrapper) IsInitialized() bool {
+func IsInitialized() bool {
 	return isSDKInitialized
 }
 
-func (w *SDKWrapper) Init() error {
+func Init() error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("InitSDK called")
@@ -136,7 +150,7 @@ func (w *SDKWrapper) Init() error {
 	return mappedError
 }
 
-func (_ *SDKWrapper) Uninit() error {
+func Uninit() error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("UninitSDK called")
@@ -160,7 +174,7 @@ func (_ *SDKWrapper) Uninit() error {
 	return mappedError
 }
 
-func (_ *SDKWrapper) CreateDevice(ctx context.Context) (uintptr, error) {
+func CreateDevice(ctx context.Context) (uintptr, error) {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("CreateDevice called")
@@ -176,7 +190,7 @@ func (_ *SDKWrapper) CreateDevice(ctx context.Context) (uintptr, error) {
 	return deviceId, nil
 }
 
-func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error {
+func DestroyDevice(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("DestroyDevice called", "deviceId", deviceId)
@@ -193,7 +207,7 @@ func (_ *SDKWrapper) DestroyDevice(ctx context.Context, deviceId uintptr) error 
 	return nil
 }
 
-func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("DeviceLogin called", "deviceId", deviceId)
@@ -218,7 +232,7 @@ func (w *SDKWrapper) DeviceLogin(ctx context.Context, deviceId uintptr, callback
 	return nil
 }
 
-func (w *SDKWrapper) DeviceLogout(ctx context.Context, deviceId uintptr) error {
+func DeviceLogout(ctx context.Context, deviceId uintptr) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	slog.Info("DeviceLogout called", "deviceId", deviceId)

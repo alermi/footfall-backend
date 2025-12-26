@@ -164,7 +164,7 @@ func TestInterleavedScenarios(t *testing.T) {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
 
-	deviceCommunicator := &rssdkwrapper.SDKWrapper{}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{

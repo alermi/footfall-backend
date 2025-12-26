@@ -45,9 +45,9 @@ func (s *SchemaManager) CheckSchemaExistsWithExecutor(db SQLExecutor, schemaName
 	return exists, nil
 }
 
-// This function does not sanitize the schema name. It is the responsibility of the caller to sanitize the schema name.
-func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName string) error {
-	// Check if the schema already exists
+// CreateSchemaWithExecutor creates a new schema using the provided executor.
+// The schema name is sanitized using pq.QuoteIdentifier to prevent SQL injection.
+func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName string) error { // Check if the schema already exists
 	exists, err := s.CheckSchemaExistsWithExecutor(db, schemaName)
 	if err != nil {
 		slog.Error("Error checking schema existence", "error", err)

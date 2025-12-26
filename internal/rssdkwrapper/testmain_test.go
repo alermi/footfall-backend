@@ -9,8 +9,9 @@ import (
 func TestMain(m *testing.M) {
 	exitCode := m.Run()
 
-	if IsInitialized() {
-		_ = Uninit()
+	adapter := SDKAdapter{}
+	if adapter.IsInitialized() {
+		_ = adapter.Uninit()
 	}
 
 	os.Exit(exitCode)

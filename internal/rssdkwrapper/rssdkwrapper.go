@@ -104,6 +104,46 @@ func deleteConnectionCallbackGo(cb ConnectionCallbackGo) {
 	cb.deleteConnectionCallbackAbstract()
 }
 
+type SDKAdapter struct{}
+
+var _ cameraactivity.DeviceCommunicator = SDKAdapter{}
+
+func (SDKAdapter) Init() error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return initSDK()
+}
+func (SDKAdapter) Uninit() error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return uninitSDK()
+}
+func (SDKAdapter) IsInitialized() bool {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return checkSDKInitialized()
+}
+func (SDKAdapter) CreateDevice(ctx context.Context) (uintptr, error) {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return createDevice(ctx)
+}
+func (SDKAdapter) DestroyDevice(ctx context.Context, id uintptr) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return destroyDevice(ctx, id)
+}
+func (SDKAdapter) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return deviceLogin(ctx, deviceId, callback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
+}
+func (SDKAdapter) DeviceLogout(ctx context.Context, deviceId uintptr) error {
+	sdkMutex.Lock()
+	defer sdkMutex.Unlock()
+	return deviceLogout(ctx, deviceId)
+}
+
 // Package-level state tracks initialization of the underlying C++ SDK.
 // The SDK must be initialized before use and uninitialized before re-initializing.
 var sdkMutex sync.Mutex
@@ -114,31 +154,17 @@ var isSDKInitialized bool = false
 // TODO: Log the size of this on additions. Are we clearning it? Is it leaking?
 var adapterCallbacks map[uintptr]ConnectionCallbackGo
 
-type SDKAdapter struct{}
-
-var _ cameraactivity.DeviceCommunicator = SDKAdapter{}
-
-func (SDKAdapter) Init() error                                         { return Init() }
-func (SDKAdapter) Uninit() error                                       { return Uninit() }
-func (SDKAdapter) IsInitialized() bool                                 { return IsInitialized() }
-func (SDKAdapter) CreateDevice(ctx context.Context) (uintptr, error)   { return CreateDevice(ctx) }
-func (SDKAdapter) DestroyDevice(ctx context.Context, id uintptr) error { return DestroyDevice(ctx, id) }
-func (SDKAdapter) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
-	return DeviceLogin(ctx, deviceId, callback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
-}
-func (SDKAdapter) DeviceLogout(ctx context.Context, deviceId uintptr) error {
-	return DeviceLogout(ctx, deviceId)
-}
-
-func IsInitialized() bool {
+func checkSDKInitialized() bool {
 	return isSDKInitialized
 }
 
-func Init() error {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func setSDKInitialized(initialized bool) {
+	isSDKInitialized = initialized
+}
+
+func initSDK() error {
 	slog.Info("InitSDK called")
-	if isSDKInitialized {
+	if checkSDKInitialized() {
 		return errors.New("sdk already initialized")
 	}
 	err := rssdkadapter.Rs_sdk_wrapper_init_wrapper("")
@@ -146,16 +172,14 @@ func Init() error {
 	if mappedError != nil {
 		return mappedError
 	}
-	isSDKInitialized = true
+	setSDKInitialized(true)
 	adapterCallbacks = make(map[uintptr]ConnectionCallbackGo)
 	return nil
 }
 
-func Uninit() error {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func uninitSDK() error {
 	slog.Info("UninitSDK called")
-	if !isSDKInitialized {
+	if !checkSDKInitialized() {
 		return errors.New("sdk is not initialized")
 	}
 	// Proactively delete any remaining adapter callbacks before tearing down SDK
@@ -170,14 +194,15 @@ func Uninit() error {
 	err := rssdkadapter.Rs_sdk_wrapper_uninit_wrapper("")
 	mappedError := mapRsErrorToError(err)
 	if mappedError == nil {
-		isSDKInitialized = false
+		setSDKInitialized(false)
 	}
 	return mappedError
 }
 
-func CreateDevice(ctx context.Context) (uintptr, error) {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func createDevice(ctx context.Context) (uintptr, error) {
+	if !checkSDKInitialized() {
+		return 0, errors.New("sdk is not initialized")
+	}
 	slog.Info("CreateDevice called")
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_CREATE_DEVICE_CALL_TIMEOUT)
 	defer cancel()
@@ -191,9 +216,10 @@ func CreateDevice(ctx context.Context) (uintptr, error) {
 	return deviceId, nil
 }
 
-func DestroyDevice(ctx context.Context, deviceId uintptr) error {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func destroyDevice(ctx context.Context, deviceId uintptr) error {
+	if !checkSDKInitialized() {
+		return errors.New("sdk is not initialized")
+	}
 	slog.Info("DestroyDevice called", "deviceId", deviceId)
 
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_DESTROY_DEVICE_CALL_TIMEOUT)
@@ -208,9 +234,10 @@ func DestroyDevice(ctx context.Context, deviceId uintptr) error {
 	return nil
 }
 
-func DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func deviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+	if !checkSDKInitialized() {
+		return errors.New("sdk is not initialized")
+	}
 	slog.Info("DeviceLogin called", "deviceId", deviceId)
 	if adapterCallbacks[deviceId] != nil {
 		//TODO: Check if the device is actually logged in. We might have gotten logged out in the meantime.
@@ -234,9 +261,10 @@ func DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.
 	return nil
 }
 
-func DeviceLogout(ctx context.Context, deviceId uintptr) error {
-	sdkMutex.Lock()
-	defer sdkMutex.Unlock()
+func deviceLogout(ctx context.Context, deviceId uintptr) error {
+	if !checkSDKInitialized() {
+		return errors.New("sdk is not initialized")
+	}
 	slog.Info("DeviceLogout called", "deviceId", deviceId)
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDK_LOGOUT_CALL_TIMEOUT)
 	defer cancel()

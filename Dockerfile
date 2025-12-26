@@ -51,7 +51,7 @@ ENV GOOS=linux
 # ----------------------------
 FROM base AS debug
 WORKDIR /app
-RUN go install github.com/go-delve/delve/cmd/dlv@latest
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
 COPY go.mod go.sum ./
 COPY vendor/ vendor/
 COPY internal/ internal/

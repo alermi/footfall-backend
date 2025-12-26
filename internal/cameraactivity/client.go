@@ -124,7 +124,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		var connectionResponse ConnectionCallbackParam
 		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
-			slog.Error("Error parsing main JSON", "error", err)
+			slog.Error("Error parsing main JSON in connection callback func", "error", err)
 			return
 		}
 		slog.Debug("Connection response status", "status", connectionResponse.Status)
@@ -181,43 +181,63 @@ type CrossCountingResponse struct {
 	err    error
 }
 
+type ccSearchParams struct {
+	SearchDate    string `json:"search_date"`
+	ReportType    string `json:"report_type"`
+	DetectionType string `json:"detection_type"`
+	CrossType     string `json:"cross_type"`
+}
+
+type ccChannelInfo map[string]ccSearchParams
+
+type ccRequestData struct {
+	ChannelInfo ccChannelInfo `json:"channel_info"`
+}
+type ccRequestBody struct {
+	Data ccRequestData `json:"data"`
+}
+
 // TODO: Move this to the device communicator
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
 func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
+	if ch.connectionInfo == nil {
+		return nil, errors.New("connection info is nil")
+	}
 	extension := "/API/AI/CCStatistics/Set"
 	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, extension)
-	body := fmt.Sprintf(`{
-		"data": {
-			"channel_info": {
-				"%s": {
-					"search_date": "%d-%d-%d",
-					"report_type": "Daily report",
-					"detection_type": "%s",
-					"cross_type": "%s"
-				}
-			}
-		}
-	}`, ch.channelName, date.Year, date.Month, date.Day, string(detectionType), string(crossType))
 
-	// log.Println("Sending POST request for date: ", date.Year, date.Month, date.Day)
-	response, err := sendPOSTRequest(ctx, url, body, ch.connectionInfo.Cookie, ch.connectionInfo.Token)
-	// log.Println("Received POST response: ", response)
+	reqBody := ccRequestBody{
+		Data: ccRequestData{
+			ChannelInfo: ccChannelInfo{
+				ch.channelName: ccSearchParams{
+					SearchDate:    fmt.Sprintf("%d-%d-%d", date.Year, date.Month, date.Day),
+					ReportType:    "Daily report",
+					DetectionType: string(detectionType),
+					CrossType:     string(crossType),
+				},
+			},
+		},
+	}
+	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, err
 	}
+	response, err := sendPOSTRequest(ctx, url, bytes.NewReader(jsonBody), ch.connectionInfo.Cookie, ch.connectionInfo.Token)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("response status not OK (%v)", response.StatusCode)
 	}
 
-	defer response.Body.Close()
-	bodyReader := io.Reader(response.Body)
 	var ccStatsResponse CCStatsResponse
-	decoder := json.NewDecoder(bodyReader)
+	decoder := json.NewDecoder(response.Body)
 	if err = decoder.Decode(&ccStatsResponse); err != nil {
 		return nil, err
 	}
@@ -235,10 +255,9 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	return returnedStats, nil
 }
 
-func sendPOSTRequest(ctx context.Context, url string, body string, cookie string, token string) (*http.Response, error) {
-	jsonBody := []byte(body)
+func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cookie string, token string) (*http.Response, error) {
 	//TODO: Consider https
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(jsonBody))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bodyReader)
 
 	if err != nil {
 		slog.Error("Error creating POST request", "error", err)

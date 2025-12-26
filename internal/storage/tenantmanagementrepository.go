@@ -1,0 +1,109 @@
+package storage
+
+import (
+	"errors"
+	"fmt"
+	"go-listen/internal/models"
+	"log/slog"
+
+	"github.com/google/uuid"
+)
+
+type TenantManagementRepository struct{}
+
+func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name string) (*models.Tenant, error) {
+	if name == "" {
+		return nil, errors.New("tried creating tenant with empty name")
+	}
+	tenant := &models.Tenant{Name: name}
+	if err := tx.Gorm().Create(tenant).Error; err != nil {
+		slog.Error("Error creating tenant", "error", err)
+		return nil, err
+	}
+	return tenant, nil
+}
+
+func (t *TenantManagementRepository) DeleteTenant(tx TenantManagementTx, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried deleting tenant with empty tenantID")
+	}
+	deleteQuery := tx.Gorm().Delete(&models.Tenant{}, tenantID)
+	if err := deleteQuery.Error; err != nil {
+		slog.Error("Error deleting tenant", "error", err)
+		return err
+	}
+	rowsAffected := deleteQuery.RowsAffected
+	if rowsAffected == 0 {
+		return fmt.Errorf("tenant not found: %v", tenantID)
+	}
+	if rowsAffected > 1 {
+		return fmt.Errorf("multiple rows were affected when deleting tenant: %v", tenantID)
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) GetAllTenants(tx TenantManagementTx) ([]models.Tenant, error) {
+	var tenants []models.Tenant
+	if err := tx.Gorm().Find(&tenants).Error; err != nil {
+		slog.Error("Error getting all tenants", "error", err)
+		return nil, err
+	}
+	return tenants, nil
+}
+
+func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenantID uuid.UUID, clerkOrgID string) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried setting Clerk Org ID with empty tenantID")
+	}
+	if clerkOrgID == "" {
+		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
+	}
+
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID)
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error setting Clerk Org ID", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return errors.New("no rows affected")
+	}
+	if rowsAffected > 1 {
+		return errors.New("multiple rows were affected when setting Clerk Org ID")
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting Clerk Org ID by Tenant ID", "error", err)
+		return "", err
+	}
+	if tenant.ClerkOrganizationId == nil {
+		return "", nil
+	}
+	return *tenant.ClerkOrganizationId, nil
+}
+
+func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {
+	if clerkOrgID == "" {
+		return nil, errors.New("tried getting tenant with empty Clerk Org ID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting tenant by Clerk Org ID", "error", err)
+		return nil, err
+	}
+	return &tenant, nil
+}
+
+// TODO: Get rid of auto migrate
+func (t *TenantManagementRepository) MigrateTenantManagementSchema(tx TenantManagementTx) error {
+	return tx.Gorm().AutoMigrate(
+		models.Tenant{},
+	)
+}

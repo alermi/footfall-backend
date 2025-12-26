@@ -17,15 +17,15 @@ import (
 )
 
 type CameraActivityClient struct {
-	camera         *models.Camera
-	communicator   DeviceCommunicator
-	deviceId       uintptr
-	connectionInfo *ConnectionCallbackInfo
-	channelName    string
+	cameraConnectionConfig models.CameraConnectionConfig
+	communicator           DeviceCommunicator
+	deviceId               uintptr
+	connectionInfo         *ConnectionCallbackInfo
+	channelName            string
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communicator DeviceCommunicator) (*CameraActivityClient, error) {
+func NewCameraActivityClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig, communicator DeviceCommunicator) (*CameraActivityClient, error) {
 	if communicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
@@ -36,7 +36,7 @@ func NewCameraActivityClient(ctx context.Context, camera *models.Camera, communi
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
-	return &CameraActivityClient{camera: camera, communicator: communicator, deviceId: deviceId, channelName: ""}, nil
+	return &CameraActivityClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: ""}, nil
 }
 
 func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
@@ -49,8 +49,8 @@ func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraActivityClient) GetCameraModel() models.Camera {
-	return *ch.camera
+func (ch *CameraActivityClient) GetCameraConnectionConfig() models.CameraConnectionConfig {
+	return ch.cameraConnectionConfig
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
@@ -60,7 +60,7 @@ func (ch *CameraActivityClient) Connect(ctx context.Context, username string, pa
 	loginChannel := make(chan LoginResponse)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
 	//TODO: Reconsider initializing the context here
-	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.camera.P2pId, ch.camera.Port, username, password, ch.camera.DdnsIdServerAddr, ch.camera.P2pType, ch.camera.OemType, ch.camera.Protocol)
+	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.cameraConnectionConfig.P2pId, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DdnsIdServerAddr, ch.cameraConnectionConfig.P2pType, ch.cameraConnectionConfig.OemType, ch.cameraConnectionConfig.Protocol)
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "error", err)
 		return err
@@ -249,5 +249,8 @@ func sendPOSTRequest(ctx context.Context, url string, body string, cookie string
 	request.Header.Add("X-csrftoken", token)
 	request.Header.Add("Content-Type", "application/json")
 
-	return http.DefaultClient.Do(request)
+	httpClient := &http.Client{
+		Timeout: constants.HTTP_CLIENT_TIMEOUT,
+	}
+	return httpClient.Do(request)
 }

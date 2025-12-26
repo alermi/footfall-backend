@@ -3,8 +3,9 @@ package constants
 import "time"
 
 const (
-	BASE_SCHEMA_NAME = "base"
-	TENANT_ID_HEADER = "X-Tenant-ID"
+	BASE_SCHEMA_NAME     = "base"
+	TENANT_ID_HEADER     = "X-Tenant-ID"
+	TENANT_SCHEMA_PREFIX = "tenant_"
 
 	HOURS_IN_DAY = 24
 
@@ -14,4 +15,6 @@ const (
 	SDK_LOGOUT_CALL_TIMEOUT         = 10 * time.Second
 	SDK_CREATE_DEVICE_CALL_TIMEOUT  = 10 * time.Second
 	SDK_DESTROY_DEVICE_CALL_TIMEOUT = 10 * time.Second
+
+	HTTP_CLIENT_TIMEOUT = 10 * time.Second
 )

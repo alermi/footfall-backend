@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"go-listen/internal/rssdkwrapper"
+	"go-listen/internal/service"
 	"go-listen/internal/testutils"
 	"log/slog"
 	"os"
@@ -16,7 +17,7 @@ func TestMain(m *testing.M) {
 		slog.Error("Error on clear test storage", "error", err)
 		os.Exit(1)
 	}
-	err = testutils.InitializeTestStorage(ctx)
+	err = service.InitializeTestTenantManagementSchema(ctx)
 	if err != nil {
 		slog.Error("Error on initialize test storage", "error", err)
 		os.Exit(1)

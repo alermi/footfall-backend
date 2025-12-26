@@ -2,16 +2,17 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strings"
 	"sync"
+
+	"go-listen/internal/config"
 
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
-	"go-listen/internal/config"
 )
-
-const CAMERA_CREDENTIALS_FOLDER_PATH = "/cameraCredentials/"
 
 type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
@@ -53,14 +54,8 @@ func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
 }
 
 // TODO: Get rid of this clear!
-func (s *SecretsStorage) ClearTenant(tenantId uuid.UUID) error {
-	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderName:  tenantId.String(),
-		ProjectID:   s.infisicalProjectId,
-		Environment: s.infisicalEnvironment,
-		Path:        "/",
-	})
-	return err
+func (s *SecretsStorage) DeleteTenantFolder(tenantId uuid.UUID) error {
+	return s.DeleteFolderByName(tenantId.String(), "/")
 }
 
 func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, error) {
@@ -79,7 +74,24 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 	return folders, nil
 }
 
-func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
+func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
+		FolderName:  folderName,
+		ProjectID:   s.infisicalProjectId,
+		Environment: s.infisicalEnvironment,
+		Path:        path,
+	})
+	if err != nil {
+		slog.Error("Error deleting folder", "folderName", folderName, "path", path, "error", err)
+		return err
+	}
+	slog.Info("Folder deleted successfully", "folderName", folderName, "path", path)
+	return nil
+}
+
+func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
@@ -98,7 +110,20 @@ func (s *SecretsStorage) DeleteFolder(folderId, path string) error {
 
 //TODO: Find out if we need to close the client
 
+func validateInfisicalKey(key string) error {
+	if key == "" {
+		return errors.New("secret key is empty")
+	}
+	if strings.Contains(key, "/") {
+		return errors.New("secret key must not contain '/'")
+	}
+	return nil
+}
+
 func (s *SecretsStorage) createSecret(key, value, path string) error {
+	if err := validateInfisicalKey(key); err != nil {
+		return err
+	}
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Secrets().Create(infisical.CreateSecretOptions{
@@ -126,6 +151,9 @@ func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 }
 
 func (s *SecretsStorage) getSecret(key, path string) (string, error) {
+	if err := validateInfisicalKey(key); err != nil {
+		return "", err
+	}
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	secret, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{

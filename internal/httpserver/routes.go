@@ -230,7 +230,7 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
+		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"message": "Camera grouping added successfully"}`))
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
 
@@ -353,8 +353,8 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"message": "Camera parameters and credentials stored successfully"}`))
+		w.WriteHeader(http.StatusCreated)
+		w.Write([]byte(`{"message": "Camera added successfully"}`))
 		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
 	}
 }

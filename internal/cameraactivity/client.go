@@ -57,7 +57,7 @@ func (ch *CameraActivityClient) GetCameraConnectionConfig() models.CameraConnect
 func (ch *CameraActivityClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.CLIENT_CONNECT_TIMEOUT)
 	defer cancel()
-	loginChannel := make(chan LoginResponse)
+	loginChannel := make(chan LoginResponse, 1)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
 	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.cameraConnectionConfig.P2pId, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DdnsIdServerAddr, ch.cameraConnectionConfig.P2pType, ch.cameraConnectionConfig.OemType, ch.cameraConnectionConfig.Protocol)

@@ -16,6 +16,15 @@ import (
 	"cloud.google.com/go/civil"
 )
 
+const (
+	ApiPathSystemConfigDateTimeGet = "/API/SystemConfig/DateTime/Get"
+	ApiPathSystemConfigNTPGet      = "/API/SystemConfig/NTP/Get"
+	ApiPathSystemConfigDSTGet      = "/API/SystemConfig/DST/Get"
+	ApiPathAICCStatisticsSet       = "/API/AI/CCStatistics/Set"
+
+	ApiResultSuccess = "success"
+)
+
 type CameraActivityClient struct {
 	cameraConnectionConfig models.CameraConnectionConfig
 	communicator           DeviceCommunicator
@@ -157,9 +166,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 }
 
 func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
-	//TODO: Reconsider initializing the context here
 	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
-	//TODO: Handle what happens if the logout fails. Do we need to destroy the device anyway?
 
 	if logOutErr != nil {
 		slog.Error("Error on DeviceLogout", "error", logOutErr)
@@ -167,6 +174,238 @@ func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (ch *CameraActivityClient) FetchCameraTimeInformation(ctx context.Context) (*CameraTimeInformation, error) {
+	if ch.connectionInfo == nil {
+		return nil, errors.New("connection info is nil")
+	}
+
+	result := &CameraTimeInformation{}
+
+	dateTimeInfo, err := ch.fetchDateTime(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result.DateTime = *dateTimeInfo
+
+	if ntpInfo := ch.fetchNTPConfig(ctx); ntpInfo != nil {
+		result.NTP = ntpInfo
+	}
+
+	if dstInfo := ch.fetchDSTConfig(ctx); dstInfo != nil {
+		result.DST = dstInfo
+	}
+
+	return result, nil
+}
+
+func (ch *CameraActivityClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error) {
+	reqBody := map[string]interface{}{
+		"data": map[string]interface{}{},
+	}
+
+	jsonBody, err := json.Marshal(reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request body: %w", err)
+	}
+
+	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigDateTimeGet, bytes.NewReader(jsonBody))
+	if err != nil {
+		return nil, fmt.Errorf("failed to send POST request: %w", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("response status not OK (%v)", response.StatusCode)
+	}
+
+	var dateTimeResponse DateTimeResponse
+	if err := json.NewDecoder(response.Body).Decode(&dateTimeResponse); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
+	}
+
+	if dateTimeResponse.Result != ApiResultSuccess {
+		return nil, fmt.Errorf("camera returned error result: %s", dateTimeResponse.Result)
+	}
+
+	cameraTime, err := parseCameraDateTime(dateTimeResponse)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse camera date/time: %w", err)
+	}
+
+	return &DateTimeInfo{
+		Date:       dateTimeResponse.Data.Date,
+		Time:       dateTimeResponse.Data.Time,
+		DateFormat: dateTimeResponse.Data.DateFormat,
+		TimeFormat: dateTimeResponse.Data.TimeFormat,
+		TimeZone:   dateTimeResponse.Data.TimeZone,
+		ParsedTime: cameraTime.Format(time.RFC3339),
+	}, nil
+}
+
+func (ch *CameraActivityClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
+	reqBody := map[string]interface{}{
+		"data": map[string]interface{}{},
+	}
+
+	jsonBody, err := json.Marshal(reqBody)
+	if err != nil {
+		slog.Warn("Failed to marshal NTP request body", "error", err)
+		return nil
+	}
+
+	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigNTPGet, bytes.NewReader(jsonBody))
+	if err != nil {
+		slog.Warn("Failed to send NTP request", "error", err)
+		return nil
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		slog.Warn("Camera NTP API returned non-OK status", "status", response.StatusCode)
+		return nil
+	}
+
+	var ntpResponse NTPResponse
+	if err := json.NewDecoder(response.Body).Decode(&ntpResponse); err != nil {
+		slog.Warn("Failed to decode NTP response", "error", err)
+		return nil
+	}
+
+	if ntpResponse.Result != ApiResultSuccess {
+		slog.Warn("Camera NTP API returned error result", "result", ntpResponse.Result)
+		return nil
+	}
+
+	return &NTPInfo{
+		NTPEnable:    ntpResponse.Data.NTPEnable,
+		Server:       ntpResponse.Data.Server,
+		CustomServer: ntpResponse.Data.CustomServer,
+	}
+}
+
+func (ch *CameraActivityClient) fetchDSTConfig(ctx context.Context) *DSTInfo {
+	reqBody := map[string]interface{}{
+		"data": map[string]interface{}{},
+	}
+
+	jsonBody, err := json.Marshal(reqBody)
+	if err != nil {
+		slog.Warn("Failed to marshal DST request body", "error", err)
+		return nil
+	}
+
+	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigDSTGet, bytes.NewReader(jsonBody))
+	if err != nil {
+		slog.Warn("Failed to send DST request", "error", err)
+		return nil
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		slog.Warn("Camera DST API returned non-OK status", "status", response.StatusCode)
+		return nil
+	}
+
+	var dstResponse DSTResponse
+	if err := json.NewDecoder(response.Body).Decode(&dstResponse); err != nil {
+		slog.Warn("Failed to decode DST response", "error", err)
+		return nil
+	}
+
+	if dstResponse.Result != ApiResultSuccess {
+		slog.Warn("Camera DST API returned error result", "result", dstResponse.Result)
+		return nil
+	}
+
+	return &DSTInfo{
+		DSTEnable:        dstResponse.Data.DSTEnable,
+		TimeOffset:       dstResponse.Data.TimeOffset,
+		DSTMode:          dstResponse.Data.DSTMode,
+		StartMonth:       dstResponse.Data.StartMonth,
+		EndMonth:         dstResponse.Data.EndMonth,
+		StartWeek:        dstResponse.Data.StartWeek,
+		EndWeek:          dstResponse.Data.EndWeek,
+		StartWeekday:     dstResponse.Data.StartWeekday,
+		EndWeekday:       dstResponse.Data.EndWeekday,
+		StartDate:        dstResponse.Data.StartDate,
+		EndDate:          dstResponse.Data.EndDate,
+		StartHour:        dstResponse.Data.StartHour,
+		EndHour:          dstResponse.Data.EndHour,
+		SupportCrossYear: dstResponse.Data.SupportCrossYear,
+	}
+}
+
+func parseCameraDateTime(response DateTimeResponse) (time.Time, error) {
+	dateStr := response.Data.Date
+	timeStr := response.Data.Time
+	dateFormat := response.Data.DateFormat
+	timeZoneStr := response.Data.TimeZone
+
+	var layout string
+	switch dateFormat {
+	case "DD/MM/YYYY":
+		layout = "02/01/2006 15:04:05"
+	case "MM/DD/YYYY":
+		layout = "01/02/2006 15:04:05"
+	case "YYYY/MM/DD":
+		layout = "2006/01/02 15:04:05"
+	case "YYYY-MM-DD":
+		layout = "2006-01-02 15:04:05"
+	default:
+		return time.Time{}, fmt.Errorf("unsupported date format: %s", dateFormat)
+	}
+
+	dateTimeStr := fmt.Sprintf("%s %s", dateStr, timeStr)
+
+	parsedTime, err := time.Parse(layout, dateTimeStr)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("failed to parse date/time string '%s' with layout '%s': %w", dateTimeStr, layout, err)
+	}
+
+	location, err := parseTimeZone(timeZoneStr)
+	if err != nil {
+		slog.Warn("Failed to parse timezone, using UTC", "timezone", timeZoneStr, "error", err)
+		location = time.UTC
+	}
+
+	parsedTime = time.Date(
+		parsedTime.Year(),
+		parsedTime.Month(),
+		parsedTime.Day(),
+		parsedTime.Hour(),
+		parsedTime.Minute(),
+		parsedTime.Second(),
+		parsedTime.Nanosecond(),
+		location,
+	)
+
+	return parsedTime, nil
+}
+
+func parseTimeZone(tzStr string) (*time.Location, error) {
+	if tzStr == "" {
+		return time.UTC, nil
+	}
+
+	if tzStr == "GMT" || tzStr == "UTC" {
+		return time.UTC, nil
+	}
+
+	var sign int
+	var hours, minutes int
+	if _, err := fmt.Sscanf(tzStr, "GMT+%d:%d", &hours, &minutes); err == nil {
+		sign = 1
+	} else if _, err := fmt.Sscanf(tzStr, "GMT-%d:%d", &hours, &minutes); err == nil {
+		sign = -1
+	} else {
+		return nil, fmt.Errorf("unsupported timezone format: %s", tzStr)
+	}
+
+	offsetSeconds := sign * (hours*3600 + minutes*60)
+	location := time.FixedZone(tzStr, offsetSeconds)
+	return location, nil
 }
 
 type FetchResponse struct {
@@ -210,9 +449,6 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}
-	extension := "/API/AI/CCStatistics/Set"
-	//TODO: Consider https
-	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, extension)
 
 	reqBody := ccRequestBody{
 		Data: ccRequestData{
@@ -230,7 +466,7 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	response, err := sendPOSTRequest(ctx, url, bytes.NewReader(jsonBody), ch.connectionInfo.Cookie, ch.connectionInfo.Token, ch.httpClient)
+	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathAICCStatisticsSet, bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +495,9 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	return returnedStats, nil
 }
 
-func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cookie string, token string, httpClient *http.Client) (*http.Response, error) {
+func (ch *CameraActivityClient) sendPOSTRequestToCamera(ctx context.Context, apiPath string, bodyReader io.Reader) (*http.Response, error) {
 	//TODO: Consider https
+	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, apiPath)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bodyReader)
 
 	if err != nil {
@@ -268,9 +505,9 @@ func sendPOSTRequest(ctx context.Context, url string, bodyReader io.Reader, cook
 		return nil, err
 	}
 
-	request.Header.Add("Cookie", cookie)
-	request.Header.Add("X-csrftoken", token)
+	request.Header.Add("Cookie", ch.connectionInfo.Cookie)
+	request.Header.Add("X-csrftoken", ch.connectionInfo.Token)
 	request.Header.Add("Content-Type", "application/json")
 
-	return httpClient.Do(request)
+	return ch.httpClient.Do(request)
 }

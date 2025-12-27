@@ -412,20 +412,10 @@ func parseTimeZone(tzStr string) (*time.Location, error) {
 	return location, nil
 }
 
-type FetchResponse struct {
-	val []int32
-	err error
-}
-
 func (ch *CameraClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return ch.getCrossCountingDailyStats(timeoutContext, date, detectionType, crossType)
-}
-
-type CrossCountingResponse struct {
-	values []int32
-	err    error
 }
 
 type ccSearchParams struct {

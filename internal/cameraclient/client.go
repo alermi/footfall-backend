@@ -66,7 +66,6 @@ func (ch *CameraClient) GetCameraConnectionConfig() models.CameraConnectionConfi
 	return ch.cameraConnectionConfig
 }
 
-// TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
 func (ch *CameraClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.CLIENT_CONNECT_TIMEOUT)
 	defer cancel()
@@ -155,7 +154,6 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		case "none mode":
 			//TODO: Handle
 		case "success":
-			// 	//TODO: Find a way to add timeout to this or make sure it doesnt wait forever if the success is never returned.
 			loginChannel <- LoginResponse{
 				connectionInfo: connectionResponse.Info,
 				err:            nil,

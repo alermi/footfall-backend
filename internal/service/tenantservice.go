@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/compensator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
@@ -18,14 +18,14 @@ type TenantServiceFactory struct {
 	tenantRepository     *storage.TenantRepository
 	tenantStore          *storage.TenantStore
 	tenantSecretsFactory storage.TenantSecretsFactory
-	deviceCommunicator   cameraactivity.DeviceCommunicator
+	deviceCommunicator   cameraclient.DeviceCommunicator
 }
 
 func NewTenantServiceFactory(
 	tenantRepository *storage.TenantRepository,
 	tenantStore *storage.TenantStore,
 	tenantSecretsFactory storage.TenantSecretsFactory,
-	deviceCommunicator cameraactivity.DeviceCommunicator,
+	deviceCommunicator cameraclient.DeviceCommunicator,
 ) *TenantServiceFactory {
 	return &TenantServiceFactory{
 		tenantRepository:     tenantRepository,
@@ -43,24 +43,24 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a tenant secrets struct: %w", err)
 	}
-	activityManager := NewCameraActivityService(tenantID, s.tenantStore, s.tenantRepository, tenantSecrets)
+	cameraActivityService := NewCameraActivityService(tenantID, s.tenantStore, s.tenantRepository, tenantSecrets)
 	return &TenantService{
-		tenantID:           tenantID,
-		tenantRepository:   s.tenantRepository,
-		tenantStore:        s.tenantStore,
-		tenantSecrets:      tenantSecrets,
-		deviceCommunicator: s.deviceCommunicator,
-		activityManager:    activityManager,
+		tenantID:              tenantID,
+		tenantRepository:      s.tenantRepository,
+		tenantStore:           s.tenantStore,
+		tenantSecrets:         tenantSecrets,
+		deviceCommunicator:    s.deviceCommunicator,
+		cameraActivityService: cameraActivityService,
 	}, nil
 }
 
 type TenantService struct {
-	tenantID           uuid.UUID
-	tenantRepository   *storage.TenantRepository
-	tenantStore        *storage.TenantStore
-	tenantSecrets      storage.TenantSecrets
-	deviceCommunicator cameraactivity.DeviceCommunicator
-	activityManager    *CameraActivityService
+	tenantID              uuid.UUID
+	tenantRepository      *storage.TenantRepository
+	tenantStore           *storage.TenantStore
+	tenantSecrets         storage.TenantSecrets
+	deviceCommunicator    cameraclient.DeviceCommunicator
+	cameraActivityService *CameraActivityService
 }
 
 func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.CameraGrouping, error) {
@@ -92,7 +92,7 @@ func (ts *TenantService) GetAllCameraDailyCrossCountsInRange(ctx context.Context
 }
 
 func (ts *TenantService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
-	return ts.activityManager.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
+	return ts.cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 }
 
 func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) (*models.CameraGrouping, error) {
@@ -157,22 +157,22 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
 func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, config, ts.deviceCommunicator)
+	cameraClient, err := cameraclient.NewCameraClient(ctx, config, ts.deviceCommunicator)
 	if err != nil {
-		return fmt.Errorf("error while creating a new camera activity client: %w", err)
+		return fmt.Errorf("error while creating a new camera client: %w", err)
 	}
 	defer func() {
-		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+		if err := cameraClient.DestroyDevice(ctx); err != nil {
 			slog.Error("Error on camera destroy", "error", err)
 		}
 	}()
-	err = cameraHandler.Connect(ctx, credentials.Username, credentials.Password)
+	err = cameraClient.Connect(ctx, credentials.Username, credentials.Password)
 	if err != nil {
 		slog.Error("Error on camera connect", "error", err)
 		return err
 	}
 	defer func() {
-		if err := cameraHandler.Disconnect(ctx); err != nil {
+		if err := cameraClient.Disconnect(ctx); err != nil {
 			slog.Error("Error on camera disconnect", "error", err)
 		}
 	}()
@@ -197,14 +197,14 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 	if err != nil {
 		return err
 	}
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera.CameraConnectionConfig, ts.deviceCommunicator)
+	cameraClient, err := cameraclient.NewCameraClient(ctx, camera.CameraConnectionConfig, ts.deviceCommunicator)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+		if err := cameraClient.DestroyDevice(ctx); err != nil {
 			slog.Error("Error on camera destroy", "error", err)
 		}
 	}()
-	return ts.activityManager.FillMissingCCActivity(ctx, cameraID, cameraHandler, startDate, endDate, detectionType)
+	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType)
 }

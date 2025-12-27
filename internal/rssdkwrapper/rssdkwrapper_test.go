@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/config"
 	"testing"
 	"time"
@@ -350,7 +350,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 
 func buildConnectionCallbackFunc(loginChannel chan error, t *testing.T) func(param string, userParam uintptr) {
 	return func(param string, userParam uintptr) {
-		var connectionResponse cameraactivity.ConnectionCallbackParam
+		var connectionResponse cameraclient.ConnectionCallbackParam
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			loginChannel <- fmt.Errorf("error parsing camera response JSON: %w", err)
 			return

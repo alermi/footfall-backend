@@ -1,7 +1,8 @@
-package cameraactivity
+package cameraclient
 
 import (
 	"encoding/json"
+	"time"
 )
 
 type ChannelInfo struct {
@@ -174,4 +175,82 @@ type CCStatsResponse struct {
 			Report []int32 `json:"report"`
 		} `json:"channel_info"`
 	} `json:"data"`
+}
+
+type DateTimeResponse struct {
+	Result string `json:"result"`
+	Data   struct {
+		Date       string `json:"date"`
+		Time       string `json:"time"`
+		DateFormat string `json:"date_format"`
+		TimeFormat int    `json:"time_format"`
+		TimeZone   string `json:"time_zone"`
+	} `json:"data"`
+}
+
+type NTPResponse struct {
+	Result string `json:"result"`
+	Data   struct {
+		NTPEnable    bool   `json:"ntp_enable"`
+		Server       string `json:"server"`
+		CustomServer string `json:"custom_server"`
+	} `json:"data"`
+}
+
+type DSTResponse struct {
+	Result string `json:"result"`
+	Data   struct {
+		DSTEnable        bool   `json:"dst_enable"`
+		TimeOffset       int    `json:"time_offset"`
+		DSTMode          string `json:"dst_mode"`
+		StartMonth       string `json:"start_month"`
+		EndMonth         string `json:"end_month"`
+		StartWeek        string `json:"start_week"`
+		EndWeek          string `json:"end_week"`
+		StartWeekday     string `json:"start_weekday"`
+		EndWeekday       string `json:"end_weekday"`
+		StartDate        string `json:"start_date"`
+		EndDate          string `json:"end_date"`
+		StartHour        string `json:"start_hour"`
+		EndHour          string `json:"end_hour"`
+		SupportCrossYear bool   `json:"support_crossyear"`
+	} `json:"data"`
+}
+
+type CameraTimeInformation struct {
+	DateTime DateTimeInfo `json:"date_time"`
+	NTP      *NTPInfo     `json:"ntp,omitempty"`
+	DST      *DSTInfo     `json:"dst,omitempty"`
+}
+
+type DateTimeInfo struct {
+	Date       string    `json:"date"`
+	Time       string    `json:"time"`
+	DateFormat string    `json:"date_format"`
+	TimeFormat int       `json:"time_format"`
+	TimeZone   string    `json:"time_zone"`
+	ParsedTime time.Time `json:"parsed_time"`
+}
+
+type NTPInfo struct {
+	NTPEnable    bool   `json:"ntp_enable"`
+	Server       string `json:"server"`
+	CustomServer string `json:"custom_server"`
+}
+
+type DSTInfo struct {
+	DSTEnable        bool   `json:"dst_enable"`
+	TimeOffset       int    `json:"time_offset"`
+	DSTMode          string `json:"dst_mode"`
+	StartMonth       string `json:"start_month"`
+	EndMonth         string `json:"end_month"`
+	StartWeek        string `json:"start_week"`
+	EndWeek          string `json:"end_week"`
+	StartWeekday     string `json:"start_weekday"`
+	EndWeekday       string `json:"end_weekday"`
+	StartDate        string `json:"start_date"`
+	EndDate          string `json:"end_date"`
+	StartHour        string `json:"start_hour"`
+	EndHour          string `json:"end_hour"`
+	SupportCrossYear bool   `json:"support_crossyear"`
 }

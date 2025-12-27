@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"go-listen/external/rssdkadapter"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/constants"
 	"log/slog"
 	"runtime/debug"
@@ -82,7 +82,7 @@ func (cb *connectionCallbackGo) IsConnectionCallbackGo() {}
 
 type overwrittenMethodsOnConnectionCallbackAbstract struct {
 	cb       rssdkadapter.ConnectionCallbackAbstract
-	callback cameraactivity.ConnectionCallbackFunc
+	callback cameraclient.ConnectionCallbackFunc
 }
 
 func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, user_param uintptr) {
@@ -90,7 +90,7 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 }
 
 // TODO: Decide if the SetFinalizer or Delete function should be used
-func NewConnectionCallbackGo(callback cameraactivity.ConnectionCallbackFunc) ConnectionCallbackGo {
+func NewConnectionCallbackGo(callback cameraclient.ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
@@ -106,7 +106,7 @@ func deleteConnectionCallbackGo(cb ConnectionCallbackGo) {
 
 type SDKAdapter struct{}
 
-var _ cameraactivity.DeviceCommunicator = SDKAdapter{}
+var _ cameraclient.DeviceCommunicator = SDKAdapter{}
 
 func (SDKAdapter) Init() error {
 	sdkMutex.Lock()
@@ -133,7 +133,7 @@ func (SDKAdapter) DestroyDevice(ctx context.Context, id uintptr) error {
 	defer sdkMutex.Unlock()
 	return destroyDevice(ctx, id)
 }
-func (SDKAdapter) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func (SDKAdapter) DeviceLogin(ctx context.Context, deviceId uintptr, callback cameraclient.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	sdkMutex.Lock()
 	defer sdkMutex.Unlock()
 	return deviceLogin(ctx, deviceId, callback, ipOrId, port, username, password, ddnsIdServerAddr, p2pType, oemType, protocol)
@@ -234,7 +234,7 @@ func destroyDevice(ctx context.Context, deviceId uintptr) error {
 	return nil
 }
 
-func deviceLogin(ctx context.Context, deviceId uintptr, callback cameraactivity.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
+func deviceLogin(ctx context.Context, deviceId uintptr, callback cameraclient.ConnectionCallbackFunc, ipOrId string, port int, username string, password string, ddnsIdServerAddr string, p2pType string, oemType string, protocol string) error {
 	if !checkSDKInitialized() {
 		return errors.New("sdk is not initialized")
 	}

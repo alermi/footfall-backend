@@ -500,6 +500,9 @@ func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civ
 }
 
 func (ch *CameraClient) sendPOSTRequestToCamera(ctx context.Context, apiPath string, bodyReader io.Reader) (*http.Response, error) {
+	if ch.connectionInfo == nil {
+		return nil, errors.New("connection info is nil")
+	}
 	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, apiPath)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bodyReader)

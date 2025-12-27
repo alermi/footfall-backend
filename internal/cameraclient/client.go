@@ -244,7 +244,7 @@ func (ch *CameraClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error
 		DateFormat: dateTimeResponse.Data.DateFormat,
 		TimeFormat: dateTimeResponse.Data.TimeFormat,
 		TimeZone:   dateTimeResponse.Data.TimeZone,
-		ParsedTime: cameraTime.Format(time.RFC3339),
+		ParsedTime: cameraTime,
 	}, nil
 }
 

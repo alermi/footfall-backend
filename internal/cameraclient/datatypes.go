@@ -2,6 +2,7 @@ package cameraclient
 
 import (
 	"encoding/json"
+	"time"
 )
 
 type ChannelInfo struct {
@@ -223,12 +224,12 @@ type CameraTimeInformation struct {
 }
 
 type DateTimeInfo struct {
-	Date       string `json:"date"`
-	Time       string `json:"time"`
-	DateFormat string `json:"date_format"`
-	TimeFormat int    `json:"time_format"`
-	TimeZone   string `json:"time_zone"`
-	ParsedTime string `json:"parsed_time"`
+	Date       string    `json:"date"`
+	Time       string    `json:"time"`
+	DateFormat string    `json:"date_format"`
+	TimeFormat int       `json:"time_format"`
+	TimeZone   string    `json:"time_zone"`
+	ParsedTime time.Time `json:"parsed_time"`
 }
 
 type NTPInfo struct {

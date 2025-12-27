@@ -138,6 +138,10 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			slog.Error("Error parsing main JSON in connection callback func", "error", err)
+			loginChannel <- LoginResponse{
+				connectionInfo: ConnectionCallbackInfo{},
+				err:            fmt.Errorf("error parsing main JSON in connection callback func: %w", err),
+			}
 			return
 		}
 		slog.Debug("Connection response status", "status", connectionResponse.Status)
@@ -158,8 +162,8 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 			}
 		default:
 			loginChannel <- LoginResponse{
-				connectionInfo: connectionResponse.Info,
-				err:            errors.New("connection failed with status: " + connectionResponse.Status),
+				connectionInfo: ConnectionCallbackInfo{},
+				err:            fmt.Errorf("connection failed with status: %s", connectionResponse.Status),
 			}
 		}
 	}

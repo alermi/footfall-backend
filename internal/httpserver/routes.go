@@ -3,7 +3,6 @@ package httpserver
 import (
 	"encoding/json"
 	"go-listen/internal/auth"
-	"go-listen/internal/cameraactivity"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"log/slog"
@@ -25,7 +24,7 @@ const (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, deviceCommunicator cameraactivity.DeviceCommunicator, authService auth.AuthService, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
+func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
 	systemAdminMiddleware := WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(authService, tenantManagementService)
 

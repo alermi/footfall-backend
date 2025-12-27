@@ -443,6 +443,9 @@ func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civ
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}
+	if ch.channelName == "" {
+		return nil, errors.New("channel name not set; ensure Connect() was called successfully")
+	}
 
 	reqBody := ccRequestBody{
 		Data: ccRequestData{

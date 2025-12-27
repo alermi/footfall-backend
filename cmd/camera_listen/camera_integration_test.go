@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
@@ -29,23 +29,23 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2pType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, cameraConnectionConfig, deviceCommunicator)
+	cameraClient, err := cameraclient.NewCameraClient(ctx, cameraConnectionConfig, deviceCommunicator)
 	if err != nil {
-		t.Fatalf("could not create a new camera activity client: %v", err)
+		t.Fatalf("could not create a new camera client: %v", err)
 	}
 	defer func() {
-		if err := cameraHandler.DestroyDevice(ctx); err != nil {
+		if err := cameraClient.DestroyDevice(ctx); err != nil {
 			t.Errorf("Error destroying camera: %v", err)
 			return
 		}
 		t.Log("Camera destroyed")
 	}()
-	if err := cameraHandler.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
+	if err := cameraClient.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
 	t.Log("Camera connected")
 	defer func() {
-		if err := cameraHandler.Disconnect(ctx); err != nil {
+		if err := cameraClient.Disconnect(ctx); err != nil {
 			t.Errorf("Error disconnecting camera: %v", err)
 			return
 		}
@@ -86,13 +86,13 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraHandler1, err := cameraactivity.NewCameraActivityClient(ctx, camera1, deviceCommunicator)
+		cameraClient1, err := cameraclient.NewCameraClient(ctx, camera1, deviceCommunicator)
 		if err != nil {
-			done <- fmt.Errorf("could not create a new camera activity client: %v", err)
+			done <- fmt.Errorf("could not create a new camera client: %v", err)
 			return
 		}
 		defer func() {
-			if err := cameraHandler1.DestroyDevice(ctx); err != nil {
+			if err := cameraClient1.DestroyDevice(ctx); err != nil {
 				t.Logf("error destroying camera: %v", err)
 				returnErr = fmt.Errorf("error destroying camera: %v", err)
 			} else {
@@ -101,13 +101,13 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 1")
-		if err := cameraHandler1.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
+		if err := cameraClient1.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return
 		}
 		t.Log("Camera 1 connected")
-		if err := cameraHandler1.Disconnect(ctx); err != nil {
+		if err := cameraClient1.Disconnect(ctx); err != nil {
 			t.Logf("error disconnecting camera: %v", err)
 			returnErr = fmt.Errorf("error disconnecting camera: %v", err)
 			return
@@ -117,13 +117,13 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraHandler2, err := cameraactivity.NewCameraActivityClient(ctx, camera2, deviceCommunicator)
+		cameraClient2, err := cameraclient.NewCameraClient(ctx, camera2, deviceCommunicator)
 		if err != nil {
-			done <- fmt.Errorf("could not create a new camera activity client: %v", err)
+			done <- fmt.Errorf("could not create a new camera client: %v", err)
 			return
 		}
 		defer func() {
-			if err := cameraHandler2.DestroyDevice(ctx); err != nil {
+			if err := cameraClient2.DestroyDevice(ctx); err != nil {
 				t.Logf("error destroying camera: %v", err)
 				returnErr = fmt.Errorf("error destroying camera: %v", err)
 			} else {
@@ -132,13 +132,13 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 2")
-		if err := cameraHandler2.Connect(ctx, testConfig.Username2, testConfig.Password2); err != nil {
+		if err := cameraClient2.Connect(ctx, testConfig.Username2, testConfig.Password2); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return
 		}
 		t.Log("Camera 2 connected")
-		if err := cameraHandler2.Disconnect(ctx); err != nil {
+		if err := cameraClient2.Disconnect(ctx); err != nil {
 			t.Logf("error disconnecting camera: %v", err)
 			returnErr = fmt.Errorf("error disconnecting camera: %v", err)
 			return

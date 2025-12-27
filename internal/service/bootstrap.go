@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/storage"
 )
 
@@ -14,7 +14,7 @@ type ServiceDependencies struct {
 	TenantManagementRepository *storage.TenantManagementRepository
 	SchemaManager              *storage.SchemaManager
 	SecretsStorage             *storage.SecretsStorage
-	DeviceCommunicator         cameraactivity.DeviceCommunicator
+	DeviceCommunicator         cameraclient.DeviceCommunicator
 }
 
 type ServiceLayer struct {

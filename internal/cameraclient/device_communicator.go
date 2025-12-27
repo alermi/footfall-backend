@@ -1,4 +1,4 @@
-package cameraactivity
+package cameraclient
 
 import "context"
 

@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
@@ -118,12 +118,12 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
-	cameraHandler, err := cameraactivity.NewCameraActivityClient(ctx, camera, deviceCommunicator)
+	cameraClient, err := cameraclient.NewCameraClient(ctx, camera, deviceCommunicator)
 	if err != nil {
-		t.Fatalf("could not create a new camera activity client: %v", err)
+		t.Fatalf("could not create a new camera client: %v", err)
 	}
-	defer cameraHandler.DestroyDevice(ctx)
-	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraHandler, startDate, endDate, models.DetectionTypePerson)
+	defer cameraClient.DestroyDevice(ctx)
+	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraClient, startDate, endDate, models.DetectionTypePerson)
 	if err != nil {
 		t.Fatalf("could not fill missing activity: %v", err)
 	}

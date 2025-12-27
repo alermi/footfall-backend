@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraactivity"
+	"go-listen/internal/cameraclient"
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
@@ -26,55 +26,55 @@ const NUMBER_OF_LIFECYCLE_TRANSITIONS = NUMBER_OF_LIFECYCLE_STATES - 1
 
 type LifecycleState int
 
-type CameraActivityLifecycle struct {
+type CameraLifecycle struct {
 	camera             models.CameraConnectionConfig
-	deviceCommunicator cameraactivity.DeviceCommunicator
+	deviceCommunicator cameraclient.DeviceCommunicator
 	lifecycleState     LifecycleState
-	cameraActivity     *cameraactivity.CameraActivityClient
+	cameraClient       *cameraclient.CameraClient
 	ctx                context.Context
 	username           string
 	password           string
 	t                  *testing.T
 }
 
-func NewCameraActivityLifecycle(camera models.CameraConnectionConfig, username string, password string, deviceCommunicator cameraactivity.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraActivityLifecycle {
-	return &CameraActivityLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: INITIAL_LIFECYCLE_STATE, t: t, cameraActivity: nil}
+func NewCameraLifecycle(camera models.CameraConnectionConfig, username string, password string, deviceCommunicator cameraclient.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraLifecycle {
+	return &CameraLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: INITIAL_LIFECYCLE_STATE, t: t, cameraClient: nil}
 }
 
-func (cal *CameraActivityLifecycle) Initialize() error {
-	client, err := cameraactivity.NewCameraActivityClient(cal.ctx, cal.camera, cal.deviceCommunicator)
+func (cal *CameraLifecycle) Initialize() error {
+	client, err := cameraclient.NewCameraClient(cal.ctx, cal.camera, cal.deviceCommunicator)
 	if err != nil {
 		return fmt.Errorf("client was not created successfully: %w", err)
 	}
-	cal.cameraActivity = client
+	cal.cameraClient = client
 	cal.lifecycleState = CREATED_LIFECYCLE_STATE
 	return nil
 }
 
-func (cal *CameraActivityLifecycle) Connect() error {
-	if err := cal.cameraActivity.Connect(cal.ctx, cal.username, cal.password); err != nil {
+func (cal *CameraLifecycle) Connect() error {
+	if err := cal.cameraClient.Connect(cal.ctx, cal.username, cal.password); err != nil {
 		return err
 	}
 	cal.lifecycleState = CONNECTED_LIFECYCLE_STATE
 	return nil
 }
 
-func (cal *CameraActivityLifecycle) Disconnect() error {
-	if err := cal.cameraActivity.Disconnect(cal.ctx); err != nil {
+func (cal *CameraLifecycle) Disconnect() error {
+	if err := cal.cameraClient.Disconnect(cal.ctx); err != nil {
 		return err
 	}
 	cal.lifecycleState = DISCONNECTED_LIFECYCLE_STATE
 	return nil
 }
 
-func (cal *CameraActivityLifecycle) Destroy() error {
-	if err := cal.cameraActivity.DestroyDevice(cal.ctx); err != nil {
+func (cal *CameraLifecycle) Destroy() error {
+	if err := cal.cameraClient.DestroyDevice(cal.ctx); err != nil {
 		return err
 	}
 	cal.lifecycleState = DESTROYED_LIFECYCLE_STATE
 	return nil
 }
-func (cal *CameraActivityLifecycle) ProgressToNextState() error {
+func (cal *CameraLifecycle) ProgressToNextState() error {
 	switch cal.lifecycleState {
 	case INITIAL_LIFECYCLE_STATE:
 		return cal.Initialize()
@@ -85,12 +85,12 @@ func (cal *CameraActivityLifecycle) ProgressToNextState() error {
 	case DISCONNECTED_LIFECYCLE_STATE:
 		return cal.Destroy()
 	case DESTROYED_LIFECYCLE_STATE:
-		return errors.New("Camera activity lifecycle is already destroyed")
+		return errors.New("camera lifecycle is already destroyed")
 	default:
-		return fmt.Errorf("Invalid lifecycle state: %d", cal.lifecycleState)
+		return fmt.Errorf("invalid lifecycle state: %d", cal.lifecycleState)
 	}
 }
-func (cal *CameraActivityLifecycle) CleanUp() {
+func (cal *CameraLifecycle) CleanUp() {
 	switch cal.lifecycleState {
 	case CREATED_LIFECYCLE_STATE:
 		cal.Destroy()
@@ -187,16 +187,16 @@ func TestInterleavedScenarios(t *testing.T) {
 	scenarios := produceInterleavedProgressToNextStateArrays()
 	for i, currScenario := range scenarios {
 		t.Run(fmt.Sprintf("scenario-%d: %v", i+1, currScenario), func(t *testing.T) {
-			lifecycle1 := NewCameraActivityLifecycle(camera1, testConfig.Username1, testConfig.Password1, deviceCommunicator, ctx, t)
+			lifecycle1 := NewCameraLifecycle(camera1, testConfig.Username1, testConfig.Password1, deviceCommunicator, ctx, t)
 			defer lifecycle1.CleanUp()
 
-			lifecycle2 := NewCameraActivityLifecycle(camera2, testConfig.Username2, testConfig.Password2, deviceCommunicator, ctx, t)
+			lifecycle2 := NewCameraLifecycle(camera2, testConfig.Username2, testConfig.Password2, deviceCommunicator, ctx, t)
 			defer lifecycle2.CleanUp()
 
 			for j := range currScenario {
 				time.Sleep(1 * time.Second)
 				var err error
-				var currLifecycle *CameraActivityLifecycle
+				var currLifecycle *CameraLifecycle
 				if currScenario[j] == 1 {
 					currLifecycle = lifecycle1
 				} else {

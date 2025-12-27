@@ -1,4 +1,4 @@
-package cameraactivity
+package cameraclient
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ const (
 	ApiResultSuccess = "success"
 )
 
-type CameraActivityClient struct {
+type CameraClient struct {
 	cameraConnectionConfig models.CameraConnectionConfig
 	communicator           DeviceCommunicator
 	deviceId               uintptr
@@ -35,7 +35,7 @@ type CameraActivityClient struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraActivityClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig, communicator DeviceCommunicator) (*CameraActivityClient, error) {
+func NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig, communicator DeviceCommunicator) (*CameraClient, error) {
 	if communicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
@@ -49,10 +49,10 @@ func NewCameraActivityClient(ctx context.Context, cameraConnectionConfig models.
 	httpClient := &http.Client{
 		Timeout: constants.HTTP_CLIENT_TIMEOUT,
 	}
-	return &CameraActivityClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
+	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
 }
 
-func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
+func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
 
 	if destroyDeviceErr != nil {
@@ -62,12 +62,12 @@ func (ch *CameraActivityClient) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraActivityClient) GetCameraConnectionConfig() models.CameraConnectionConfig {
+func (ch *CameraClient) GetCameraConnectionConfig() models.CameraConnectionConfig {
 	return ch.cameraConnectionConfig
 }
 
 // TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
-func (ch *CameraActivityClient) Connect(ctx context.Context, username string, password string) error {
+func (ch *CameraClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.CLIENT_CONNECT_TIMEOUT)
 	defer cancel()
 	loginChannel := make(chan LoginResponse, 1)
@@ -165,7 +165,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 	}
 }
 
-func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
+func (ch *CameraClient) Disconnect(ctx context.Context) error {
 	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
 
 	if logOutErr != nil {
@@ -176,7 +176,7 @@ func (ch *CameraActivityClient) Disconnect(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraActivityClient) FetchCameraTimeInformation(ctx context.Context) (*CameraTimeInformation, error) {
+func (ch *CameraClient) FetchCameraTimeInformation(ctx context.Context) (*CameraTimeInformation, error) {
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}
@@ -200,7 +200,7 @@ func (ch *CameraActivityClient) FetchCameraTimeInformation(ctx context.Context) 
 	return result, nil
 }
 
-func (ch *CameraActivityClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error) {
+func (ch *CameraClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error) {
 	reqBody := map[string]interface{}{
 		"data": map[string]interface{}{},
 	}
@@ -244,7 +244,7 @@ func (ch *CameraActivityClient) fetchDateTime(ctx context.Context) (*DateTimeInf
 	}, nil
 }
 
-func (ch *CameraActivityClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
+func (ch *CameraClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
 	reqBody := map[string]interface{}{
 		"data": map[string]interface{}{},
 	}
@@ -285,7 +285,7 @@ func (ch *CameraActivityClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
 	}
 }
 
-func (ch *CameraActivityClient) fetchDSTConfig(ctx context.Context) *DSTInfo {
+func (ch *CameraClient) fetchDSTConfig(ctx context.Context) *DSTInfo {
 	reqBody := map[string]interface{}{
 		"data": map[string]interface{}{},
 	}
@@ -413,7 +413,7 @@ type FetchResponse struct {
 	err error
 }
 
-func (ch *CameraActivityClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
+func (ch *CameraClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return ch.getCrossCountingDailyStats(timeoutContext, date, detectionType, crossType)
@@ -444,7 +444,7 @@ type ccRequestBody struct {
 // TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
+func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	//TODO: Check if SDK is still initialized and we are still logged in
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
@@ -495,7 +495,7 @@ func (ch *CameraActivityClient) getCrossCountingDailyStats(ctx context.Context, 
 	return returnedStats, nil
 }
 
-func (ch *CameraActivityClient) sendPOSTRequestToCamera(ctx context.Context, apiPath string, bodyReader io.Reader) (*http.Response, error) {
+func (ch *CameraClient) sendPOSTRequestToCamera(ctx context.Context, apiPath string, bodyReader io.Reader) (*http.Response, error) {
 	//TODO: Consider https
 	url := fmt.Sprintf("http://%s:%d%s", ch.connectionInfo.IP, ch.connectionInfo.Port, apiPath)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bodyReader)

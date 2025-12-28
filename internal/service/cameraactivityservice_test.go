@@ -32,7 +32,7 @@ func NewMockActivityRepository() *mockActivityRepository {
 	}
 }
 
-func (m *mockActivityRepository) InsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error {
+func (m *mockActivityRepository) UpsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error {
 	for _, d := range data {
 		if d == nil {
 			continue
@@ -71,6 +71,11 @@ func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.Ten
 		}
 	}
 	return res, nil
+}
+
+func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+	//TODO
+	return nil, nil
 }
 
 type mockTenantSecretsStorage struct {

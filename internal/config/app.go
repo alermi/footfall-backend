@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -13,7 +14,8 @@ type AppConfig struct {
 func LoadAppConfig() (AppConfig, error) {
 	originsEnv, err := getEnv("ALLOWED_ORIGINS")
 	if err != nil {
-		return AppConfig{}, err
+		slog.Error("Failed to load allowed origins", "error", err)
+		originsEnv = ""
 	}
 	originsSlice := strings.Split(originsEnv, ",")
 	allowedOrigins := make([]string, 0, len(originsSlice))

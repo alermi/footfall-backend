@@ -28,8 +28,6 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	systemAdminMiddleware := WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(authService, tenantManagementService)
 
-	mux.HandleFunc(http.MethodGet+" "+ROUTE_HEALTH, healthCheckHandler)
-
 	// Tenant specific routes
 	mux.Handle(http.MethodGet+" "+ROUTE_DAILY_CROSS_COUNTS, tenantIDMiddleware(getActivityDataHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))

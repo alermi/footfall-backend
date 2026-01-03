@@ -54,7 +54,7 @@ type CameraDailyCrossCount struct {
 
 	CameraDailyCrossCountKey
 
-	Camera      *Camera       `gorm:"not null;foreignKey:CameraId"`
+	Camera      *Camera       `gorm:"not null;foreignKey:CameraId;constraint:OnDelete:CASCADE"`
 	HourlyData  pq.Int32Array `gorm:"column:hourly_data;type:integer[]"`
 	IsFinalized bool          `gorm:"column:is_finalized;not null;default:false"`
 }

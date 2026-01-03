@@ -9,6 +9,7 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
+	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
@@ -192,6 +193,16 @@ func (ts *TenantService) GetCameraById(ctx context.Context, cameraID uint) (*mod
 	return camera, nil
 }
 
+// TODO: Improve this function to be dependent on the camera's actual time
+// Currently, this is a crude function that returns finalized if the activity date is 2 days before the server time
+func calculateIsFinalized(activityDate civil.Date) bool {
+	serverTime := time.Now()
+	serverCivilDate := civil.DateOf(serverTime)
+
+	daysSinceActivity := serverCivilDate.DaysSince(activityDate)
+	return daysSinceActivity >= 2
+}
+
 func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera, err := ts.GetCameraById(ctx, cameraID)
 	if err != nil {
@@ -206,5 +217,5 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 			slog.Error("Error on camera destroy", "error", err)
 		}
 	}()
-	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType)
+	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType, calculateIsFinalized)
 }

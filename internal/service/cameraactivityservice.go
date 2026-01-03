@@ -123,7 +123,7 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 	return missingDates, nil
 }
 
-func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, dataFinalizer func(civil.Date) bool) error {
 	cameraConnectionConfig := cameraHandler.GetCameraConnectionConfig()
 
 	username, password, err := am.tenantSecrets.GetCameraCredentials(cameraConnectionConfig.P2pId)
@@ -159,8 +159,8 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, came
 		numTriesPerFetch:     3,
 		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
 	}
-	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions)
-	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions)
+	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions, dataFinalizer)
+	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions, dataFinalizer)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
@@ -176,7 +176,7 @@ type ccFetchParameters struct {
 	timeoutPerFetch      time.Duration
 }
 
-func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters) error {
+func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters, dataFinalizer func(civil.Date) bool) error {
 	//TODO: Validate other parameters
 	if fetchParams.numConcurrentFetches < 1 {
 		return errors.New("number of concurrent fetches must not be less than 1")
@@ -217,14 +217,16 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 				return
 			}
 			//TODO: Validate the inputs including the array length
-			isFinalized := calculateIsFinalized(date)
+			isFinalized := dataFinalizer(date)
 			fetchResults[index] = &models.CameraDailyCrossCount{
-				CameraId:      cameraID,
-				CrossType:     fetchParams.crossType,
-				DetectionType: fetchParams.detectionType,
-				Date:          date,
-				HourlyData:    val,
-				IsFinalized:   isFinalized,
+				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+					CameraId:      cameraID,
+					Date:          date,
+					CrossType:     fetchParams.crossType,
+					DetectionType: fetchParams.detectionType,
+				},
+				HourlyData:  val,
+				IsFinalized: isFinalized,
 			}
 
 		}(i, date)
@@ -242,16 +244,6 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 		slog.Info("No errors occurred while fetching or upserting data", "camera_id", cameraID, "cross_type", fetchParams.crossType, "detection_type", fetchParams.detectionType, "num_dates_fetched", numDatesToFetch)
 	}
 	return errors.Join(fetchErrors...)
-}
-
-// TODO: Improve this function to be dependent on the camera's actual time
-// Currently, this is a crude function that returns finalized if the activity date is 2 days before the server time
-func calculateIsFinalized(activityDate civil.Date) bool {
-	serverTime := time.Now()
-	serverCivilDate := civil.DateOf(serverTime)
-
-	daysSinceActivity := serverCivilDate.DaysSince(activityDate)
-	return daysSinceActivity >= 2
 }
 
 func fetchWithRetry(

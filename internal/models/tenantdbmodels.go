@@ -48,18 +48,23 @@ const (
 
 // No soft delete on this table because it complicates the upsert operation
 type CameraDailyCrossCount struct {
-	ID            uint `gorm:"primaryKey"`
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID        uint `gorm:"primaryKey"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
+
+	CameraDailyCrossCountKey
+
+	Camera      *Camera       `gorm:"not null;foreignKey:CameraId"`
+	HourlyData  pq.Int32Array `gorm:"column:hourly_data;type:integer[]"`
+	IsFinalized bool          `gorm:"column:is_finalized;not null;default:false"`
+}
+
+type CameraDailyCrossCountKey struct {
 	CameraId      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_activity"`
-	Camera        *Camera       `gorm:"not null;foreignKey:CameraId"`
 	Date          civil.Date    `gorm:"column:date;type:date;not null;uniqueIndex:idx_camera_activity"`
 	CrossType     CrossType     `gorm:"column:cross_type;not null;uniqueIndex:idx_camera_activity"`
 	DetectionType DetectionType `gorm:"column:detection_type;not null;uniqueIndex:idx_camera_activity"`
-	HourlyData    pq.Int32Array `gorm:"column:hourly_data;type:integer[]"`
-	IsFinalized   bool          `gorm:"column:is_finalized;not null;default:false"`
 }
-
 type CameraGrouping struct {
 	gorm.Model `json:"-"`
 	ID         uint     `gorm:"primaryKey" json:"id"`

@@ -9,12 +9,17 @@ import (
 	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/storage"
 	"io"
+	"slices"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
 )
+
+func doCountEntriesClash(count1 models.CameraDailyCrossCount, count2 models.CameraDailyCrossCount) bool {
+	return count1.CameraDailyCrossCountKey == count2.CameraDailyCrossCountKey
+}
 
 type mockTenantStore struct{}
 
@@ -23,59 +28,84 @@ func (ts *mockTenantStore) WithTenantTx(ctx context.Context, tenantID uuid.UUID,
 }
 
 type mockActivityRepository struct {
-	existingCounts map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32
+	counts []*models.CameraDailyCrossCount
 }
 
 func NewMockActivityRepository() *mockActivityRepository {
 	return &mockActivityRepository{
-		existingCounts: map[uint]map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32{},
+		counts: []*models.CameraDailyCrossCount{},
 	}
 }
 
 func (m *mockActivityRepository) UpsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error {
-	for _, d := range data {
-		if d == nil {
+	for _, newCount := range data {
+		if newCount == nil {
 			continue
 		}
-		if _, ok := m.existingCounts[d.CameraId]; !ok {
-			m.existingCounts[d.CameraId] = map[models.DetectionType]map[models.CrossType]map[civil.Date][]int32{}
+		replacedData := false
+		for i, _ := range m.counts {
+			currCount := m.counts[i]
+			if !doCountEntriesClash(*newCount, *currCount) {
+				continue
+			}
+			if currCount.IsFinalized {
+				return errors.New("tried to upsert a clashing finalized count")
+			}
+			m.counts[i] = newCount
+			replacedData = true
+			break
 		}
-		if _, ok := m.existingCounts[d.CameraId][d.DetectionType]; !ok {
-			m.existingCounts[d.CameraId][d.DetectionType] = map[models.CrossType]map[civil.Date][]int32{}
+		if !replacedData {
+			m.counts = append(m.counts, newCount)
 		}
-		if _, ok := m.existingCounts[d.CameraId][d.DetectionType][d.CrossType]; !ok {
-			m.existingCounts[d.CameraId][d.DetectionType][d.CrossType] = map[civil.Date][]int32{}
-		}
-		m.existingCounts[d.CameraId][d.DetectionType][d.CrossType][d.Date] = d.HourlyData
 	}
 	return nil
 }
 
 func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
-	var res []models.CameraDailyCrossCount
-	byCamera := m.existingCounts[cameraID]
-	if byCamera == nil {
-		return res, nil
-	}
-	byDet := byCamera[detectionType]
-	if byDet == nil {
-		return res, nil
-	}
-	byCross := byDet[crossType]
-	if byCross == nil {
-		return res, nil
-	}
-	for d := startDate; d.Compare(endDate) == -1; d = d.AddDays(1) {
-		if byCross[d] != nil {
-			res = append(res, models.CameraDailyCrossCount{Date: d, HourlyData: byCross[d]})
+	//Left off: adjusting tests for the finalized/non finalized counts
+	// Also gotta add tests to make sure we dont re-fetch the finalized counts
+	// Also gotta make sure we calculate the finalization correctly
+
+	results := make([]models.CameraDailyCrossCount, 0, 10)
+
+	for _, currCount := range m.counts {
+		if currCount.CameraId != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
+			continue
 		}
+		// Include start date, exclude end date
+		if currCount.Date.Before(startDate) || currCount.Date.AddDays(1).After(endDate) {
+			continue
+		}
+
+		results = append(results, *currCount)
 	}
-	return res, nil
+	return results, nil
 }
 
 func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	//TODO
-	return nil, nil
+	results := make([]models.CameraDailyCrossCount, 0, 10)
+
+	for _, currCount := range m.counts {
+		if !currCount.IsFinalized {
+			continue
+		}
+		if currCount.CameraId != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
+			continue
+		}
+		// Include start date, exclude end date
+		if currCount.Date.Before(startDate) || currCount.Date.AddDays(1).After(endDate) {
+			continue
+		}
+
+		results = append(results, *currCount)
+	}
+	return results, nil
+}
+
+func (m *mockActivityRepository) getTotalNumberOfCountsStored() int {
+	return len(m.counts)
 }
 
 type mockTenantSecretsStorage struct {
@@ -114,6 +144,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
+	testDetectionType := models.DetectionTypePerson
 	testCameraId := uint(1)
 	camera := models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
@@ -128,54 +159,72 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		t.Fatalf("could not create a new camera client: %v", err)
 	}
 	defer cameraClient.DestroyDevice(ctx)
-	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraClient, startDate, endDate, models.DetectionTypePerson)
+	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraClient, startDate, endDate, testDetectionType, func(date civil.Date) bool { return false })
 	if err != nil {
 		t.Fatalf("could not fill missing activity: %v", err)
 	}
 
-	byCamera := mockActivityRepository.existingCounts[testCameraId]
-	if byCamera == nil {
-		t.Fatalf("Expected stored counts for camera %d, found none", testCameraId)
+	numDays := endDate.DaysSince(startDate)
+	numExpectedStoredDates := numDays * 2
+	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	if totalStoredCounts != numExpectedStoredDates {
+		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
 	}
-	if len(byCamera) != 1 {
-		t.Fatalf("Expected 1 detection type, got %d", len(byCamera))
-	}
-	byDet := byCamera[models.DetectionTypePerson]
-	if byDet == nil {
-		t.Fatalf("Expected stored counts for detection type %s, found none", models.DetectionTypePerson)
-	}
-	if len(byDet) != 2 {
-		t.Fatalf("Expected 2 cross types, got %d", len(byDet))
-	}
-	for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-		storedCounts := byDet[crossType]
-		if storedCounts == nil {
-			t.Fatalf("Expected stored counts for cross type %s, found none", crossType)
-		}
-		numDays := endDate.DaysSince(startDate)
-		if len(storedCounts) != numDays {
-			t.Errorf("Expected %d counts, got %d", numDays, len(storedCounts))
-		}
-		for i := 0; i < numDays; i++ {
-			date := startDate.AddDays(i)
 
-			if val, ok := storedCounts[date]; !ok {
-				t.Errorf("Expected count for %v, got none", date)
-			} else {
-				if len(val) != 24 {
-					t.Errorf("Expected 24 counts, got %d", len(val))
-				}
+	for i := 0; i < numDays; i++ {
+		date := startDate.AddDays(i)
+
+		foundCrossIn := false
+		foundCrossOut := false
+		crossInCount := models.CameraDailyCrossCount{
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          date,
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeIn,
+			},
+			HourlyData:  mockReturnedData,
+			IsFinalized: false,
+		}
+		crossOutCount := models.CameraDailyCrossCount{
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          date,
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeOut,
+			},
+			HourlyData:  mockReturnedData,
+			IsFinalized: false,
+		}
+		for _, currCount := range mockActivityRepository.counts {
+			if doCountEntriesClash(crossInCount, *currCount) {
+				foundCrossIn = true
+			}
+			if doCountEntriesClash(crossOutCount, *currCount) {
+				foundCrossOut = true
+			}
+			if len(currCount.HourlyData) != 24 {
+				t.Errorf("Expected 24 hourly data values, got %d", len(currCount.HourlyData))
 			}
 		}
+		if !foundCrossIn {
+			t.Errorf("Expected to find cross in count for %v, but didn't", date)
+		}
+		if !foundCrossOut {
+			t.Errorf("Expected to find cross out count for %v, but didn't", date)
+		}
 	}
-
 }
+
+var mockReturnedData = []int32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24}
+var mockInitialData = []int32{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 
 // mock camera handler that can simulate EOF for a specific date once, then succeed
 type mockHandler struct {
-	camera models.CameraConnectionConfig
-	failOn civil.Date
-	failed bool
+	camera     models.CameraConnectionConfig
+	failOn     civil.Date
+	failed     bool
+	fetchCount int
 }
 
 func (m *mockHandler) GetCameraConnectionConfig() models.CameraConnectionConfig     { return m.camera }
@@ -186,7 +235,8 @@ func (m *mockHandler) FetchCrossCountingDailyStat(ctx context.Context, date civi
 		m.failed = true
 		return nil, io.EOF
 	}
-	return make([]int32, 24), nil
+	m.fetchCount++
+	return mockReturnedData, nil
 }
 
 func TestFetchWithEOFRetry(t *testing.T) {
@@ -196,44 +246,162 @@ func TestFetchWithEOFRetry(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
+	mockTenantStore := &mockTenantStore{}
+	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
-	cameraID := uint(1)
 	cam := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
 	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
-
+	testDetectionType := models.DetectionTypePerson
+	testCameraId := uint(1)
 	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
 
-	if err := activityService.FillMissingCCActivity(ctx, cameraID, mh, startDate, endDate, models.DetectionTypePerson); err != nil {
+	if err := activityService.FillMissingCCActivity(ctx, testCameraId, mh, startDate, endDate, testDetectionType, func(date civil.Date) bool { return false }); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	numDays := endDate.DaysSince(startDate)
+	numExpectedStoredDates := numDays * 2
+	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	if totalStoredCounts != numExpectedStoredDates {
+		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
+	}
 
-	byCamera := mockActivityRepository.existingCounts[cameraID]
-	if byCamera == nil {
-		t.Fatalf("no data stored for camera")
-	}
-	byDet := byCamera[models.DetectionTypePerson]
-	if byDet == nil {
-		t.Fatalf("no data stored for detection type")
-	}
-	for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-		stored := byDet[crossType]
-		if stored == nil {
-			t.Fatalf("no data for cross type %v", crossType)
+	for i := 0; i < numDays; i++ {
+		date := startDate.AddDays(i)
+
+		foundCrossIn := false
+		foundCrossOut := false
+		crossInCount := models.CameraDailyCrossCount{
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          date,
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeIn,
+			},
+			HourlyData:  mockReturnedData,
+			IsFinalized: false,
 		}
-		// expect all 7 days inserted since EOF happens once and then succeeds on retry
-		wantDays := endDate.DaysSince(startDate)
-		if len(stored) != wantDays {
-			t.Fatalf("expected %d days, got %d", wantDays, len(stored))
+		crossOutCount := models.CameraDailyCrossCount{
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          date,
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeOut,
+			},
+			HourlyData:  mockReturnedData,
+			IsFinalized: false,
 		}
-		for d := startDate; d.Compare(endDate) == -1; d = d.AddDays(1) {
-			vals, ok := stored[d]
-			if !ok {
-				t.Fatalf("missing data for %v", d)
+		for _, currCount := range mockActivityRepository.counts {
+			if doCountEntriesClash(crossInCount, *currCount) {
+				foundCrossIn = true
 			}
-			if len(vals) != 24 {
-				t.Fatalf("expected 24 hourly values, got %d", len(vals))
+			if doCountEntriesClash(crossOutCount, *currCount) {
+				foundCrossOut = true
 			}
+			if len(currCount.HourlyData) != 24 {
+				t.Errorf("Expected 24 hourly data values, got %d", len(currCount.HourlyData))
+			}
+		}
+		if !foundCrossIn {
+			t.Errorf("Expected to find cross in count for %v, but didn't", date)
+		}
+		if !foundCrossOut {
+			t.Errorf("Expected to find cross out count for %v, but didn't", date)
+		}
+	}
+}
+
+func TestFetchingFinalizedCounts(t *testing.T) {
+	startDate := civil.Date{Year: 2025, Month: 9, Day: 2}
+	endDate := civil.Date{Year: 2025, Month: 9, Day: 4} // exclusive
+	ctx := context.Background()
+
+	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockActivityRepository := NewMockActivityRepository()
+	mockTenantStore := &mockTenantStore{}
+	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
+
+	cam := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
+	mockSecretsStore.SetCameraCredentials(cam.P2pId, "u", "p")
+	testDetectionType := models.DetectionTypePerson
+	testCameraId := uint(1)
+	mh := &mockHandler{camera: cam}
+
+	// Insert some fake finalized and non finalized counts
+	mockActivityRepository.counts = []*models.CameraDailyCrossCount{
+		{
+			HourlyData:  mockInitialData,
+			IsFinalized: true,
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          civil.Date{Year: 2025, Month: 9, Day: 2},
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeIn,
+			},
+		},
+		{
+			HourlyData:  mockInitialData,
+			IsFinalized: false,
+			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+				CameraId:      testCameraId,
+				Date:          civil.Date{Year: 2025, Month: 9, Day: 2},
+				DetectionType: testDetectionType,
+				CrossType:     models.CrossTypeOut,
+			},
+		},
+	}
+
+	expectedFetchCount := 3 // number of non finalized counts in the range + the empty counts (2 per day)
+
+	// After fetch, only the 02/09/2025 should be finalized
+	finalizer := func(date civil.Date) bool {
+		return date.Compare(civil.Date{Year: 2025, Month: 9, Day: 2}) == 0
+	}
+	// Validate that on fetch, only empty and non finalized counts are fetched and stored
+	if err := activityService.FillMissingCCActivity(ctx, testCameraId, mh, startDate, endDate, testDetectionType, finalizer); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	numDays := endDate.DaysSince(startDate)
+	numExpectedStoredDates := numDays * 2
+	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	if totalStoredCounts != numExpectedStoredDates {
+		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
+	}
+	if mh.fetchCount != expectedFetchCount {
+		t.Errorf("Expected %d fetch counts, but found %d", expectedFetchCount, mh.fetchCount)
+	}
+
+	for _, currCount := range mockActivityRepository.counts {
+		if len(currCount.HourlyData) != 24 {
+			t.Errorf("Expected 24 hourly data values, got %d", len(currCount.HourlyData))
+		}
+
+		switch currCount.Date {
+		case civil.Date{Year: 2025, Month: 9, Day: 2}:
+			if !currCount.IsFinalized {
+				t.Errorf("Expected finalized count for 02/09/2025, but found %v", currCount.Date)
+			}
+			// Since the cross in count was finalized to begin with, only cross out should have been overwritten
+			switch currCount.CrossType {
+			case models.CrossTypeIn:
+				if !slices.Equal(currCount.HourlyData, mockInitialData) {
+					t.Errorf("Expected mock returned data for 02/09/2025, but got %v", currCount.HourlyData)
+				}
+			case models.CrossTypeOut:
+				if !slices.Equal(currCount.HourlyData, mockReturnedData) {
+					t.Errorf("Expected mock returned data for 02/09/2025, but got %v", currCount.HourlyData)
+				}
+			}
+
+		case civil.Date{Year: 2025, Month: 9, Day: 3}:
+			if currCount.IsFinalized {
+				t.Errorf("Expected non finalized count for 03/09/2025, but found %v", currCount.Date)
+			}
+			if !slices.Equal(currCount.HourlyData, mockReturnedData) {
+				t.Errorf("Expected mock returned data for 03/09/2025, but got %v", currCount.HourlyData)
+			}
+		default:
+			t.Errorf("Expected count for date %v", currCount.Date)
+
 		}
 	}
 }

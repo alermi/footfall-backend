@@ -236,12 +236,12 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 	endTime := time.Now()
 	slog.Debug("Time taken to fetch data", "duration_seconds", endTime.Sub(startTime).Seconds())
 	if err := am.upsertCameraDailyCrossCounts(ctx, fetchResults); err != nil {
-		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", cameraID, fetchParams.crossType, fetchParams.detectionType, err)
-		allErrors := append([]error{insertError}, fetchErrors...)
+		upsertError := fmt.Errorf("error on upserting data for camera %v, crossType %v, detectionType %v: %v", cameraID, fetchParams.crossType, fetchParams.detectionType, err)
+		allErrors := append([]error{upsertError}, fetchErrors...)
 		return errors.Join(allErrors...)
 	}
 	if len(fetchErrors) == 0 {
-		slog.Info("No errors occurred while fetching or upserting data", "camera_id", cameraID, "cross_type", fetchParams.crossType, "detection_type", fetchParams.detectionType, "num_dates_fetched", numDatesToFetch)
+		slog.Info("Successfully fetched and upserted data", "camera_id", cameraID, "cross_type", fetchParams.crossType, "detection_type", fetchParams.detectionType, "num_dates_fetched", numDatesToFetch)
 	}
 	return errors.Join(fetchErrors...)
 }

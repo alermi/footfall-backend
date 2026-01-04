@@ -45,3 +45,19 @@ services:
             GORM_DSN: ${GORM_DSN}
         command: sh -c "./initialize && ./migratebaseschema"
         restart: no
+    db-migrate:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: init-base-schema
+        env_file:
+            - .env
+        environment:
+            INFISICAL_URL: ${INFISICAL_URL}
+            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
+            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
+            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
+            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
+            GORM_DSN: ${GORM_DSN}
+        command: sh -c "./migratebaseschema && ./migratealltenants"
+        restart: no

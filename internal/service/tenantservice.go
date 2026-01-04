@@ -221,6 +221,7 @@ func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, camera
 	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType, calculateIsFinalized)
 }
 
+// TODO: Probably switch to errgroup
 func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	//TODO: Change these date ranges
 	startDate := civil.DateOf(time.Now()).AddDays(-7)
@@ -232,34 +233,28 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	}
 
 	var accumulatedErrors []error
-	fetchChannel := make(chan error)
+	var errorsMutex sync.Mutex
+
 	var wg sync.WaitGroup
 
 	for _, currCameraGroup := range cameraGroups {
 		for _, currCamera := range currCameraGroup.Cameras {
 			wg.Add(1)
-			currCameraID := currCamera.ID
-			for _, currDetectionType := range models.AllDetectionTypes {
-				err = ts.FillMissingCameraCCActivity(ctx, currCameraID, startDate, endDate, currDetectionType)
-				if err != nil {
-					fetchChannel <- fmt.Errorf("error while filling missing cc activity for camera %v, detection type %v: %w", currCameraID, currDetectionType, err)
-				} else {
-					fetchChannel <- nil
+			go func(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date) {
+				defer wg.Done()
+				//TODO: Optimize so that we fetch all detection types at once, with one connection per camera
+				for _, currDetectionType := range models.AllDetectionTypes {
+					fetchError := ts.FillMissingCameraCCActivity(ctx, cameraID, startDate, endDate, currDetectionType)
+					if fetchError != nil {
+						errorsMutex.Lock()
+						accumulatedErrors = append(accumulatedErrors, fetchError)
+						errorsMutex.Unlock()
+					}
 				}
-				wg.Done()
-			}
+			}(ctx, currCamera.ID, startDate, endDate)
 		}
 	}
+	wg.Wait()
 
-	go func() {
-		wg.Wait()
-		close(fetchChannel)
-	}()
-
-	for err := range fetchChannel {
-		if err != nil {
-			accumulatedErrors = append(accumulatedErrors, err)
-		}
-	}
 	return errors.Join(accumulatedErrors...)
 }

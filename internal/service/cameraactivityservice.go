@@ -184,6 +184,10 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 	if fetchParams.numTriesPerFetch < 1 {
 		return errors.New("number of tries per fetch must not be less than 1")
 	}
+
+	if dataFinalizer == nil {
+		return errors.New("data finalizer must not be nil")
+	}
 	startTime := time.Now()
 
 	missingDates, err := am.findDatesToBeFetched(ctx, cameraID, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)

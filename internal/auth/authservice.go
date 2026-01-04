@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -66,14 +67,12 @@ func getClerkUserFromRequest(r *http.Request) (*clerk.User, error) {
 func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error) {
 	usr, err := getClerkUserFromRequest(r)
 	if err != nil {
-		slog.Error("Error getting user from request", "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting user from request: %w", err)
 	}
 	slog.Debug("Processing authentication for user ID", "user_id", usr.ID)
 	organizationIDs, err := getUserOrganizationIDs(ctx, usr.ID)
 	if err != nil {
-		slog.Error("Error getting organization IDs for user", "user_id", usr.ID, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting organization IDs for user: %w", err)
 	}
 	isSysAdmin := checkIfUserIsSystemAdmin(organizationIDs, c.systemAdminOrganizationID)
 	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs}, nil
@@ -82,8 +81,7 @@ func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error
 	slog.Debug("Fetching organization memberships for user", "user_id", userID)
 	memberships, err := user.ListOrganizationMemberships(ctx, userID, &user.ListOrganizationMembershipsParams{})
 	if err != nil {
-		slog.Error("Error getting organization IDs for user", "user_id", userID, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting list of organization memberships for user: %w", err)
 	}
 
 	organizationIDs := make([]string, len(memberships.OrganizationMemberships))

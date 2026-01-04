@@ -229,7 +229,7 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 
 	cameraGroups, err := ts.GetAllCameraGroups(ctx)
 	if err != nil {
-		return fmt.Errorf("error while fetching camera groupings")
+		return fmt.Errorf("error while fetching camera groupings: %w", err)
 	}
 
 	var accumulatedErrors []error

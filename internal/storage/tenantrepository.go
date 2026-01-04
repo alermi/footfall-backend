@@ -5,6 +5,7 @@ import (
 	"go-listen/internal/models"
 
 	"cloud.google.com/go/civil"
+	"gorm.io/gorm/clause"
 )
 
 type TenantRepository struct{}
@@ -50,15 +51,8 @@ func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrou
 	return cameraGroupings, nil
 }
 
-func (tr *TenantRepository) InsertCameraDailyCrossCount(tx TenantTx, data *models.CameraDailyCrossCount) error {
-	if data == nil {
-		return errors.New("data cannot be nil")
-	}
-	return tx.Gorm().Create(data).Error
-}
-
 // TODO: Reconsider the batch size. Is it even necessary?
-func (tr *TenantRepository) InsertCameraDailyCrossCounts(tx TenantTx, data []*models.CameraDailyCrossCount) error {
+func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []*models.CameraDailyCrossCount) error {
 	// Filter out nil entries defensively before attempting a batch insert
 	filtered := make([]*models.CameraDailyCrossCount, 0, len(data))
 	for _, d := range data {
@@ -69,7 +63,15 @@ func (tr *TenantRepository) InsertCameraDailyCrossCounts(tx TenantTx, data []*mo
 	if len(filtered) == 0 {
 		return nil
 	}
-	return tx.Gorm().CreateInBatches(filtered, 100).Error
+	return tx.Gorm().Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: models.ColCameraDailyCrossCountCameraId},
+			{Name: models.ColCameraDailyCrossCountDate},
+			{Name: models.ColCameraDailyCrossCountCrossType},
+			{Name: models.ColCameraDailyCrossCountDetectionType},
+		},
+		DoUpdates: clause.AssignmentColumns([]string{models.ColCameraDailyCrossCountHourlyData, models.ColCameraDailyCrossCountIsFinalized}),
+	}).CreateInBatches(filtered, 100).Error
 }
 
 // End date exclusive, start date inclusive
@@ -82,6 +84,23 @@ func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, camera
 		Where(models.ColCameraDailyCrossCountDetectionType+" = ?", detectionType).
 		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
 		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
+		Order(models.ColCameraDailyCrossCountDate).
+		Find(&foundActivities)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	return foundActivities, nil
+}
+
+func (tr *TenantRepository) GetFinalizedCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+	foundActivities := []models.CameraDailyCrossCount{}
+	result := tx.Gorm().
+		Where(models.ColCameraDailyCrossCountCameraId+" = ?", cameraID).
+		Where(models.ColCameraDailyCrossCountCrossType+" = ?", crossType).
+		Where(models.ColCameraDailyCrossCountDetectionType+" = ?", detectionType).
+		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
+		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
+		Where(models.ColCameraDailyCrossCountIsFinalized+" = ?", true).
 		Order(models.ColCameraDailyCrossCountDate).
 		Find(&foundActivities)
 	if result.Error != nil {

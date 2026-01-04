@@ -7,6 +7,11 @@ const (
 	DetectionTypePerson DetectionType = "Person"
 )
 
+var AllDetectionTypes = []DetectionType{
+	DetectionTypeMotion,
+	DetectionTypePerson,
+}
+
 type CrossType string
 
 const (

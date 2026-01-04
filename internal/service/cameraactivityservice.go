@@ -32,7 +32,8 @@ type tenantStore interface {
 
 type cameraActivityRepository interface {
 	GetCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
-	InsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error
+	GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
+	UpsertCameraDailyCrossCounts(tx storage.TenantTx, data []*models.CameraDailyCrossCount) error
 }
 
 type CameraActivityService struct {
@@ -58,17 +59,29 @@ func (am *CameraActivityService) GetCameraDailyCrossCountsInRange(ctx context.Co
 	return crossCounts, nil
 }
 
-func (am *CameraActivityService) StoreCameraDailyCrossCounts(ctx context.Context, data []*models.CameraDailyCrossCount) error {
+func (am *CameraActivityService) GetFinalizedCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+	var crossCounts []models.CameraDailyCrossCount
+	if err := am.tenantStore.WithTenantTx(ctx, am.tenantID, func(tx storage.TenantTx) error {
+		var err error
+		crossCounts, err = am.cameraActivityRepository.GetFinalizedCameraDailyCrossCountsInRange(tx, cameraID, startDate, endDate, crossType, detectionType)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return crossCounts, nil
+}
+
+func (am *CameraActivityService) upsertCameraDailyCrossCounts(ctx context.Context, data []*models.CameraDailyCrossCount) error {
 	return am.tenantStore.WithTenantTx(ctx, am.tenantID, func(tx storage.TenantTx) error {
-		return am.cameraActivityRepository.InsertCameraDailyCrossCounts(tx, data)
+		return am.cameraActivityRepository.UpsertCameraDailyCrossCounts(tx, data)
 	})
 }
 
 // End Date exclusive, start date inclusive
 // TODO: Maybe we should not reimplement this GetCameraDailyCrossCountsInRange function here
 
-func (am *CameraActivityService) findFilledDates(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
-	foundCounts, err := am.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
+func (am *CameraActivityService) findFinalizedDates(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
+	foundCounts, err := am.GetFinalizedCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
 	}
@@ -81,16 +94,16 @@ func (am *CameraActivityService) findFilledDates(ctx context.Context, cameraID u
 }
 
 // End Date exclusive, start date inclusive
-func (am *CameraActivityService) findMissingDates(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
-	filledDates, err := am.findFilledDates(ctx, cameraID, startDate, endDate, crossType, detectionType)
+func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
+	finalizedDates, err := am.findFinalizedDates(ctx, cameraID, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
 	}
 
 	// TODO: Implement more efficient search in ordered filledDates
 	existsMap := map[civil.Date]bool{}
-	for i := range filledDates {
-		existsMap[filledDates[i]] = true
+	for _, date := range finalizedDates {
+		existsMap[date] = true
 	}
 	expectedDays := endDate.DaysSince(startDate)
 	if expectedDays < 0 {
@@ -110,7 +123,7 @@ func (am *CameraActivityService) findMissingDates(ctx context.Context, cameraID 
 	return missingDates, nil
 }
 
-func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, dataFinalizer func(civil.Date) bool) error {
 	cameraConnectionConfig := cameraHandler.GetCameraConnectionConfig()
 
 	username, password, err := am.tenantSecrets.GetCameraCredentials(cameraConnectionConfig.P2pId)
@@ -146,8 +159,8 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, came
 		numTriesPerFetch:     3,
 		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
 	}
-	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions)
-	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions)
+	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions, dataFinalizer)
+	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions, dataFinalizer)
 	//TODO: Handle error
 	// wg.Wait()
 	return errors.Join(crossInError, crossOutError)
@@ -163,7 +176,7 @@ type ccFetchParameters struct {
 	timeoutPerFetch      time.Duration
 }
 
-func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters) error {
+func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters, dataFinalizer func(civil.Date) bool) error {
 	//TODO: Validate other parameters
 	if fetchParams.numConcurrentFetches < 1 {
 		return errors.New("number of concurrent fetches must not be less than 1")
@@ -171,9 +184,13 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 	if fetchParams.numTriesPerFetch < 1 {
 		return errors.New("number of tries per fetch must not be less than 1")
 	}
+
+	if dataFinalizer == nil {
+		return errors.New("data finalizer must not be nil")
+	}
 	startTime := time.Now()
 
-	missingDates, err := am.findMissingDates(ctx, cameraID, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)
+	missingDates, err := am.findDatesToBeFetched(ctx, cameraID, fetchParams.startDate, fetchParams.endDate, fetchParams.crossType, fetchParams.detectionType)
 	if err != nil {
 		return err
 	}
@@ -204,13 +221,16 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 				return
 			}
 			//TODO: Validate the inputs including the array length
-
+			isFinalized := dataFinalizer(date)
 			fetchResults[index] = &models.CameraDailyCrossCount{
-				CameraId:      cameraID,
-				CrossType:     fetchParams.crossType,
-				DetectionType: fetchParams.detectionType,
-				Date:          date,
-				HourlyData:    val,
+				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+					CameraId:      cameraID,
+					Date:          date,
+					CrossType:     fetchParams.crossType,
+					DetectionType: fetchParams.detectionType,
+				},
+				HourlyData:  val,
+				IsFinalized: isFinalized,
 			}
 
 		}(i, date)
@@ -219,12 +239,14 @@ func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context,
 
 	endTime := time.Now()
 	slog.Debug("Time taken to fetch data", "duration_seconds", endTime.Sub(startTime).Seconds())
-	if err := am.StoreCameraDailyCrossCounts(ctx, fetchResults); err != nil {
-		insertError := fmt.Errorf("error on insert data for camera %v, crossType %v, detectionType %v: %v", cameraID, fetchParams.crossType, fetchParams.detectionType, err)
-		allErrors := append([]error{insertError}, fetchErrors...)
+	if err := am.upsertCameraDailyCrossCounts(ctx, fetchResults); err != nil {
+		upsertError := fmt.Errorf("error on upserting data for camera %v, crossType %v, detectionType %v: %v", cameraID, fetchParams.crossType, fetchParams.detectionType, err)
+		allErrors := append([]error{upsertError}, fetchErrors...)
 		return errors.Join(allErrors...)
 	}
-
+	if len(fetchErrors) == 0 {
+		slog.Info("Successfully fetched and upserted data", "camera_id", cameraID, "cross_type", fetchParams.crossType, "detection_type", fetchParams.detectionType, "num_dates_fetched", numDatesToFetch)
+	}
 	return errors.Join(fetchErrors...)
 }
 

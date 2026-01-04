@@ -9,6 +9,8 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
+	"sync"
+	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
@@ -192,7 +194,17 @@ func (ts *TenantService) GetCameraById(ctx context.Context, cameraID uint) (*mod
 	return camera, nil
 }
 
-func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+// TODO: Improve this function to be dependent on the camera's actual time
+// Currently, this is a crude function that returns finalized if the activity date is 2 days before the server time
+func calculateIsFinalized(activityDate civil.Date) bool {
+	serverTime := time.Now()
+	serverCivilDate := civil.DateOf(serverTime)
+
+	daysSinceActivity := serverCivilDate.DaysSince(activityDate)
+	return daysSinceActivity >= 2
+}
+
+func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera, err := ts.GetCameraById(ctx, cameraID)
 	if err != nil {
 		return err
@@ -206,5 +218,43 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 			slog.Error("Error on camera destroy", "error", err)
 		}
 	}()
-	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType)
+	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType, calculateIsFinalized)
+}
+
+// TODO: Probably switch to errgroup
+func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
+	//TODO: Change these date ranges
+	startDate := civil.DateOf(time.Now()).AddDays(-7)
+	endDate := civil.DateOf(time.Now()).AddDays(1)
+
+	cameraGroups, err := ts.GetAllCameraGroups(ctx)
+	if err != nil {
+		return fmt.Errorf("error while fetching camera groupings: %w", err)
+	}
+
+	var accumulatedErrors []error
+	var errorsMutex sync.Mutex
+
+	var wg sync.WaitGroup
+
+	for _, currCameraGroup := range cameraGroups {
+		for _, currCamera := range currCameraGroup.Cameras {
+			wg.Add(1)
+			go func(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date) {
+				defer wg.Done()
+				//TODO: Optimize so that we fetch all detection types at once, with one connection per camera
+				for _, currDetectionType := range models.AllDetectionTypes {
+					fetchError := ts.FillMissingCameraCCActivity(ctx, cameraID, startDate, endDate, currDetectionType)
+					if fetchError != nil {
+						errorsMutex.Lock()
+						accumulatedErrors = append(accumulatedErrors, fetchError)
+						errorsMutex.Unlock()
+					}
+				}
+			}(ctx, currCamera.ID, startDate, endDate)
+		}
+	}
+	wg.Wait()
+
+	return errors.Join(accumulatedErrors...)
 }

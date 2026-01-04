@@ -6,6 +6,7 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/rssdkwrapper"
+	"go-listen/internal/scheduler"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
@@ -90,6 +91,9 @@ func main() {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
+
+	go scheduler.StartDataFetchSchedule(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory)
+
 	mux := httpserver.NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, appConfig.AllowedOrigins)
 	slog.Info("Listening on port 3001")
 	err = http.ListenAndServe(":3001", mux)

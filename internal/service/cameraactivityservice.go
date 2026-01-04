@@ -102,8 +102,8 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 
 	// TODO: Implement more efficient search in ordered filledDates
 	existsMap := map[civil.Date]bool{}
-	for i := range finalizedDates {
-		existsMap[finalizedDates[i]] = true
+	for _, date := range finalizedDates {
+		existsMap[date] = true
 	}
 	expectedDays := endDate.DaysSince(startDate)
 	if expectedDays < 0 {

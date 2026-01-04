@@ -492,7 +492,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return
 		}
 		//TODO: Also fetch other types of crossing
-		err = tenantService.FillMissingCCActivity(r.Context(), cameraId, startDate, endDate, fetchReq.DetectionType)
+		err = tenantService.FillMissingCameraCCActivity(r.Context(), cameraId, startDate, endDate, fetchReq.DetectionType)
 		if err != nil {
 			slog.Error("Error fetching missing activity data", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch missing activity data")

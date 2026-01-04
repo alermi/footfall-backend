@@ -9,6 +9,7 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
+	"sync"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -203,7 +204,7 @@ func calculateIsFinalized(activityDate civil.Date) bool {
 	return daysSinceActivity >= 2
 }
 
-func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
+func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
 	camera, err := ts.GetCameraById(ctx, cameraID)
 	if err != nil {
 		return err
@@ -218,4 +219,47 @@ func (ts *TenantService) FillMissingCCActivity(ctx context.Context, cameraID uin
 		}
 	}()
 	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType, calculateIsFinalized)
+}
+
+func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
+	//TODO: Change these date ranges
+	startDate := civil.DateOf(time.Now()).AddDays(-7)
+	endDate := civil.DateOf(time.Now()).AddDays(1)
+
+	cameraGroups, err := ts.GetAllCameraGroups(ctx)
+	if err != nil {
+		return fmt.Errorf("error while fetching camera groupings")
+	}
+
+	var accumulatedErrors []error
+	fetchChannel := make(chan error)
+	var wg sync.WaitGroup
+
+	for _, currCameraGroup := range cameraGroups {
+		for _, currCamera := range currCameraGroup.Cameras {
+			wg.Add(1)
+			currCameraID := currCamera.ID
+			for _, currDetectionType := range models.AllDetectionTypes {
+				err = ts.FillMissingCameraCCActivity(ctx, currCameraID, startDate, endDate, currDetectionType)
+				if err != nil {
+					fetchChannel <- fmt.Errorf("error while filling missing cc activity for camera %v, detection type %v: %w", currCameraID, currDetectionType, err)
+				} else {
+					fetchChannel <- nil
+				}
+				wg.Done()
+			}
+		}
+	}
+
+	go func() {
+		wg.Wait()
+		close(fetchChannel)
+	}()
+
+	for err := range fetchChannel {
+		if err != nil {
+			accumulatedErrors = append(accumulatedErrors, err)
+		}
+	}
+	return errors.Join(accumulatedErrors...)
 }

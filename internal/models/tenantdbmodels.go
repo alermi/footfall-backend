@@ -60,10 +60,10 @@ type CameraDailyCrossCount struct {
 }
 
 type CameraDailyCrossCountKey struct {
-	CameraId      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_activity"`
-	Date          civil.Date    `gorm:"column:date;type:date;not null;uniqueIndex:idx_camera_activity"`
-	CrossType     CrossType     `gorm:"column:cross_type;not null;uniqueIndex:idx_camera_activity"`
-	DetectionType DetectionType `gorm:"column:detection_type;not null;uniqueIndex:idx_camera_activity"`
+	CameraId      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
+	Date          civil.Date    `gorm:"column:date;type:date;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
+	CrossType     CrossType     `gorm:"column:cross_type;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
+	DetectionType DetectionType `gorm:"column:detection_type;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
 }
 type CameraGrouping struct {
 	gorm.Model `json:"-"`

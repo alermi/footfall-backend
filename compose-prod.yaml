@@ -35,7 +35,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            target: init-base-schema
+            target: without-vendor
         environment:
             INFISICAL_URL: ${INFISICAL_URL}
             INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
@@ -49,7 +49,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            target: init-base-schema
+            target: without-vendor
         env_file:
             - .env
         environment:

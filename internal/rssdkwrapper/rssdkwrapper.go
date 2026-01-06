@@ -272,7 +272,7 @@ func deviceLogout(ctx context.Context, deviceId uintptr) error {
 	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceId))
 
 	if adapterCallbacks[deviceId] != nil {
-		slog.Warn("adapter callback is not nil. Deleting it.", "deviceId", deviceId)
+		slog.Debug("Deleting adapter callback at device logout", "deviceId", deviceId)
 		deleteConnectionCallbackGo(adapterCallbacks[deviceId])
 		adapterCallbacks[deviceId] = nil
 	}

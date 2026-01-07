@@ -6,20 +6,22 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 
 	"cloud.google.com/go/civil"
 )
 
 // Route paths
 const (
-	ROUTE_HEALTH                    = "/health"
-	ROUTE_DAILY_CROSS_COUNTS        = "/daily_cross_counts"
-	ROUTE_TENANTS_BY_CLERK_ORG      = "/tenants/by-clerk-org"
-	ROUTE_CAMERAS                   = "/cameras"
-	ROUTE_CAMERA_GROUPINGS          = "/camera-groupings"
-	ROUTE_TENANTS                   = "/tenants"
-	ROUTE_FETCH_MISSING_CC_ACTIVITY = "/fetch_missing_cc_activity"
+	ROUTE_HEALTH                         = "/health"
+	ROUTE_TENANTS_BY_CLERK_ORG           = "/tenants/by-clerk-org"
+	ROUTE_CAMERAS                        = "/cameras"
+	ROUTE_CAMERA_GROUPINGS               = "/camera-groupings"
+	ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY = "/camera-groupings/daily-activity"
+	ROUTE_TENANTS                        = "/tenants"
+	ROUTE_FETCH_MISSING_CC_ACTIVITY      = "/fetch_missing_cc_activity"
 )
 
 // TODO: Set timeout to the routes
@@ -29,7 +31,7 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	tenantIDMiddleware := WithTenantID(authService, tenantManagementService)
 
 	// Tenant specific routes
-	mux.Handle(http.MethodGet+" "+ROUTE_DAILY_CROSS_COUNTS, tenantIDMiddleware(getActivityDataHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
@@ -41,11 +43,11 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
 }
 
-func getActivityDataHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
+func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("getActivityDataHandler was called but tenant id could not be fetched", "error", err)
+			slog.Warn("getCameraGroupingDailyActivityHandler was called but tenant id could not be fetched", "error", err)
 			WriteHTTPUnauthorizedError(w)
 			return
 		}
@@ -82,33 +84,109 @@ func getActivityDataHandler(tenantServiceFactory *service.TenantServiceFactory) 
 			return
 		}
 
-		type SimpleActivity struct {
-			Date              civil.Date `json:"date"`
-			DailyCrossCountId uint       `json:"activity_id"`
-			HourlyData        []int32    `json:"hourly_data"`
-			CrossType         string     `json:"cross_type"`
-			DetectionType     string     `json:"detection_type"`
-			CameraId          uint       `json:"camera_id"`
-			CameraGroupingId  uint       `json:"camera_grouping_id"`
+		type dayActivity struct {
+			HourlyData []int32    `json:"hourly_data"`
+			Date       civil.Date `json:"date"`
+			CameraID   uint       `json:"camera_id"`
 		}
 
-		simplifiedDailyCrossCounts := make([]SimpleActivity, len(dailyCrossCounts))
-		//TODO: Do not loop through all these if possible
-		for i, dailyCrossCount := range dailyCrossCounts {
-			simplifiedDailyCrossCounts[i] = SimpleActivity{
-				Date:              dailyCrossCount.Date,
-				HourlyData:        dailyCrossCount.HourlyData,
-				DailyCrossCountId: dailyCrossCount.ID,
-				CameraId:          dailyCrossCount.CameraId,
-				CameraGroupingId:  dailyCrossCount.Camera.CameraGroupingId,
-				CrossType:         string(dailyCrossCount.CrossType),
-				DetectionType:     string(dailyCrossCount.DetectionType),
-			}
+		type crossTypeResponse struct {
+			CrossType       models.CrossType `json:"cross_type"`
+			DailyActivities []dayActivity    `json:"daily_activities"`
 		}
-		slog.Debug("Found daily counts", "count", len(simplifiedDailyCrossCounts))
+
+		type detectionTypeResponse struct {
+			DetectionType models.DetectionType `json:"detection_type"`
+			CrossTypes    []crossTypeResponse  `json:"cross_types"`
+		}
+		type cameraGroupingResponse struct {
+			GroupingName   string                  `json:"camera_grouping_name"`
+			GroupingID     uint                    `json:"camera_grouping_id"`
+			DetectionTypes []detectionTypeResponse `json:"detection_types"`
+		}
+
+		responseMap := map[uint]*cameraGroupingResponse{}
+		for _, dailyCrossCount := range dailyCrossCounts {
+			groupingID := dailyCrossCount.Camera.CameraGroupingId
+			cameraID := dailyCrossCount.Camera.ID
+
+			detectionType := dailyCrossCount.DetectionType
+			if !detectionType.IsValid() {
+				slog.Error("Found invalid detection type while returning daily activity response. Skipping")
+				continue
+			}
+
+			crossType := dailyCrossCount.CrossType
+			if !crossType.IsValid() {
+				slog.Error("Found invalid cross type while returning daily activity response. Skipping")
+				continue
+			}
+
+			hourlyData := dailyCrossCount.HourlyData
+			if len(hourlyData) != 24 {
+				slog.Error("Found invalid number of hourly data while returning daily activity response. Skipping", "number_of_items", len(hourlyData))
+				continue
+			}
+
+			date := dailyCrossCount.Date
+			if !date.IsValid() {
+				slog.Error("Found invalid date while returning daily activity response. Skipping")
+				continue
+			}
+
+			if responseMap[groupingID] == nil {
+				responseMap[groupingID] = &cameraGroupingResponse{
+					GroupingName:   dailyCrossCount.Camera.CameraGrouping.Name,
+					GroupingID:     groupingID,
+					DetectionTypes: make([]detectionTypeResponse, 0, len(models.AllDetectionTypes)),
+				}
+			}
+			cameraGrouping := responseMap[groupingID]
+
+			foundDetectionTypeIndex := slices.IndexFunc(cameraGrouping.DetectionTypes, func(item detectionTypeResponse) bool {
+				return item.DetectionType == detectionType
+			})
+
+			var currDetectionTypeResponse *detectionTypeResponse
+			if foundDetectionTypeIndex == -1 {
+				newDetectionType := detectionTypeResponse{
+					DetectionType: detectionType,
+					CrossTypes:    make([]crossTypeResponse, 0, len(models.AllCrossTypes)),
+				}
+				cameraGrouping.DetectionTypes = append(cameraGrouping.DetectionTypes, newDetectionType)
+				currDetectionTypeResponse = &cameraGrouping.DetectionTypes[len(cameraGrouping.DetectionTypes)-1]
+			} else {
+				currDetectionTypeResponse = &cameraGrouping.DetectionTypes[foundDetectionTypeIndex]
+			}
+
+			foundCrossTypeIndex := slices.IndexFunc(currDetectionTypeResponse.CrossTypes, func(item crossTypeResponse) bool {
+				return item.CrossType == crossType
+			})
+
+			var currCrossTypeResponse *crossTypeResponse
+			if foundCrossTypeIndex == -1 {
+				newCrossType := crossTypeResponse{
+					CrossType: crossType,
+					//TODO: Reconsider this initial 7 count
+					DailyActivities: make([]dayActivity, 0, 7),
+				}
+				currDetectionTypeResponse.CrossTypes = append(currDetectionTypeResponse.CrossTypes, newCrossType)
+				currCrossTypeResponse = &currDetectionTypeResponse.CrossTypes[len(currDetectionTypeResponse.CrossTypes)-1]
+			} else {
+				currCrossTypeResponse = &currDetectionTypeResponse.CrossTypes[foundCrossTypeIndex]
+			}
+
+			currCrossTypeResponse.DailyActivities = append(currCrossTypeResponse.DailyActivities, dayActivity{
+				HourlyData: hourlyData,
+				Date:       date,
+				CameraID:   cameraID,
+			})
+		}
+		returnSlice := slices.Collect(maps.Values(responseMap))
+
 		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
-		if err := jsonEncoder.Encode(simplifiedDailyCrossCounts); err != nil {
+		if err := jsonEncoder.Encode(returnSlice); err != nil {
 			slog.Error("Error encoding JSON response", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "Error encoding JSON response")
 			return

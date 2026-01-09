@@ -65,12 +65,11 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	}, models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId1,
 		Port:             port1IntValue,
-		CameraGroupingId: org1Grouping1.ID,
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	})
+	}, org1Grouping1.ID)
 	if err != nil {
 		return fmt.Errorf("error on create camera for tenant 1: %v", err)
 	}
@@ -80,12 +79,11 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	}, models.CameraConnectionConfig{
 		P2pId:            testConfig.P2PId2,
 		Port:             port2IntValue,
-		CameraGroupingId: org2Grouping1.ID,
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
-	})
+	}, org2Grouping1.ID)
 	if err != nil {
 		return fmt.Errorf("error on create camera for tenant 2: %v", err)
 	}

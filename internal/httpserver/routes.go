@@ -402,7 +402,6 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		cameraConfig := models.CameraConnectionConfig{
 			P2pId:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
-			CameraGroupingId: cameraReq.CameraGroupingID,
 			DdnsIdServerAddr: cameraReq.DdnsIDServerAddr,
 			P2pType:          cameraReq.P2PType,
 			OemType:          cameraReq.OemType,
@@ -421,7 +420,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			return
 		}
 
-		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig); err != nil {
+		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingID); err != nil {
 			slog.Error("Error creating camera", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create camera")
 			return

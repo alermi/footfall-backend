@@ -12,8 +12,10 @@ import (
 // TODO: Set index? and other gorm tags
 // TODO: Set character limit to strings
 type Camera struct {
-	gorm.Model `json:"-"`
-	ID         uint `gorm:"primaryKey" json:"id"`
+	gorm.Model       `json:"-"`
+	ID               uint            `gorm:"primaryKey" json:"id"`
+	CameraGroupingId uint            `gorm:"column:camera_grouping_id;not null" json:"camera_grouping_id"`
+	CameraGrouping   *CameraGrouping `gorm:"not null"`
 	CameraConnectionConfig
 }
 
@@ -22,12 +24,10 @@ type CameraConnectionConfig struct {
 	//TODO: Consider uint16 port
 	Port int `gorm:"not null" json:"port"`
 	//TODO: Add detect type?
-	CameraGroupingId uint            `gorm:"not null" json:"camera_grouping_id"`
-	CameraGrouping   *CameraGrouping `gorm:"not null"`
-	DdnsIdServerAddr string          `gorm:"not null" json:"ddns_id_server_addr"`
-	P2pType          string          `gorm:"not null" json:"p2p_type"`
-	OemType          string          `gorm:"not null" json:"oem_type"`
-	Protocol         string          `gorm:"not null" json:"protocol"`
+	DdnsIdServerAddr string `gorm:"not null" json:"ddns_id_server_addr"`
+	P2pType          string `gorm:"not null" json:"p2p_type"`
+	OemType          string `gorm:"not null" json:"oem_type"`
+	Protocol         string `gorm:"not null" json:"protocol"`
 }
 
 func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {

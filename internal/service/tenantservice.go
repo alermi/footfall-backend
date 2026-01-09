@@ -116,7 +116,7 @@ type CameraCredentials struct {
 	Password string
 }
 
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig, groupingID uint) error {
 	comp := compensator.NewCompensator(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -125,6 +125,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 	}()
 	camera := &models.Camera{
 		CameraConnectionConfig: config,
+		CameraGroupingId:       groupingID,
 	}
 
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {

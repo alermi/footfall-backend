@@ -2,11 +2,11 @@ package httpserver
 
 import (
 	"encoding/json"
+	"fmt"
 	"go-listen/internal/auth"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"log/slog"
-	"maps"
 	"net/http"
 	"slices"
 
@@ -52,6 +52,20 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return
 		}
 
+		groupingIDStr := r.URL.Query().Get("camera_grouping_id")
+		if groupingIDStr == "" {
+			slog.Warn("Missing camera_grouping_id parameter")
+			WriteHTTPError(w, http.StatusBadRequest, "Missing camera_grouping_id parameter")
+			return
+		}
+
+		var groupingID uint
+		if _, err := fmt.Sscanf(groupingIDStr, "%d", &groupingID); err != nil {
+			slog.Warn("Error parsing grouping_id", "error", err)
+			WriteHTTPError(w, http.StatusBadRequest, "Invalid grouping_id format")
+			return
+		}
+
 		startDateStr := r.URL.Query().Get("start_date")
 		endDateStr := r.URL.Query().Get("end_date")
 
@@ -69,7 +83,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return
 		}
 		//TODO: Set a reasonable limit on the date range
-
+		numDates := queryEndDate.DaysSince(queryStartDate)
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			slog.Error("Error building tenant service", "error", err)
@@ -77,7 +91,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return
 		}
 
-		dailyCrossCounts, err := tenantService.GetAllCameraDailyCrossCountsInRange(r.Context(), queryStartDate, queryEndDate)
+		dailyCrossCounts, err := tenantService.GetAllCameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
 		if err != nil {
 			slog.Error("Error fetching daily cross counts", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "error fetching daily cross counts")
@@ -99,15 +113,15 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			DetectionType models.DetectionType `json:"detection_type"`
 			CrossTypes    []crossTypeResponse  `json:"cross_types"`
 		}
+
 		type cameraGroupingResponse struct {
-			GroupingName   string                  `json:"camera_grouping_name"`
-			GroupingID     uint                    `json:"camera_grouping_id"`
 			DetectionTypes []detectionTypeResponse `json:"detection_types"`
 		}
 
-		responseMap := map[uint]*cameraGroupingResponse{}
+		response := &cameraGroupingResponse{
+			DetectionTypes: make([]detectionTypeResponse, 0, len(models.AllDetectionTypes)),
+		}
 		for _, dailyCrossCount := range dailyCrossCounts {
-			groupingID := dailyCrossCount.Camera.CameraGroupingId
 			cameraID := dailyCrossCount.Camera.ID
 
 			detectionType := dailyCrossCount.DetectionType
@@ -134,16 +148,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 				continue
 			}
 
-			if responseMap[groupingID] == nil {
-				responseMap[groupingID] = &cameraGroupingResponse{
-					GroupingName:   dailyCrossCount.Camera.CameraGrouping.Name,
-					GroupingID:     groupingID,
-					DetectionTypes: make([]detectionTypeResponse, 0, len(models.AllDetectionTypes)),
-				}
-			}
-			cameraGrouping := responseMap[groupingID]
-
-			foundDetectionTypeIndex := slices.IndexFunc(cameraGrouping.DetectionTypes, func(item detectionTypeResponse) bool {
+			foundDetectionTypeIndex := slices.IndexFunc(response.DetectionTypes, func(item detectionTypeResponse) bool {
 				return item.DetectionType == detectionType
 			})
 
@@ -153,10 +158,10 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 					DetectionType: detectionType,
 					CrossTypes:    make([]crossTypeResponse, 0, len(models.AllCrossTypes)),
 				}
-				cameraGrouping.DetectionTypes = append(cameraGrouping.DetectionTypes, newDetectionType)
-				currDetectionTypeResponse = &cameraGrouping.DetectionTypes[len(cameraGrouping.DetectionTypes)-1]
+				response.DetectionTypes = append(response.DetectionTypes, newDetectionType)
+				currDetectionTypeResponse = &response.DetectionTypes[len(response.DetectionTypes)-1]
 			} else {
-				currDetectionTypeResponse = &cameraGrouping.DetectionTypes[foundDetectionTypeIndex]
+				currDetectionTypeResponse = &response.DetectionTypes[foundDetectionTypeIndex]
 			}
 
 			foundCrossTypeIndex := slices.IndexFunc(currDetectionTypeResponse.CrossTypes, func(item crossTypeResponse) bool {
@@ -166,9 +171,8 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			var currCrossTypeResponse *crossTypeResponse
 			if foundCrossTypeIndex == -1 {
 				newCrossType := crossTypeResponse{
-					CrossType: crossType,
-					//TODO: Reconsider this initial 7 count
-					DailyActivities: make([]dayActivity, 0, 7),
+					CrossType:       crossType,
+					DailyActivities: make([]dayActivity, 0, numDates),
 				}
 				currDetectionTypeResponse.CrossTypes = append(currDetectionTypeResponse.CrossTypes, newCrossType)
 				currCrossTypeResponse = &currDetectionTypeResponse.CrossTypes[len(currDetectionTypeResponse.CrossTypes)-1]
@@ -182,11 +186,10 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 				CameraID:   cameraID,
 			})
 		}
-		returnSlice := slices.Collect(maps.Values(responseMap))
 
 		w.Header().Set("Content-Type", "application/json")
 		jsonEncoder := json.NewEncoder(w)
-		if err := jsonEncoder.Encode(returnSlice); err != nil {
+		if err := jsonEncoder.Encode(response); err != nil {
 			slog.Error("Error encoding JSON response", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "Error encoding JSON response")
 			return

@@ -124,6 +124,22 @@ func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, sta
 	return foundActivities, nil
 }
 
+func (tr *TenantRepository) GetAllCameraGroupDailyCrossCountsInRange(tx TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+	foundActivities := []models.CameraDailyCrossCount{}
+	result := tx.Gorm().
+		Joins("Camera").
+		Where(`"Camera".`+models.ColCameraCameraGroupingId+` = ?`, groupingID).
+		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
+		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
+		Order(models.ColCameraDailyCrossCountDate).
+		Preload("Camera").
+		Find(&foundActivities)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	return foundActivities, nil
+}
+
 func (tr *TenantRepository) MigrateTenantSchema(tx TenantTx) error {
 	return tx.Gorm().AutoMigrate(
 		&models.CameraGrouping{},

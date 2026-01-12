@@ -93,6 +93,18 @@ func (ts *TenantService) GetAllCameraDailyCrossCountsInRange(ctx context.Context
 	return crossCounts, nil
 }
 
+func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Context, groupingID uint, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+	var crossCounts []models.CameraDailyCrossCount
+	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		var err error
+		crossCounts, err = ts.tenantRepository.GetAllCameraGroupDailyCrossCountsInRange(tx, groupingID, queryStartDate, queryEndDate)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return crossCounts, nil
+}
+
 func (ts *TenantService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	return ts.cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 }

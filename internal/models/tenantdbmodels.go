@@ -9,6 +9,10 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	ColCameraCameraGroupingId = "camera_grouping_id"
+)
+
 // TODO: Set index? and other gorm tags
 // TODO: Set character limit to strings
 type Camera struct {

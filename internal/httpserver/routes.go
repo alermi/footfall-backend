@@ -59,8 +59,8 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return
 		}
 
-		var groupingID uint
-		if _, err := fmt.Sscanf(groupingIDStr, "%d", &groupingID); err != nil {
+		groupingID, err := strconv.ParseUint(groupingIDStr, 10, 64)
+		if err != nil {
 			slog.Warn("Error parsing camera_grouping_id", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid camera_grouping_id format")
 			return
@@ -98,7 +98,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return
 		}
 
-		dailyCrossCounts, err := tenantService.GetAllCameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
+		dailyCrossCounts, err := tenantService.GetAllCameraGroupDailyCrossCountsInRange(r.Context(), uint(groupingID), queryStartDate, queryEndDate)
 		if err != nil {
 			slog.Error("Error fetching daily cross counts", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "error fetching daily cross counts")

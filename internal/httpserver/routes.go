@@ -84,6 +84,13 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 		}
 		//TODO: Set a reasonable limit on the date range
 		numDates := queryEndDate.DaysSince(queryStartDate)
+
+		if numDates <= 0 {
+			slog.Warn("Invalid date range")
+			WriteHTTPError(w, http.StatusBadRequest, "Invalid date range")
+			return
+		}
+
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			slog.Error("Error building tenant service", "error", err)

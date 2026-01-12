@@ -449,7 +449,7 @@ func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civ
 		Data: ccRequestData{
 			ChannelInfo: ccChannelInfo{
 				ch.channelName: ccSearchParams{
-					SearchDate:    fmt.Sprintf("%d-%d-%d", date.Year, date.Month, date.Day),
+					SearchDate:    date.String(),
 					ReportType:    "Daily report",
 					DetectionType: string(detectionType),
 					CrossType:     string(crossType),

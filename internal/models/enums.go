@@ -19,6 +19,11 @@ const (
 	CrossTypeOut CrossType = "Cross Out"
 )
 
+var AllCrossTypes = []CrossType{
+	CrossTypeIn,
+	CrossTypeOut,
+}
+
 func (d DetectionType) IsValid() bool {
 	switch d {
 	case DetectionTypeMotion, DetectionTypePerson:

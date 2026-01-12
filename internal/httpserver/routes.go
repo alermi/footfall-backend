@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"encoding/json"
-	"fmt"
 	"go-listen/internal/auth"
 	"go-listen/internal/models"
 	"go-listen/internal/service"

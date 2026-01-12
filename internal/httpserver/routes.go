@@ -61,8 +61,8 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		var groupingID uint
 		if _, err := fmt.Sscanf(groupingIDStr, "%d", &groupingID); err != nil {
-			slog.Warn("Error parsing grouping_id", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid grouping_id format")
+			slog.Warn("Error parsing camera_grouping_id", "error", err)
+			WriteHTTPError(w, http.StatusBadRequest, "Invalid camera_grouping_id format")
 			return
 		}
 
@@ -122,7 +122,13 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			DetectionTypes: make([]detectionTypeResponse, 0, len(models.AllDetectionTypes)),
 		}
 		for _, dailyCrossCount := range dailyCrossCounts {
-			cameraID := dailyCrossCount.Camera.ID
+			camera := dailyCrossCount.Camera
+			if camera == nil {
+				//This should never happen since we are fetching by camera grouping id
+				slog.Error("Found nil camera while returning daily activity response. Skipping")
+				continue
+			}
+			cameraID := camera.ID
 
 			detectionType := dailyCrossCount.DetectionType
 			if !detectionType.IsValid() {

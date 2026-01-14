@@ -273,7 +273,7 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 	return nil
 }
 
-// This should only successfully run once per tenant unless the inital invite is later cancelled
+// This should only successfully run once per tenant unless the initial invite is later cancelled
 func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, tenantID uuid.UUID, emailAddress string) error {
 	if tenantID == uuid.Nil {
 		return fmt.Errorf("tenant ID is nil")

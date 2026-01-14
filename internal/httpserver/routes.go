@@ -7,6 +7,7 @@ import (
 	"go-listen/internal/service"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"slices"
 	"strconv"
 
@@ -21,6 +22,7 @@ const (
 	ROUTE_CAMERA_GROUPINGS               = "/camera-groupings"
 	ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY = "/camera-groupings/daily-activity"
 	ROUTE_TENANTS                        = "/tenants"
+	ROUTE_TENANTS_INVITE_USER            = "/tenants/invite-user"
 	ROUTE_FETCH_MISSING_CC_ACTIVITY      = "/fetch_missing_cc_activity"
 )
 
@@ -41,6 +43,7 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService, authService))
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
+	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS_INVITE_USER, systemAdminMiddleware(tenantIDMiddleware(inviteUserHandler(tenantManagementService))))
 }
 
 func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
@@ -602,4 +605,57 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`{"status": "healthy", "service": "alte-listen"}`))
+}
+
+type InviteUserRequest struct {
+	Email string `json:"email"`
+}
+
+func inviteUserHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := GetTenantIDFromRequestContext(r)
+		if err != nil {
+			slog.Warn("inviteUserHandler was called but tenant id could not be fetched", "error", err)
+			WriteHTTPUnauthorizedError(w)
+			return
+		}
+		clerkOrgID, err := tenantManagementService.GetClerkOrgIdByTenantID(r.Context(), tenantID)
+		if err != nil {
+			slog.Error("Error getting clerk org ID by tenant ID", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
+			return
+		}
+
+		var inviteReq InviteUserRequest
+		decoder := json.NewDecoder(r.Body)
+		if err := decoder.Decode(&inviteReq); err != nil {
+			slog.Warn("Error parsing request body", "error", err)
+			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+
+		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
+		if err != nil {
+			slog.Warn("Invalid email format", "email", inviteReq.Email)
+			WriteHTTPError(w, http.StatusBadRequest, "invalid email format")
+			return
+		}
+
+		if clerkOrgID != "" {
+			WriteHTTPError(w, http.StatusNotImplemented, "Trying to create a user for a tenant with clerk org associated. This functionality is not implemented")
+			return
+		}
+		invite, err := tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
+		if err != nil {
+			//TODO: Specify if this failure was due to an existing invite
+			WriteHTTPError(w, http.StatusConflict, "Failed to create the invitation.")
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]string{
+			"invitation_id": invite.ID,
+			"status":        "sent",
+		})
+		return
+	}
 }

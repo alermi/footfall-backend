@@ -101,6 +101,37 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 	return &tenant, nil
 }
 
+func (t *TenantManagementRepository) SetInitialInviteSent(tx TenantManagementTx, tenantID uuid.UUID, sent bool) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried setting Sent Initial Invite with empty tenantID")
+	}
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColInitialInviteSent, sent)
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error setting Sent Initial Invite", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return errors.New("no rows affected")
+	}
+	if rowsAffected > 1 {
+		return errors.New("multiple rows were affected when setting Sent Initial Invite")
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) GetInitialInviteSent(tx TenantManagementTx, tenantID uuid.UUID) (bool, error) {
+	if tenantID == uuid.Nil {
+		return false, errors.New("tried getting Sent Initial Invite with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting Sent Initial Invite", "error", err)
+		return false, err
+	}
+	return tenant.InitialInviteSent, nil
+}
+
 // TODO: Get rid of auto migrate
 func (t *TenantManagementRepository) MigrateTenantManagementSchema(tx TenantManagementTx) error {
 	return tx.Gorm().AutoMigrate(

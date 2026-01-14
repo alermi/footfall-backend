@@ -651,6 +651,7 @@ func inviteUserHandler(tenantManagementService *service.TenantManagementService)
 			WriteHTTPError(w, http.StatusConflict, "Failed to create the invitation.")
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"message": "Invitation created successfully"}`))
 		return

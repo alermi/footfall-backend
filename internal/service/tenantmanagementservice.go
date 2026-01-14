@@ -222,8 +222,50 @@ func (t *TenantManagementService) GetClerkOrgIdByTenantID(ctx context.Context, t
 	return clerkOrgID, nil
 }
 
-func (t *TenantManagementService) SetClerkOrgID(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
-	return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+// AssociateTenantWithClerkOrg associates a tenant with a Clerk organization by:
+// 1. Updating the database to store the Clerk organization ID
+// 2. Updating the Clerk organization's public metadata with the tenant ID
+// This ensures bidirectional sync between your system and Clerk.
+func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if r := recover(); r != nil {
+			if err := comp.ExecuteRollbacks(ctx); err != nil {
+				slog.Error("Error executing rollbacks", "error", err)
+			}
+			panic(r)
+		}
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+	currTenantClerkOrgID, err := t.GetClerkOrgIdByTenantID(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("failed to get Clerk org ID from database: %w", err)
+	}
+	if currTenantClerkOrgID != "" {
+		return fmt.Errorf("tenant %s is already associated with Clerk org %s", tenantID, currTenantClerkOrgID)
+	}
+
+	err = t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, clerkOrgID)
 	})
+	if err != nil {
+		return fmt.Errorf("failed to set Clerk org ID in database: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+			return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, "")
+		})
+	})
+	if err := t.updateClerkOrganizationMetadata(ctx, clerkOrgID, tenantID); err != nil {
+		return fmt.Errorf("failed to update Clerk organization metadata: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.updateClerkOrganizationMetadata(ctx, clerkOrgID, uuid.Nil)
+	})
+
+	comp.SetSuccess()
+	return nil
+}
 }

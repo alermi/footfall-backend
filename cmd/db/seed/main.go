@@ -9,6 +9,8 @@ import (
 	"go-listen/internal/storage"
 	"log/slog"
 	"os"
+
+	"github.com/clerk/clerk-sdk-go/v2"
 )
 
 // TODO: Make sure this never runs on production
@@ -64,6 +66,16 @@ func main() {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
+
+	// Initialize Clerk SDK with secret key
+	authConfig, err := config.LoadAuthConfig()
+	if err != nil {
+		slog.Error("Failed to load auth config", "error", err)
+		os.Exit(1)
+	}
+	clerk.SetKey(authConfig.ClerkSecretKey)
+	slog.Info("Clerk SDK initialized")
+
 	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory); err != nil {
 		slog.Error("Error on seed tenants", "error", err)
 		os.Exit(1)

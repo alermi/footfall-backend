@@ -331,6 +331,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 		slog.Error("Error creating user invitation", "error", err)
 		return nil, fmt.Errorf("error creating user invitation: %w", err)
 	}
+	comp.SetSuccess()
 	return inv, nil
 }
 

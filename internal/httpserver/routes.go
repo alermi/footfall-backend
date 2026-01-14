@@ -636,7 +636,7 @@ func inviteUserHandler(tenantManagementService *service.TenantManagementService)
 
 		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
 		if err != nil {
-			slog.Warn("Invalid email format", "email", inviteReq.Email)
+			slog.Warn("Invalid email format in request body for invite user")
 			WriteHTTPError(w, http.StatusBadRequest, "invalid email format")
 			return
 		}
@@ -645,17 +645,14 @@ func inviteUserHandler(tenantManagementService *service.TenantManagementService)
 			WriteHTTPError(w, http.StatusNotImplemented, "Trying to create a user for a tenant with clerk org associated. This functionality is not implemented")
 			return
 		}
-		invite, err := tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
+		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
 			//TODO: Specify if this failure was due to an existing invite
 			WriteHTTPError(w, http.StatusConflict, "Failed to create the invitation.")
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]string{
-			"invitation_id": invite.ID,
-			"status":        "sent",
-		})
+		w.Write([]byte(`{"message": "Invitation created successfully"}`))
 		return
 	}
 }

@@ -11,8 +11,8 @@ import (
 	"go-listen/internal/storage"
 	"log/slog"
 	"strings"
+	"time"
 
-	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/invitation"
 	"github.com/clerk/clerk-sdk-go/v2/organization"
 	"github.com/google/uuid"
@@ -274,12 +274,12 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 }
 
 // This should only successfully run once per tenant unless the inital invite is later cancelled
-func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, tenantID uuid.UUID, emailAddress string) (*clerk.Invitation, error) {
+func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, tenantID uuid.UUID, emailAddress string) error {
 	if tenantID == uuid.Nil {
-		return nil, fmt.Errorf("tenant ID is nil")
+		return fmt.Errorf("tenant ID is nil")
 	}
 	if emailAddress == "" {
-		return nil, fmt.Errorf("email address is empty")
+		return fmt.Errorf("email address is empty")
 	}
 	comp := compensator.NewCompensator(1)
 	defer func() {
@@ -295,44 +295,45 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	}()
 
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		initialInviteSent, err := t.tenantManagementRepository.GetInitialInviteSent(tx, tenantID)
+		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
 		if err != nil {
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
-		if initialInviteSent {
+		if initialInviteID != "" {
 			return errors.New("the initial invite was already sent previously")
 		}
+		metadata := map[string]string{"canCreateOrgForTenant": tenantID.String()}
+		metadataBytes, err := json.Marshal(metadata)
+		if err != nil {
+			return fmt.Errorf("error marshaling metadata: %w", err)
+		}
+		rawMessage := json.RawMessage(metadataBytes)
 
-		return t.tenantManagementRepository.SetInitialInviteSent(tx, tenantID, true)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("could not pick up the 'initial invite sent' flag")
-	}
-	comp.AddRollback(func(ctx context.Context) error {
-		return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-			return t.tenantManagementRepository.SetInitialInviteSent(tx, tenantID, false)
+		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		inv, err := invitation.Create(clerkCtx, &invitation.CreateParams{
+			EmailAddress:   emailAddress,
+			PublicMetadata: &rawMessage,
 		})
+		if err != nil {
+			slog.Error("Error creating user invitation", "error", err)
+			return fmt.Errorf("error creating user invitation: %w", err)
+		}
+		comp.AddRollback(func(ctx context.Context) error {
+			_, err := invitation.Revoke(ctx, inv.ID)
+			return err
+		})
+		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, inv.ID); err != nil {
+			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		}
+		slog.Info("Initial tenant invite sent", "tenantID", tenantID, "inviteID", inv.ID)
+		return nil
 	})
-
-	// At this point we should be the only request that is able to pass the above checks. Initial invite sent bool was false and we turned it true
-	metadata := map[string]string{"canCreateOrgForTenant": tenantID.String()}
-	metadataBytes, err := json.Marshal(metadata)
 	if err != nil {
-		return nil, fmt.Errorf("error marshaling metadata: %w", err)
-	}
-	rawMessage := json.RawMessage(metadataBytes)
-
-	inv, err := invitation.Create(ctx, &invitation.CreateParams{
-		EmailAddress:   emailAddress,
-		PublicMetadata: &rawMessage,
-	})
-
-	if err != nil {
-		slog.Error("Error creating user invitation", "error", err)
-		return nil, fmt.Errorf("error creating user invitation: %w", err)
+		return fmt.Errorf("failed to send initial invite: %w", err)
 	}
 	comp.SetSuccess()
-	return inv, nil
+	return nil
 }
 
 // updateClerkOrganizationMetadata updates the Clerk organization's public metadata

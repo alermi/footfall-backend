@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	ColInitialInviteSent = "initial_invite_sent"
+	ColTenantInitialInvitationID = "initial_invitation_id"
 )
 
 type Tenant struct {
@@ -14,5 +14,5 @@ type Tenant struct {
 	ID                  uuid.UUID `gorm:"type:uuid;default:gen_random_uuid()"`
 	Name                string    `gorm:"not null"`
 	ClerkOrganizationId *string   `gorm:"uniqueIndex:idx_clerk_org_id,where:clerk_organization_id IS NOT NULL"`
-	InitialInviteSent   bool      `gorm:"column:initial_invite_sent;not null;default:false"`
+	InitialInvitationID string    `gorm:"column:initial_invitation_id;not null;default:''"`
 }

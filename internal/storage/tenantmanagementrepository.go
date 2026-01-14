@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm/clause"
 )
 
 type TenantManagementRepository struct{}
@@ -101,11 +102,11 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 	return &tenant, nil
 }
 
-func (t *TenantManagementRepository) SetInitialInviteSent(tx TenantManagementTx, tenantID uuid.UUID, sent bool) error {
+func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, tenantID uuid.UUID, invitationID string) error {
 	if tenantID == uuid.Nil {
 		return errors.New("tried setting Sent Initial Invite with empty tenantID")
 	}
-	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColInitialInviteSent, sent)
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColTenantInitialInvitationID, invitationID)
 	if err := updateQuery.Error; err != nil {
 		slog.Error("Error setting Sent Initial Invite", "error", err)
 		return err
@@ -120,16 +121,17 @@ func (t *TenantManagementRepository) SetInitialInviteSent(tx TenantManagementTx,
 	return nil
 }
 
-func (t *TenantManagementRepository) GetInitialInviteSent(tx TenantManagementTx, tenantID uuid.UUID) (bool, error) {
+func (t *TenantManagementRepository) GetInitialInviteIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
-		return false, errors.New("tried getting Sent Initial Invite with empty tenantID")
+		return "", errors.New("tried getting Sent Initial Invite with empty tenantID")
 	}
 	var tenant models.Tenant
-	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", tenantID).First(&tenant).Error; err != nil {
 		slog.Error("Error getting Sent Initial Invite", "error", err)
-		return false, err
+		return "", err
 	}
-	return tenant.InitialInviteSent, nil
+	return tenant.InitialInvitationID, nil
 }
 
 // TODO: Get rid of auto migrate

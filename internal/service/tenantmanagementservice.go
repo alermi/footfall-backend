@@ -334,4 +334,30 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	return inv, nil
 }
 
+// updateClerkOrganizationMetadata updates the Clerk organization's public metadata
+// to include the tenant ID. This allows Clerk to reference back to your tenant.
+func (t *TenantManagementService) updateClerkOrganizationMetadata(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+	// Create metadata payload
+	metadata := map[string]interface{}{
+		"tenantId": tenantID.String(),
+	}
+
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return fmt.Errorf("failed to marshal metadata: %w", err)
+	}
+
+	// Update Clerk organization metadata
+	params := &organization.UpdateMetadataParams{
+		PublicMetadata: (*json.RawMessage)(&metadataJSON),
+	}
+
+	_, err = organization.UpdateMetadata(ctx, clerkOrgID, params)
+	if err != nil {
+		slog.Error("Failed to update Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID, "error", err)
+		return err
+	}
+
+	slog.Info("Successfully updated Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID)
+	return nil
 }

@@ -314,6 +314,46 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	comp.SetSuccess()
 	return nil
 }
+func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return fmt.Errorf("tenant ID is nil")
+	}
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get status of initial invite: %w", err)
+		}
+		if initialInviteID == "" {
+			return errors.New("the initial invite does not exist")
+		}
+		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
+			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		}
+
+		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		inv, err := invitation.Revoke(clerkCtx, initialInviteID)
+		if err != nil {
+			slog.Error("Error revoking user invitation", "error", err)
+			return fmt.Errorf("error revoking user invitation: %w", err)
+		}
+
+		slog.Info("Initial tenant invite revoked", "tenantID", tenantID, "inviteID", inv.ID)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to send initial invite: %w", err)
+	}
+	comp.SetSuccess()
+	return nil
+}
 
 // updateClerkOrganizationMetadata updates the Clerk organization's public metadata
 // to include the tenant ID. This allows Clerk to reference back to your tenant.

@@ -43,7 +43,8 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService, authService))
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
-	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS_INVITE_USER, systemAdminMiddleware(tenantIDMiddleware(inviteUserHandler(tenantManagementService))))
+	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS_INVITE_USER, systemAdminMiddleware(tenantIDMiddleware(sendInitialUserInvite(tenantManagementService))))
+	mux.Handle(http.MethodDelete+" "+ROUTE_TENANTS_INVITE_USER, systemAdminMiddleware(tenantIDMiddleware(revokeInitialUserInvite(tenantManagementService))))
 }
 
 func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
@@ -611,21 +612,14 @@ type InviteUserRequest struct {
 	Email string `json:"email"`
 }
 
-func inviteUserHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
+func sendInitialUserInvite(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("inviteUserHandler was called but tenant id could not be fetched", "error", err)
+			slog.Warn("sendInitialUserInvite was called but tenant id could not be fetched", "error", err)
 			WriteHTTPUnauthorizedError(w)
 			return
 		}
-		clerkOrgID, err := tenantManagementService.GetClerkOrgIdByTenantID(r.Context(), tenantID)
-		if err != nil {
-			slog.Error("Error getting clerk org ID by tenant ID", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
-			return
-		}
-
 		var inviteReq InviteUserRequest
 		decoder := json.NewDecoder(r.Body)
 		if err := decoder.Decode(&inviteReq); err != nil {
@@ -641,10 +635,6 @@ func inviteUserHandler(tenantManagementService *service.TenantManagementService)
 			return
 		}
 
-		if clerkOrgID != "" {
-			WriteHTTPError(w, http.StatusNotImplemented, "Trying to create a user for a tenant with clerk org associated. This functionality is not implemented")
-			return
-		}
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
 			//TODO: Specify if this failure was due to an existing invite
@@ -654,6 +644,28 @@ func inviteUserHandler(tenantManagementService *service.TenantManagementService)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"message": "Invitation created successfully"}`))
+		return
+	}
+}
+
+func revokeInitialUserInvite(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := GetTenantIDFromRequestContext(r)
+		if err != nil {
+			slog.Warn("revokeInitialUserInvite was called but tenant id could not be fetched", "error", err)
+			WriteHTTPUnauthorizedError(w)
+			return
+		}
+
+		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
+		if err != nil {
+			//TODO: Specify the error cause/type
+			WriteHTTPError(w, http.StatusConflict, "Failed to revoke the invitation.")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		w.Write([]byte(`{"message": "Invitation revoked successfully"}`))
 		return
 	}
 }

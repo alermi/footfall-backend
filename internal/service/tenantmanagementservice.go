@@ -52,17 +52,8 @@ func NewTenantManagementService(
 func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
 	comp := compensator.NewCompensator(2)
 	defer func() {
-		if r := recover(); r != nil {
-			if err := comp.ExecuteRollbacks(ctx); err != nil {
-				slog.Error("Error executing rollbacks", "error", err)
-			}
-			panic(r)
-		}
-		if retErr == nil {
-			return
-		}
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback failed: %w", err))
+			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 
@@ -233,12 +224,6 @@ func (t *TenantManagementService) GetClerkOrgIdByTenantID(ctx context.Context, t
 func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
 	comp := compensator.NewCompensator(1)
 	defer func() {
-		if r := recover(); r != nil {
-			if err := comp.ExecuteRollbacks(ctx); err != nil {
-				slog.Error("Error executing rollbacks", "error", err)
-			}
-			panic(r)
-		}
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
@@ -283,12 +268,6 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	}
 	comp := compensator.NewCompensator(1)
 	defer func() {
-		if r := recover(); r != nil {
-			if err := comp.ExecuteRollbacks(ctx); err != nil {
-				slog.Error("Error executing rollbacks", "error", err)
-			}
-			panic(r)
-		}
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}

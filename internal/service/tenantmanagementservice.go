@@ -291,6 +291,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
+		//TODO: Move this clerk API call to outside of the transaction
 		inv, err := invitation.Create(clerkCtx, &invitation.CreateParams{
 			EmailAddress:   emailAddress,
 			PublicMetadata: &rawMessage,

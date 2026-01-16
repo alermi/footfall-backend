@@ -18,6 +18,10 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	canCreateOrgForTenant = "canCreateOrgForTenant"
+)
+
 type TenantManagementService struct {
 	tenantManagementRepository *storage.TenantManagementRepository
 	tenantManagementStore      *storage.TenantManagementStore
@@ -282,7 +286,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 		if initialInviteID != "" {
 			return errors.New("the initial invite was already sent previously")
 		}
-		metadata := map[string]string{"canCreateOrgForTenant": tenantID.String()}
+		metadata := map[string]string{canCreateOrgForTenant: tenantID.String()}
 		metadataBytes, err := json.Marshal(metadata)
 		if err != nil {
 			return fmt.Errorf("error marshaling metadata: %w", err)

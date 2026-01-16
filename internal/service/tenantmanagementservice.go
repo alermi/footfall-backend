@@ -228,17 +228,18 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
-	currTenantClerkOrgID, err := t.GetClerkOrgIdByTenantID(ctx, tenantID)
-	if err != nil {
-		return fmt.Errorf("failed to get Clerk org ID from database: %w", err)
-	}
-	if currTenantClerkOrgID != "" {
-		return fmt.Errorf("tenant %s is already associated with Clerk org %s", tenantID, currTenantClerkOrgID)
-	}
 
-	err = t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		currTenantClerkOrgID, err := t.tenantManagementRepository.GetClerkOrgIdByTenantIDForUpdate(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get Clerk org ID from database: %w", err)
+		}
+		if currTenantClerkOrgID != "" {
+			return fmt.Errorf("tenant %s is already associated with Clerk org %s", tenantID, currTenantClerkOrgID)
+		}
 		return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, clerkOrgID)
 	})
+
 	if err != nil {
 		return fmt.Errorf("failed to set Clerk org ID in database: %w", err)
 	}

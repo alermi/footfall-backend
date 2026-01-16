@@ -89,6 +89,20 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagement
 	}
 	return *tenant.ClerkOrganizationId, nil
 }
+func (t *TenantManagementRepository) GetClerkOrgIdByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting Clerk Org ID by Tenant ID for update", "error", err)
+		return "", err
+	}
+	if tenant.ClerkOrganizationId == nil {
+		return "", nil
+	}
+	return *tenant.ClerkOrganizationId, nil
+}
 
 func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {
 	if clerkOrgID == "" {

@@ -379,8 +379,9 @@ func (t *TenantManagementService) updateClerkOrganizationMetadata(ctx context.Co
 	params := &organization.UpdateMetadataParams{
 		PublicMetadata: (*json.RawMessage)(&metadataJSON),
 	}
-
-	_, err = organization.UpdateMetadata(ctx, clerkOrgID, params)
+	clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = organization.UpdateMetadata(clerkCtx, clerkOrgID, params)
 	if err != nil {
 		slog.Error("Failed to update Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID, "error", err)
 		return err

@@ -638,7 +638,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
 			//TODO: Specify if this failure was due to an existing invite
-			WriteHTTPError(w, http.StatusConflict, "Failed to create the invitation.")
+			WriteHTTPError(w, http.StatusInternalServerError, "Failed to create the invitation.")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -660,7 +660,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
 		if err != nil {
 			//TODO: Specify the error cause/type
-			WriteHTTPError(w, http.StatusConflict, "Failed to revoke the invitation.")
+			WriteHTTPError(w, http.StatusInternalServerError, "Failed to revoke the invitation.")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

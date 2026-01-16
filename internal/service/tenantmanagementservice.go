@@ -315,6 +315,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	comp.SetSuccess()
 	return nil
 }
+
 func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context, tenantID uuid.UUID) error {
 	if tenantID == uuid.Nil {
 		return fmt.Errorf("tenant ID is nil")
@@ -350,7 +351,7 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("failed to send initial invite: %w", err)
+		return fmt.Errorf("failed to revoke initial invite: %w", err)
 	}
 	comp.SetSuccess()
 	return nil

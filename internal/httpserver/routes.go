@@ -644,7 +644,6 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"message": "Invitation created successfully"}`))
-		return
 	}
 }
 
@@ -664,8 +663,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
+		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"message": "Invitation revoked successfully"}`))
-		return
 	}
 }

@@ -56,9 +56,6 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 	if tenantID == uuid.Nil {
 		return errors.New("tried setting Clerk Org ID with empty tenantID")
 	}
-	if clerkOrgID == "" {
-		return errors.New("tried setting Clerk Org ID with empty Clerk Org ID")
-	}
 
 	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", clerkOrgID)
 	if err := updateQuery.Error; err != nil {

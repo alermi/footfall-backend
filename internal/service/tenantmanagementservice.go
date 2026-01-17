@@ -242,6 +242,12 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
+	if clerkOrgID == "" {
+		return fmt.Errorf("clerk org ID cannot be empty when associating tenant with clerk org")
+	}
+	if tenantID == uuid.Nil {
+		return fmt.Errorf("tenant ID cannot be empty when associating tenant with clerk org")
+	}
 
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		currTenantClerkOrgID, err := t.tenantManagementRepository.GetClerkOrgIdByTenantIDForUpdate(tx, tenantID)

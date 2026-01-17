@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -151,6 +152,9 @@ func (t *TenantManagementRepository) CheckIfTenantExists(tx TenantManagementTx, 
 	}
 	var tenant models.Tenant
 	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
 		return false, err
 	}
 	return true, nil

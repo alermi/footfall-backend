@@ -2,9 +2,9 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"go-listen/internal/auth"
 	"go-listen/internal/compensator"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
@@ -13,13 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/clerk/clerk-sdk-go/v2/invitation"
-	"github.com/clerk/clerk-sdk-go/v2/organization"
 	"github.com/google/uuid"
-)
-
-const (
-	canCreateOrgForTenant = "canCreateOrgForTenant"
 )
 
 type TenantManagementService struct {
@@ -30,6 +24,7 @@ type TenantManagementService struct {
 	tenantRepository           *storage.TenantRepository
 	tenantStore                *storage.TenantStore
 	baseStore                  *storage.BaseStore
+	authService                auth.AuthService
 }
 
 func NewTenantManagementService(
@@ -40,6 +35,7 @@ func NewTenantManagementService(
 	tenantRepository *storage.TenantRepository,
 	tenantStore *storage.TenantStore,
 	baseStore *storage.BaseStore,
+	authService auth.AuthService,
 ) *TenantManagementService {
 	return &TenantManagementService{
 		tenantManagementRepository: tenantManagementRepository,
@@ -49,6 +45,7 @@ func NewTenantManagementService(
 		tenantRepository:           tenantRepository,
 		tenantStore:                tenantStore,
 		baseStore:                  baseStore,
+		authService:                authService,
 	}
 }
 
@@ -221,6 +218,19 @@ func (t *TenantManagementService) GetClerkOrgIdByTenantID(ctx context.Context, t
 	return clerkOrgID, nil
 }
 
+func (t *TenantManagementService) CheckIfTenantExists(ctx context.Context, tenantID uuid.UUID) (bool, error) {
+	var tenantExists bool
+	if err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		var err error
+		tenantExists, err = t.tenantManagementRepository.CheckIfTenantExists(tx, tenantID)
+		return err
+	}); err != nil {
+		slog.Error("Error checking if tenant exists", "error", err)
+		return false, err
+	}
+	return tenantExists, nil
+}
+
 // AssociateTenantWithClerkOrg associates a tenant with a Clerk organization by:
 // 1. Updating the database to store the Clerk organization ID
 // 2. Updating the Clerk organization's public metadata with the tenant ID
@@ -252,11 +262,11 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 			return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, "")
 		})
 	})
-	if err := t.updateClerkOrganizationMetadata(ctx, clerkOrgID, tenantID); err != nil {
+	if err := t.authService.AttachTenantIDToClerkOrg(ctx, clerkOrgID, tenantID); err != nil {
 		return fmt.Errorf("failed to update Clerk organization metadata: %w", err)
 	}
 	comp.AddRollback(func(ctx context.Context) error {
-		return t.updateClerkOrganizationMetadata(ctx, clerkOrgID, uuid.Nil)
+		return t.authService.AttachTenantIDToClerkOrg(ctx, clerkOrgID, uuid.Nil)
 	})
 
 	comp.SetSuccess()
@@ -286,32 +296,21 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 		if initialInviteID != "" {
 			return errors.New("the initial invite was already sent previously")
 		}
-		metadata := map[string]string{canCreateOrgForTenant: tenantID.String()}
-		metadataBytes, err := json.Marshal(metadata)
-		if err != nil {
-			return fmt.Errorf("error marshaling metadata: %w", err)
-		}
-		rawMessage := json.RawMessage(metadataBytes)
-
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		//TODO: Move this clerk API call to outside of the transaction
-		inv, err := invitation.Create(clerkCtx, &invitation.CreateParams{
-			EmailAddress:   emailAddress,
-			PublicMetadata: &rawMessage,
-		})
+		inviteID, err := t.authService.SendOrgCreationInvite(clerkCtx, emailAddress, tenantID)
 		if err != nil {
-			slog.Error("Error creating user invitation", "error", err)
-			return fmt.Errorf("error creating user invitation: %w", err)
+			return fmt.Errorf("failed to send org creation invite: %w", err)
 		}
 		comp.AddRollback(func(ctx context.Context) error {
-			_, err := invitation.Revoke(ctx, inv.ID)
+			err := t.authService.RevokeInvite(ctx, inviteID)
 			return err
 		})
-		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, inv.ID); err != nil {
+		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, inviteID); err != nil {
 			return fmt.Errorf("failed to set initial invite ID: %w", err)
 		}
-		slog.Info("Initial tenant invite sent", "tenantID", tenantID, "inviteID", inv.ID)
+		slog.Info("Initial tenant invite sent", "tenantID", tenantID, "inviteID", inviteID)
 		return nil
 	})
 	if err != nil {
@@ -325,12 +324,6 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 	if tenantID == uuid.Nil {
 		return fmt.Errorf("tenant ID is nil")
 	}
-	comp := compensator.NewCompensator(1)
-	defer func() {
-		if err := comp.ExecuteRollbacks(ctx); err != nil {
-			slog.Error("Error executing rollbacks", "error", err)
-		}
-	}()
 
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
@@ -346,47 +339,17 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		inv, err := invitation.Revoke(clerkCtx, initialInviteID)
+		//TODO: Move this clerk API call to outside of the transaction
+		err = t.authService.RevokeInvite(clerkCtx, initialInviteID)
 		if err != nil {
-			slog.Error("Error revoking user invitation", "error", err)
-			return fmt.Errorf("error revoking user invitation: %w", err)
+			return fmt.Errorf("failed to revoke initial invite: %w", err)
 		}
 
-		slog.Info("Initial tenant invite revoked", "tenantID", tenantID, "inviteID", inv.ID)
+		slog.Info("Initial tenant invite revoked", "tenantID", tenantID, "inviteID", initialInviteID)
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("failed to revoke initial invite: %w", err)
 	}
-	comp.SetSuccess()
-	return nil
-}
-
-// updateClerkOrganizationMetadata updates the Clerk organization's public metadata
-// to include the tenant ID. This allows Clerk to reference back to your tenant.
-func (t *TenantManagementService) updateClerkOrganizationMetadata(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
-	// Create metadata payload
-	metadata := map[string]interface{}{
-		"tenantId": tenantID.String(),
-	}
-
-	metadataJSON, err := json.Marshal(metadata)
-	if err != nil {
-		return fmt.Errorf("failed to marshal metadata: %w", err)
-	}
-
-	// Update Clerk organization metadata
-	params := &organization.UpdateMetadataParams{
-		PublicMetadata: (*json.RawMessage)(&metadataJSON),
-	}
-	clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	_, err = organization.UpdateMetadata(clerkCtx, clerkOrgID, params)
-	if err != nil {
-		slog.Error("Failed to update Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID, "error", err)
-		return err
-	}
-
-	slog.Info("Successfully updated Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID)
 	return nil
 }

@@ -1,26 +1,44 @@
 package auth
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
+	"github.com/clerk/clerk-sdk-go/v2/invitation"
+	"github.com/clerk/clerk-sdk-go/v2/organization"
+	"github.com/google/uuid"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/user"
+)
+
+const (
+	canCreateOrgForTenant = "canCreateOrgForTenant"
 )
 
 // AuthService defines the interface for authentication and authorization operations
 type AuthService interface {
 	WithHeaderAuthorization() func(http.Handler) http.Handler
 	BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error)
+	SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
+	RevokeInvite(ctx context.Context, invitationID string) error
+	AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error
+}
+
+type UserPublicMetadata struct {
+	CanCreateOrgForTenant *string `json:"canCreateOrgForTenant"`
 }
 type UserAuthInformation struct {
 	ClerkUserID          string
 	IsSystemAdmin        bool
 	ClerkOrganizationIDs []string
+	PublicMetadata       UserPublicMetadata
 }
 type ClerkAuthService struct {
 	systemAdminOrganizationID string
@@ -77,6 +95,56 @@ func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Conte
 	}
 	isSysAdmin := checkIfUserIsSystemAdmin(organizationIDs, c.systemAdminOrganizationID)
 	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs}, nil
+}
+
+func (c *ClerkAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+	metadata := map[string]interface{}{
+		"tenantId": tenantID.String(),
+	}
+
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return fmt.Errorf("failed to marshal metadata: %w", err)
+	}
+
+	// Update Clerk organization metadata
+	params := &organization.UpdateMetadataParams{
+		PublicMetadata: (*json.RawMessage)(&metadataJSON),
+	}
+	_, err = organization.UpdateMetadata(ctx, clerkOrgID, params)
+	if err != nil {
+		slog.Error("Failed to update Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID, "error", err)
+		return err
+	}
+
+	slog.Info("Successfully updated Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID)
+	return nil
+}
+
+func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+	metadata := map[string]string{canCreateOrgForTenant: tenantID.String()}
+	metadataBytes, err := json.Marshal(metadata)
+	if err != nil {
+		return "", fmt.Errorf("error marshaling metadata: %w", err)
+	}
+	rawMessage := json.RawMessage(metadataBytes)
+
+	inv, err := invitation.Create(ctx, &invitation.CreateParams{
+		EmailAddress:   emailAddress,
+		PublicMetadata: &rawMessage,
+	})
+	if err != nil {
+		return "", fmt.Errorf("error creating user invitation: %w", err)
+	}
+	return inv.ID, nil
+}
+
+func (c *ClerkAuthService) RevokeInvite(ctx context.Context, invitationID string) error {
+	_, err := invitation.Revoke(ctx, invitationID)
+	if err != nil {
+		return fmt.Errorf("error revoking user invitation: %w", err)
+	}
+	return nil
 }
 func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
 	slog.Debug("Fetching organization memberships for user", "user_id", userID)

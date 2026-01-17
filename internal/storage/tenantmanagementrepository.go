@@ -148,6 +148,28 @@ func (t *TenantManagementRepository) GetInitialInviteIDForUpdate(tx TenantManage
 	return tenant.InitialInvitationID, nil
 }
 
+func (t *TenantManagementRepository) CheckIfTenantExists(tx TenantManagementTx, tenantID uuid.UUID) (bool, error) {
+	if tenantID == uuid.Nil {
+		return false, errors.New("tried checking if tenant exists with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (t *TenantManagementRepository) GetTenantByID(tx TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error) {
+	if tenantID == uuid.Nil {
+		return nil, errors.New("tried getting tenant with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		return nil, err
+	}
+	return &tenant, nil
+}
+
 // TODO: Get rid of auto migrate
 func (t *TenantManagementRepository) MigrateTenantManagementSchema(tx TenantManagementTx) error {
 	return tx.Gorm().AutoMigrate(

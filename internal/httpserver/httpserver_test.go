@@ -33,6 +33,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	defer testStorageLayer.Close()
 
 	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                authService,
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
 		TenantManagementStore:      testStorageLayer.TenantManagementStore,

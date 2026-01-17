@@ -28,9 +28,9 @@ const (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
+func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
 	systemAdminMiddleware := WithSystemAdminAuthorization()
-	tenantIDMiddleware := WithTenantID(authService, tenantManagementService)
+	tenantIDMiddleware := WithTenantID(tenantManagementService)
 
 	// Tenant specific routes
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
@@ -40,7 +40,7 @@ func addRoutes(mux *http.ServeMux, authService auth.AuthService, tenantManagemen
 	mux.Handle(http.MethodPost+" "+ROUTE_FETCH_MISSING_CC_ACTIVITY, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
-	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService, authService))
+	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService))
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS_INVITE_USER, systemAdminMiddleware(tenantIDMiddleware(sendInitialUserInvite(tenantManagementService))))
@@ -214,7 +214,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 	}
 }
 
-func getTenantByClerkIdHandler(tenantManagementService *service.TenantManagementService, authService auth.AuthService) http.HandlerFunc {
+func getTenantByClerkIdHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		clerkOrgID := r.URL.Query().Get("clerk_org_id")
 		if clerkOrgID == "" {

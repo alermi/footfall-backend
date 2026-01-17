@@ -2,6 +2,7 @@ package testutils
 
 import (
 	"context"
+	"go-listen/internal/auth"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/service"
@@ -22,6 +23,7 @@ func ClearTestStorage(ctx context.Context) error {
 	}
 	defer testStorageLayer.Close()
 	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                auth.NewMockAuthService(),
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
 		TenantManagementStore:      testStorageLayer.TenantManagementStore,

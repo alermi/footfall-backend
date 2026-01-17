@@ -3,7 +3,6 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"go-listen/internal/auth"
 	"go-listen/internal/constants"
 	"go-listen/internal/service"
 	"log/slog"
@@ -29,7 +28,7 @@ func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 }
 
 // TODO: Consider some of this to the auth package
-func WithTenantID(authService auth.AuthService, tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
+func WithTenantID(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromHeader(r)

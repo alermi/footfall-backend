@@ -78,6 +78,7 @@ func main() {
 	defer storageLayer.Close()
 
 	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                authService,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
 		TenantManagementStore:      storageLayer.TenantManagementStore,
 		SecretsStorage:             storageLayer.SecretsStorage,

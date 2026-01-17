@@ -660,6 +660,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 		if err != nil {
 			//TODO: Specify the error cause/type
 			WriteHTTPError(w, http.StatusInternalServerError, "Failed to revoke the invitation.")
+			slog.Error("Error revoking invitation", "error", err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

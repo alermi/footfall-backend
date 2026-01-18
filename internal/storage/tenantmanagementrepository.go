@@ -68,10 +68,30 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 	}
 	rowsAffected := updateQuery.RowsAffected
 	if rowsAffected == 0 {
-		return errors.New("no rows affected")
+		return fmt.Errorf("no rows affected when setting Clerk Org ID for tenant %v", tenantID)
 	}
 	if rowsAffected > 1 {
-		return errors.New("multiple rows were affected when setting Clerk Org ID")
+		return fmt.Errorf("multiple rows were affected when setting Clerk Org ID for tenant %v", tenantID)
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) ClearClerkOrgID(tx TenantManagementTx, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried clearing Clerk Org ID with empty tenantID")
+	}
+
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", "")
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error clearing Clerk Org ID", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return fmt.Errorf("no rows affected when clearing Clerk Org ID for tenant %v", tenantID)
+	}
+	if rowsAffected > 1 {
+		return fmt.Errorf("multiple rows were affected when clearing Clerk Org ID for tenant %v", tenantID)
 	}
 	return nil
 }

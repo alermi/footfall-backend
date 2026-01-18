@@ -259,7 +259,7 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 	}
 	comp.AddRollback(func(ctx context.Context) error {
 		return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-			return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, "")
+			return t.tenantManagementRepository.ClearClerkOrgID(tx, tenantID)
 		})
 	})
 	if err := t.authService.AttachTenantIDToClerkOrg(ctx, clerkOrgID, tenantID); err != nil {

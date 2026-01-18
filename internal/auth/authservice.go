@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +28,7 @@ type AuthService interface {
 	SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
 	RevokeInvite(ctx context.Context, invitationID string) error
 	AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error
+	ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error
 }
 
 type UserPublicMetadata struct {
@@ -97,9 +97,19 @@ func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Conte
 	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs}, nil
 }
 
-func (c *ClerkAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+func (c *ClerkAuthService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+	if clerkOrgID == "" {
+		return errors.New("clerkOrgID cannot be empty")
+	}
+
+	var tenantIDStr string
+	if tenantID == uuid.Nil {
+		tenantIDStr = ""
+	} else {
+		tenantIDStr = tenantID.String()
+	}
 	metadata := map[string]interface{}{
-		"tenantId": tenantID.String(),
+		"tenantId": tenantIDStr,
 	}
 
 	metadataJSON, err := json.Marshal(metadata)
@@ -119,6 +129,17 @@ func (c *ClerkAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOr
 
 	slog.Info("Successfully updated Clerk organization metadata", "clerkOrgID", clerkOrgID, "tenantID", tenantID)
 	return nil
+}
+
+func (c *ClerkAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tenantID cannot be nil when attaching tenant to clerk org")
+	}
+	return c.setTenantIDOfClerkOrg(ctx, clerkOrgID, tenantID)
+}
+
+func (c *ClerkAuthService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error {
+	return c.setTenantIDOfClerkOrg(ctx, clerkOrgID, uuid.Nil)
 }
 
 func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {

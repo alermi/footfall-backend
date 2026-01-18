@@ -266,7 +266,7 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 		return fmt.Errorf("failed to update Clerk organization metadata: %w", err)
 	}
 	comp.AddRollback(func(ctx context.Context) error {
-		return t.authService.AttachTenantIDToClerkOrg(ctx, clerkOrgID, uuid.Nil)
+		return t.authService.ClearTenantIDFromClerkOrg(ctx, clerkOrgID)
 	})
 
 	comp.SetSuccess()

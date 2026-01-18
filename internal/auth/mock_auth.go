@@ -14,6 +14,7 @@ type MockAuthService struct {
 	SendOrgCreationInviteFunc               func(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
 	RevokeInviteFunc                        func(ctx context.Context, invitationID string) error
 	AttachTenantIDToClerkOrgFunc            func(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error
+	ClearTenantIDFromClerkOrgFunc           func(ctx context.Context, clerkOrgID string) error
 }
 
 var _ AuthService = (*MockAuthService)(nil)
@@ -43,6 +44,9 @@ func NewMockAuthService() *MockAuthService {
 		AttachTenantIDToClerkOrgFunc: func(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
 			return nil
 		},
+		ClearTenantIDFromClerkOrgFunc: func(ctx context.Context, clerkOrgID string) error {
+			return nil
+		},
 	}
 }
 
@@ -64,4 +68,8 @@ func (m *MockAuthService) RevokeInvite(ctx context.Context, invitationID string)
 
 func (m *MockAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
 	return m.AttachTenantIDToClerkOrgFunc(ctx, clerkOrgID, tenantID)
+}
+
+func (m *MockAuthService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error {
+	return m.ClearTenantIDFromClerkOrgFunc(ctx, clerkOrgID)
 }

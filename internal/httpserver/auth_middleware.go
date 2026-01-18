@@ -3,9 +3,12 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go-listen/internal/auth"
 	"log/slog"
 	"net/http"
+
+	"github.com/google/uuid"
 )
 
 type userAuthInformationContextKey struct{}
@@ -17,7 +20,7 @@ func WithHeaderAuthorization(authService auth.AuthService) func(http.Handler) ht
 func WithUserInformation(authService auth.AuthService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requestUser, err := authService.BuildUserAuthInformationFromRequest(r.Context(), r)
+			requestUser, err := authService.BuildUserAuthInformationFromRequestContext(r.Context())
 			if err != nil {
 				slog.Error("Error building user auth information from request", "error", err)
 				WriteHTTPUnauthorizedError(w)
@@ -70,6 +73,29 @@ func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID str
 		}
 	}
 	return false, nil
+}
+
+// This requires the WithUserInformation middleware to have been called before
+func CheckUserCanCreateOrgForTenant(r *http.Request, tenantID uuid.UUID) (bool, error) {
+	if tenantID == uuid.Nil {
+		return false, fmt.Errorf("tenant ID is nil")
+	}
+	userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
+	if err != nil {
+		slog.Error("Error getting user auth information from request context", "error", err)
+		return false, errors.New("user access could not be verified")
+	}
+
+	if userAuthInformation.PublicMetadata.CanCreateOrgForTenant == nil {
+		return false, nil
+	}
+	if *userAuthInformation.PublicMetadata.CanCreateOrgForTenant != tenantID.String() {
+		return false, nil
+	}
+	if len(userAuthInformation.ClerkOrganizationIDs) != 0 {
+		return false, nil
+	}
+	return true, nil
 }
 
 func GetUserAuthInformationFromRequestContext(r *http.Request) (*auth.UserAuthInformation, error) {

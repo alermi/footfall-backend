@@ -20,11 +20,14 @@ import (
 // AuthService defines the interface for authentication and authorization operations
 type AuthService interface {
 	WithHeaderAuthorization() func(http.Handler) http.Handler
-	BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error)
+	BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error)
 	SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
 	RevokeInvite(ctx context.Context, invitationID string) error
 	AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error
 	ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error
+	CreateClerkOrganization(ctx context.Context, creatorID string, tenantID uuid.UUID, orgName string) (string, error)
+	DeleteClerkOrganization(ctx context.Context, clerkOrgID string) error
+	ClearUserCreateOrgPermission(ctx context.Context) error
 }
 type OrgCreationInvitePublicMetadata struct {
 	CanCreateOrgForTenant string `json:"canCreateOrgForTenant,omitempty"`
@@ -73,20 +76,20 @@ func (c *ClerkAuthService) WithHeaderAuthorization() func(http.Handler) http.Han
 	return clerkhttp.WithHeaderAuthorization()
 }
 
-func getClerkUserFromRequest(r *http.Request) (*clerk.User, error) {
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
+func (c *ClerkAuthService) getClerkUserFromRequestContext(ctx context.Context) (*clerk.User, error) {
+	claims, ok := clerk.SessionClaimsFromContext(ctx)
 	if !ok {
 		return nil, errors.New("unauthorized")
 	}
 
-	usr, err := user.Get(r.Context(), claims.Subject)
+	usr, err := user.Get(ctx, claims.Subject)
 	if err != nil || usr == nil {
 		return nil, errors.New("unauthorized")
 	}
 	return usr, nil
 }
-func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Context, r *http.Request) (*UserAuthInformation, error) {
-	usr, err := getClerkUserFromRequest(r)
+func (c *ClerkAuthService) BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error) {
+	usr, err := c.getClerkUserFromRequestContext(ctx)
 	if err != nil {
 		slog.Error("Error getting user from request", "error", err)
 		return nil, err
@@ -97,8 +100,15 @@ func (c *ClerkAuthService) BuildUserAuthInformationFromRequest(ctx context.Conte
 		slog.Error("Error getting organization IDs for user", "user_id", usr.ID, "error", err)
 		return nil, err
 	}
+	userPublicMetadata := UserPublicMetadata{}
+	if len(usr.PublicMetadata) > 0 {
+		if err := json.Unmarshal(usr.PublicMetadata, &userPublicMetadata); err != nil {
+			slog.Error("Error unmarshaling user public metadata", "user_id", usr.ID, "error", err)
+			return nil, err
+		}
+	}
 	isSysAdmin := checkIfUserIsSystemAdmin(organizationIDs, c.systemAdminOrganizationID)
-	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs}, nil
+	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs, PublicMetadata: userPublicMetadata}, nil
 }
 
 func (c *ClerkAuthService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
@@ -203,4 +213,78 @@ func checkIfUserIsMemberOfOrganization(userOrganizationIDs []string, organizatio
 		}
 	}
 	return false
+}
+
+func (c *ClerkAuthService) ClearUserCreateOrgPermission(ctx context.Context) error {
+	//This re-fetches the user from clerk using the user id in context. The metadata should be up to date
+	clerkUser, err := c.getClerkUserFromRequestContext(ctx)
+	if err != nil {
+		return err
+	}
+	if clerkUser == nil {
+		return fmt.Errorf("clerk user is nil")
+	}
+
+	var userPublicMetadata UserPublicMetadata
+	err = json.Unmarshal(clerkUser.PublicMetadata, &userPublicMetadata)
+	if err != nil {
+		return err
+	}
+
+	if userPublicMetadata.CanCreateOrgForTenant == nil {
+		return errors.New("user's canCreateOrgForTenant metadata is already nil")
+	}
+
+	userPublicMetadata.CanCreateOrgForTenant = nil
+	metadataBytes, err := json.Marshal(userPublicMetadata)
+	if err != nil {
+		return err
+	}
+	rawMessage := json.RawMessage(metadataBytes)
+	_, err = user.Update(ctx, clerkUser.ID, &user.UpdateParams{
+		PublicMetadata: &rawMessage,
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (c *ClerkAuthService) CreateClerkOrganization(ctx context.Context, creatorID string, tenantID uuid.UUID, orgName string) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", fmt.Errorf("tenant ID is nil")
+	}
+	if orgName == "" {
+		return "", fmt.Errorf("organization name is empty")
+	}
+	if creatorID == "" {
+		return "", fmt.Errorf("creator ID is empty")
+	}
+	tenantIDString := tenantID.String()
+	metadata := ClerkOrgPublicMetadata{TenantID: &tenantIDString}
+	metadataBytes, err := json.Marshal(metadata)
+	if err != nil {
+		return "", err
+	}
+	rawMessage := json.RawMessage(metadataBytes)
+	clerkOrg, err := organization.Create(ctx, &organization.CreateParams{
+		Name:           &orgName,
+		PublicMetadata: &rawMessage,
+		CreatedBy:      &creatorID,
+	})
+	if err != nil {
+		return "", err
+	}
+	return clerkOrg.ID, nil
+}
+
+func (c *ClerkAuthService) DeleteClerkOrganization(ctx context.Context, clerkOrgID string) error {
+	if clerkOrgID == "" {
+		return fmt.Errorf("clerk organization ID is empty")
+	}
+	_, err := organization.Delete(ctx, clerkOrgID)
+	if err != nil {
+		return err
+	}
+	return nil
 }

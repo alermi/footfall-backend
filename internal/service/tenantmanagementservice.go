@@ -231,18 +231,7 @@ func (t *TenantManagementService) CheckIfTenantExists(ctx context.Context, tenan
 	return tenantExists, nil
 }
 
-// AssociateTenantWithClerkOrg associates a tenant with a Clerk organization by:
-// 1. Updating the database to store the Clerk organization ID
-// 2. Updating the Clerk organization's public metadata with the tenant ID
-// This ensures bidirectional sync between your system and Clerk.
-func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
-	comp := compensator.NewCompensator(1)
-	defer func() {
-		if err := comp.ExecuteRollbacks(ctx); err != nil {
-			slog.Error("Error executing rollbacks", "error", err)
-		}
-	}()
-
+func (t *TenantManagementService) associateTenantWithClerkOrgInternal(ctx context.Context, tenantID uuid.UUID, clerkOrgID string, comp *compensator.Compensator) error {
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		currTenantClerkOrgID, err := t.tenantManagementRepository.GetClerkOrgIdByTenantIDForUpdate(tx, tenantID)
 		if err != nil {
@@ -268,6 +257,21 @@ func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Contex
 	comp.AddRollback(func(ctx context.Context) error {
 		return t.authService.ClearTenantIDFromClerkOrg(ctx, clerkOrgID)
 	})
+
+	return nil
+}
+
+func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
+	comp := compensator.NewCompensator(2)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	if err := t.associateTenantWithClerkOrgInternal(ctx, tenantID, clerkOrgID, comp); err != nil {
+		return err
+	}
 
 	comp.SetSuccess()
 	return nil
@@ -362,6 +366,64 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("failed to revoke initial invite: %w", err)
 	}
+	comp.SetSuccess()
+	return nil
+}
+
+// TODO: Currently, if we call this with an invalid tenantID or a tenant that already has a clerk org, we still create the clerk org. We should add a check for this.
+func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.Context, tenantID uuid.UUID, creatorUserID string, clerkOrgName string) error {
+	if tenantID == uuid.Nil {
+		return fmt.Errorf("tenant ID is nil")
+	}
+	if creatorUserID == "" {
+		return fmt.Errorf("creator user ID is empty")
+	}
+	if clerkOrgName == "" {
+		return fmt.Errorf("clerk org name is empty")
+	}
+
+	//Initial check for valid tenant. This will be re-checked when associating, but if we pass in an invalid tenantID, we should fail early.
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		tenant, err := t.tenantManagementRepository.GetTenantByID(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get tenant: %w", err)
+		}
+		if tenant == nil {
+			return fmt.Errorf("tenant not found")
+		}
+		if tenant.ClerkOrganizationId != nil {
+			return fmt.Errorf("tenant already has a clerk org")
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to create clerk org for tenant: %w", err)
+	}
+
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	clerkOrgID, err := t.authService.CreateClerkOrganization(ctx, creatorUserID, tenantID, clerkOrgName)
+	if err != nil {
+		return fmt.Errorf("failed to create Clerk organization: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.authService.DeleteClerkOrganization(ctx, clerkOrgID)
+	})
+
+	err = t.associateTenantWithClerkOrgInternal(ctx, tenantID, clerkOrgID, comp)
+	if err != nil {
+		return fmt.Errorf("failed to associate tenant with clerk org: %w", err)
+	}
+
+	if err = t.authService.ClearUserCreateOrgPermission(ctx); err != nil {
+		return fmt.Errorf("failed to clear creator user's create org permission: %w", err)
+	}
+
 	comp.SetSuccess()
 	return nil
 }

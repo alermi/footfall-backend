@@ -57,7 +57,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		t.Fatalf("Error on get all tenants: %v", err)
 	}
 	// Authorize all requests as system admin for test simplicity
-	authService.BuildUserAuthInformationFromRequestFunc = func(ctx context.Context, r *http.Request) (*auth.UserAuthInformation, error) {
+	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
 		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
 	}
 	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, []string{}))

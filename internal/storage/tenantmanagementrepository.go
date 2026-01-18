@@ -81,7 +81,7 @@ func (t *TenantManagementRepository) ClearClerkOrgID(tx TenantManagementTx, tena
 		return errors.New("tried clearing Clerk Org ID with empty tenantID")
 	}
 
-	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", "")
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", nil)
 	if err := updateQuery.Error; err != nil {
 		slog.Error("Error clearing Clerk Org ID", "error", err)
 		return err

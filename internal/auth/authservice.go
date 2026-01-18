@@ -149,6 +149,12 @@ func (c *ClerkAuthService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkO
 }
 
 func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", errors.New("tenantID cannot be nil when sending org creation invite")
+	}
+	if emailAddress == "" {
+		return "", errors.New("emailAddress cannot be empty when sending org creation invite")
+	}
 	metadata := OrgCreationInvitePublicMetadata{CanCreateOrgForTenant: tenantID.String()}
 	metadataBytes, err := json.Marshal(metadata)
 	if err != nil {

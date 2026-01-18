@@ -167,6 +167,9 @@ func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddre
 }
 
 func (c *ClerkAuthService) RevokeInvite(ctx context.Context, invitationID string) error {
+	if invitationID == "" {
+		return errors.New("invitationID cannot be empty when revoking invite")
+	}
 	_, err := invitation.Revoke(ctx, invitationID)
 	if err != nil {
 		return fmt.Errorf("error revoking user invitation: %w", err)

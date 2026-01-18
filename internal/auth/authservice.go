@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,8 @@ import (
 )
 
 const (
-	canCreateOrgForTenant = "canCreateOrgForTenant"
+	canCreateOrgForTenantKey = "canCreateOrgForTenant"
+	tenantIDKey              = "tenantID"
 )
 
 // AuthService defines the interface for authentication and authorization operations
@@ -30,10 +32,18 @@ type AuthService interface {
 	AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error
 	ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error
 }
+type OrgCreationInvitePublicMetadata struct {
+	CanCreateOrgForTenant string `json:"canCreateOrgForTenant,omitempty"`
+}
+
+type ClerkOrgPublicMetadata struct {
+	TenantID *string `json:"tenantID"` // Should stay a string pointer so that it can be omitted on clear
+}
 
 type UserPublicMetadata struct {
 	CanCreateOrgForTenant *string `json:"canCreateOrgForTenant"`
 }
+
 type UserAuthInformation struct {
 	ClerkUserID          string
 	IsSystemAdmin        bool
@@ -102,16 +112,12 @@ func (c *ClerkAuthService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID
 		return errors.New("clerkOrgID cannot be empty")
 	}
 
-	var tenantIDStr string
-	if tenantID == uuid.Nil {
-		tenantIDStr = ""
-	} else {
-		tenantIDStr = tenantID.String()
-	}
-	metadata := map[string]interface{}{
-		"tenantId": tenantIDStr,
-	}
+	metadata := ClerkOrgPublicMetadata{}
 
+	if tenantID != uuid.Nil {
+		tenantIDString := tenantID.String()
+		metadata.TenantID = &tenantIDString
+	}
 	metadataJSON, err := json.Marshal(metadata)
 	if err != nil {
 		return fmt.Errorf("failed to marshal metadata: %w", err)
@@ -143,7 +149,7 @@ func (c *ClerkAuthService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkO
 }
 
 func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
-	metadata := map[string]string{canCreateOrgForTenant: tenantID.String()}
+	metadata := OrgCreationInvitePublicMetadata{CanCreateOrgForTenant: tenantID.String()}
 	metadataBytes, err := json.Marshal(metadata)
 	if err != nil {
 		return "", fmt.Errorf("error marshaling metadata: %w", err)

@@ -331,6 +331,12 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 		return fmt.Errorf("tenant ID is nil")
 	}
 
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
 		if err != nil {
@@ -342,6 +348,11 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
 			return fmt.Errorf("failed to set initial invite ID: %w", err)
 		}
+		comp.AddRollback(func(ctx context.Context) error {
+			return t.tenantManagementStore.WithTenantManagementTx(ctx, func(newTx storage.TenantManagementTx) error {
+				return t.tenantManagementRepository.SetInitialInviteID(newTx, tenantID, initialInviteID)
+			})
+		})
 
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -357,5 +368,6 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("failed to revoke initial invite: %w", err)
 	}
+	comp.SetSuccess()
 	return nil
 }

@@ -17,11 +17,6 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
-const (
-	canCreateOrgForTenantKey = "canCreateOrgForTenant"
-	tenantIDKey              = "tenantID"
-)
-
 // AuthService defines the interface for authentication and authorization operations
 type AuthService interface {
 	WithHeaderAuthorization() func(http.Handler) http.Handler

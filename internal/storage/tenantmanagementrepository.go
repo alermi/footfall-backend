@@ -148,10 +148,10 @@ func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, t
 	}
 	rowsAffected := updateQuery.RowsAffected
 	if rowsAffected == 0 {
-		return errors.New("no rows affected")
+		return fmt.Errorf("no rows affected when setting initial invite ID for tenant %v", tenantID)
 	}
 	if rowsAffected > 1 {
-		return errors.New("multiple rows were affected when setting Sent Initial Invite")
+		return fmt.Errorf("multiple rows were affected when setting initial invite ID for tenant %v", tenantID)
 	}
 	return nil
 }

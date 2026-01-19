@@ -91,14 +91,12 @@ func (c *ClerkAuthService) getClerkUserFromRequestContext(ctx context.Context) (
 func (c *ClerkAuthService) BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error) {
 	usr, err := c.getClerkUserFromRequestContext(ctx)
 	if err != nil {
-		slog.Error("Error getting user from request", "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting user from request: %w", err)
 	}
 	slog.Debug("Processing authentication for user ID", "user_id", usr.ID)
 	organizationIDs, err := getUserOrganizationIDs(ctx, usr.ID)
 	if err != nil {
-		slog.Error("Error getting organization IDs for user", "user_id", usr.ID, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting organization IDs for user: %w", err)
 	}
 	userPublicMetadata := UserPublicMetadata{}
 	if len(usr.PublicMetadata) > 0 {
@@ -190,8 +188,7 @@ func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error
 	slog.Debug("Fetching organization memberships for user", "user_id", userID)
 	memberships, err := user.ListOrganizationMemberships(ctx, userID, &user.ListOrganizationMembershipsParams{})
 	if err != nil {
-		slog.Error("Error getting organization IDs for user", "user_id", userID, "error", err)
-		return nil, err
+		return nil, fmt.Errorf("error getting list of organization memberships for user: %w", err)
 	}
 
 	organizationIDs := make([]string, len(memberships.OrganizationMemberships))

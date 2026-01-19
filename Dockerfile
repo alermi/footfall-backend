@@ -103,20 +103,7 @@ COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
-
-# TODO: Remove seed and auto migrate
-# TODO: Move these steps to another dockerfile
-
-# RUN go build -o ./migrate ./cmd/db/migrate
-# CMD ["./migrate"]
-
-# RUN go build -o ./seed ./cmd/db/seed
-# CMD ["./seed"]
-
-FROM without-vendor AS init-base-schema
 RUN go build -o ./initialize ./cmd/db/initialize
 RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
 
-# FROM without-vendor AS app
-# CMD ["./camera_listen"]
 

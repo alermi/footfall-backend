@@ -95,5 +95,8 @@ prod-sim:
 init-db:
 	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-init compose-build compose-up
 
+migrate-db:
+	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-migrate compose-build compose-up
+
 prod:
 	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=alte-listen compose-build compose-up

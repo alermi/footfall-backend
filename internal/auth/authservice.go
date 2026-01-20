@@ -231,7 +231,8 @@ func (c *ClerkAuthService) ClearUserCreateOrgPermission(ctx context.Context) err
 	}
 
 	if userPublicMetadata.CanCreateOrgForTenant == nil {
-		return errors.New("user's canCreateOrgForTenant metadata is already nil")
+		slog.Warn("Tried to clear user create org permission for user with nil canCreateOrgForTenant metadata", "user_id", clerkUser.ID)
+		return nil
 	}
 
 	userPublicMetadata.CanCreateOrgForTenant = nil

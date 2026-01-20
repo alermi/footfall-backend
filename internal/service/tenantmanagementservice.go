@@ -370,7 +370,6 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 	return nil
 }
 
-// TODO: Currently, if we call this with an invalid tenantID or a tenant that already has a clerk org, we still create the clerk org. We should add a check for this.
 func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.Context, tenantID uuid.UUID, creatorUserID string) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", fmt.Errorf("tenant ID is nil")

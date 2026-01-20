@@ -36,6 +36,7 @@ func main() {
 	authServiceConfig := auth.AuthServiceConfig{
 		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
 		ClerkSecretKey:            authConfig.ClerkSecretKey,
+		InviteRedirectURL:         authConfig.InviteRedirectURL,
 	}
 
 	authService, err := auth.NewClerkAuthService(authServiceConfig)

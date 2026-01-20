@@ -1,8 +1,6 @@
 package config
 
 import (
-	"log/slog"
-	"os"
 	"strings"
 )
 
@@ -12,11 +10,7 @@ type AppConfig struct {
 }
 
 func LoadAppConfig() (AppConfig, error) {
-	originsEnv, err := getEnv("ALLOWED_ORIGINS")
-	if err != nil {
-		slog.Error("Failed to load allowed origins", "error", err)
-		originsEnv = ""
-	}
+	originsEnv := getEnvOptional("ALLOWED_ORIGINS", "")
 	originsSlice := strings.Split(originsEnv, ",")
 	allowedOrigins := make([]string, 0, len(originsSlice))
 	for _, origin := range originsSlice {
@@ -26,7 +20,7 @@ func LoadAppConfig() (AppConfig, error) {
 		}
 	}
 
-	devModeEnv, _ := os.LookupEnv("DEV_MODE")
+	devModeEnv := getEnvOptional("DEV_MODE", "false")
 	devMode := devModeEnv == "true"
 
 	return AppConfig{

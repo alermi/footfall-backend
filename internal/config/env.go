@@ -13,3 +13,10 @@ func getEnv(key string) (string, error) {
 	return val, nil
 }
 
+func getEnvOptional(key string, defaultVal string) string {
+	val, ok := os.LookupEnv(key)
+	if !ok {
+		return defaultVal
+	}
+	return val
+}

@@ -3,6 +3,7 @@ package config
 type AuthConfig struct {
 	ClerkSecretKey            string
 	SystemAdminOrganizationID string
+	InviteRedirectURL         string
 }
 
 func LoadAuthConfig() (AuthConfig, error) {
@@ -14,8 +15,11 @@ func LoadAuthConfig() (AuthConfig, error) {
 	if err != nil {
 		return AuthConfig{}, err
 	}
+	inviteRedirectURL := getEnvOptional("CLERK_INVITE_REDIRECT_URL", "")
+
 	return AuthConfig{
 		ClerkSecretKey:            key,
 		SystemAdminOrganizationID: orgId,
+		InviteRedirectURL:         inviteRedirectURL,
 	}, nil
 }

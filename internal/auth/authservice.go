@@ -49,6 +49,7 @@ type UserAuthInformation struct {
 }
 type ClerkAuthService struct {
 	systemAdminOrganizationID string
+	inviteRedirectURL         string
 }
 
 var _ AuthService = (*ClerkAuthService)(nil)
@@ -56,6 +57,7 @@ var _ AuthService = (*ClerkAuthService)(nil)
 type AuthServiceConfig struct {
 	SystemAdminOrganizationID string
 	ClerkSecretKey            string
+	InviteRedirectURL         string
 }
 
 func NewClerkAuthService(config AuthServiceConfig) (*ClerkAuthService, error) {
@@ -66,6 +68,7 @@ func NewClerkAuthService(config AuthServiceConfig) (*ClerkAuthService, error) {
 
 	clerkAuthService := &ClerkAuthService{
 		systemAdminOrganizationID: config.SystemAdminOrganizationID,
+		inviteRedirectURL:         config.InviteRedirectURL,
 	}
 
 	return clerkAuthService, nil
@@ -164,10 +167,16 @@ func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddre
 	}
 	rawMessage := json.RawMessage(metadataBytes)
 
-	inv, err := invitation.Create(ctx, &invitation.CreateParams{
+	//TODO: Handle what happens when this expires. Make sure revoke still works or find a workaround to keep db consistent
+	params := &invitation.CreateParams{
 		EmailAddress:   emailAddress,
 		PublicMetadata: &rawMessage,
-	})
+	}
+	if c.inviteRedirectURL != "" {
+		params.RedirectURL = &c.inviteRedirectURL
+	}
+
+	inv, err := invitation.Create(ctx, params)
 	if err != nil {
 		return "", fmt.Errorf("error creating user invitation: %w", err)
 	}

@@ -3,7 +3,6 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"go-listen/internal/auth"
 	"go-listen/internal/constants"
 	"go-listen/internal/service"
 	"log/slog"
@@ -29,7 +28,7 @@ func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 }
 
 // TODO: Consider some of this to the auth package
-func WithTenantID(authService auth.AuthService, tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
+func WithTenantID(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromHeader(r)
@@ -57,6 +56,43 @@ func WithTenantID(authService auth.AuthService, tenantManagementService *service
 				return
 			}
 
+			r = r.WithContext(context.WithValue(r.Context(), tenantIdContextKey{}, tenantID))
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tenantID := getTenantIDFromHeader(r)
+			if tenantID == uuid.Nil {
+				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
+				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
+				return
+			}
+			tenantExists, err := tenantManagementService.CheckIfTenantExists(r.Context(), tenantID)
+			if err != nil {
+				slog.Error("Error checking if tenant exists", "error", err)
+				WriteHTTPError(w, http.StatusInternalServerError, "Error checking if tenant exists")
+				return
+			}
+			if !tenantExists {
+				slog.Warn("Tenant does not exist", "tenant_id", tenantID.String())
+				WriteHTTPError(w, http.StatusNotFound, "Tenant does not exist")
+				return
+			}
+			userCanCreateOrg, err := CheckUserCanCreateOrgForTenant(r, tenantID)
+			if err != nil {
+				slog.Error("Error checking if user can create org for tenant", "error", err)
+				WriteHTTPError(w, http.StatusInternalServerError, "Error checking if user can create org for tenant")
+				return
+			}
+			if !userCanCreateOrg {
+				slog.Warn("User does not have permission to create org for tenant", "tenant_id", tenantID.String())
+				WriteHTTPForbiddenError(w)
+				return
+			}
 			r = r.WithContext(context.WithValue(r.Context(), tenantIdContextKey{}, tenantID))
 			next.ServeHTTP(w, r)
 		})

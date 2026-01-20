@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go-listen/internal/auth"
 	"go-listen/internal/compensator"
 	"go-listen/internal/constants"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -22,6 +24,7 @@ type TenantManagementService struct {
 	tenantRepository           *storage.TenantRepository
 	tenantStore                *storage.TenantStore
 	baseStore                  *storage.BaseStore
+	authService                auth.AuthService
 }
 
 func NewTenantManagementService(
@@ -32,6 +35,7 @@ func NewTenantManagementService(
 	tenantRepository *storage.TenantRepository,
 	tenantStore *storage.TenantStore,
 	baseStore *storage.BaseStore,
+	authService auth.AuthService,
 ) *TenantManagementService {
 	return &TenantManagementService{
 		tenantManagementRepository: tenantManagementRepository,
@@ -41,6 +45,7 @@ func NewTenantManagementService(
 		tenantRepository:           tenantRepository,
 		tenantStore:                tenantStore,
 		baseStore:                  baseStore,
+		authService:                authService,
 	}
 }
 
@@ -48,17 +53,8 @@ func NewTenantManagementService(
 func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
 	comp := compensator.NewCompensator(2)
 	defer func() {
-		if r := recover(); r != nil {
-			if err := comp.ExecuteRollbacks(ctx); err != nil {
-				slog.Error("Error executing rollbacks", "error", err)
-			}
-			panic(r)
-		}
-		if retErr == nil {
-			return
-		}
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
-			retErr = errors.Join(retErr, fmt.Errorf("rollback failed: %w", err))
+			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 
@@ -222,8 +218,211 @@ func (t *TenantManagementService) GetClerkOrgIdByTenantID(ctx context.Context, t
 	return clerkOrgID, nil
 }
 
-func (t *TenantManagementService) SetClerkOrgID(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
-	return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+func (t *TenantManagementService) CheckIfTenantExists(ctx context.Context, tenantID uuid.UUID) (bool, error) {
+	var tenantExists bool
+	if err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		var err error
+		tenantExists, err = t.tenantManagementRepository.CheckIfTenantExists(tx, tenantID)
+		return err
+	}); err != nil {
+		slog.Error("Error checking if tenant exists", "error", err)
+		return false, err
+	}
+	return tenantExists, nil
+}
+
+func (t *TenantManagementService) associateTenantWithClerkOrgInternal(ctx context.Context, tenantID uuid.UUID, clerkOrgID string, comp *compensator.Compensator) error {
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		currTenantClerkOrgID, err := t.tenantManagementRepository.GetClerkOrgIdByTenantIDForUpdate(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get Clerk org ID from database: %w", err)
+		}
+		if currTenantClerkOrgID != "" {
+			return fmt.Errorf("tenant %s is already associated with Clerk org %s", tenantID, currTenantClerkOrgID)
+		}
 		return t.tenantManagementRepository.SetClerkOrgID(tx, tenantID, clerkOrgID)
 	})
+
+	if err != nil {
+		return fmt.Errorf("failed to set Clerk org ID in database: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+			return t.tenantManagementRepository.ClearClerkOrgID(tx, tenantID)
+		})
+	})
+	if err := t.authService.AttachTenantIDToClerkOrg(ctx, clerkOrgID, tenantID); err != nil {
+		return fmt.Errorf("failed to update Clerk organization metadata: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.authService.ClearTenantIDFromClerkOrg(ctx, clerkOrgID)
+	})
+
+	return nil
+}
+
+func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
+	comp := compensator.NewCompensator(2)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	if err := t.associateTenantWithClerkOrgInternal(ctx, tenantID, clerkOrgID, comp); err != nil {
+		return err
+	}
+
+	comp.SetSuccess()
+	return nil
+}
+
+// This should only successfully run once per tenant unless the initial invite is later cancelled
+func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, tenantID uuid.UUID, emailAddress string) error {
+	if tenantID == uuid.Nil {
+		return fmt.Errorf("tenant ID is nil")
+	}
+	if emailAddress == "" {
+		return fmt.Errorf("email address is empty")
+	}
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get status of initial invite: %w", err)
+		}
+		if initialInviteID != "" {
+			return errors.New("the initial invite was already sent previously")
+		}
+		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		//TODO: Move this clerk API call to outside of the transaction
+		inviteID, err := t.authService.SendOrgCreationInvite(clerkCtx, emailAddress, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to send org creation invite: %w", err)
+		}
+		comp.AddRollback(func(ctx context.Context) error {
+			err := t.authService.RevokeInvite(ctx, inviteID)
+			return err
+		})
+		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, inviteID); err != nil {
+			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		}
+		slog.Info("Initial tenant invite sent", "tenantID", tenantID, "inviteID", inviteID)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to send initial invite: %w", err)
+	}
+	comp.SetSuccess()
+	return nil
+}
+
+func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return fmt.Errorf("tenant ID is nil")
+	}
+
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get status of initial invite: %w", err)
+		}
+		if initialInviteID == "" {
+			return errors.New("the initial invite does not exist")
+		}
+		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
+			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		}
+		comp.AddRollback(func(ctx context.Context) error {
+			return t.tenantManagementStore.WithTenantManagementTx(ctx, func(newTx storage.TenantManagementTx) error {
+				return t.tenantManagementRepository.SetInitialInviteID(newTx, tenantID, initialInviteID)
+			})
+		})
+
+		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		//TODO: Move this clerk API call to outside of the transaction
+		err = t.authService.RevokeInvite(clerkCtx, initialInviteID)
+		if err != nil {
+			return fmt.Errorf("failed to revoke initial invite: %w", err)
+		}
+
+		slog.Info("Initial tenant invite revoked", "tenantID", tenantID, "inviteID", initialInviteID)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to revoke initial invite: %w", err)
+	}
+	comp.SetSuccess()
+	return nil
+}
+
+func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.Context, tenantID uuid.UUID, creatorUserID string) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", fmt.Errorf("tenant ID is nil")
+	}
+	if creatorUserID == "" {
+		return "", fmt.Errorf("creator user ID is empty")
+	}
+
+	var clerkOrgName string
+
+	//Initial check for valid tenant. This will be re-checked when associating, but if we pass in an invalid tenantID, we should fail early.
+	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
+		tenant, err := t.tenantManagementRepository.GetTenantByID(tx, tenantID)
+		if err != nil {
+			return fmt.Errorf("failed to get tenant: %w", err)
+		}
+		if tenant == nil {
+			return fmt.Errorf("tenant not found")
+		}
+		if tenant.ClerkOrganizationId != nil {
+			return fmt.Errorf("tenant already has a clerk org")
+		}
+		clerkOrgName = tenant.Name
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to create clerk org for tenant: %w", err)
+	}
+
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	clerkOrgID, err := t.authService.CreateClerkOrganization(ctx, creatorUserID, tenantID, clerkOrgName)
+	if err != nil {
+		return "", fmt.Errorf("failed to create Clerk organization: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return t.authService.DeleteClerkOrganization(ctx, clerkOrgID)
+	})
+
+	err = t.associateTenantWithClerkOrgInternal(ctx, tenantID, clerkOrgID, comp)
+	if err != nil {
+		return "", fmt.Errorf("failed to associate tenant with clerk org: %w", err)
+	}
+
+	if err = t.authService.ClearUserCreateOrgPermission(ctx); err != nil {
+		return "", fmt.Errorf("failed to clear creator user's create org permission: %w", err)
+	}
+
+	comp.SetSuccess()
+	return clerkOrgID, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"go-listen/internal/auth"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
@@ -50,7 +51,24 @@ func main() {
 		os.Exit(1)
 	}
 	defer storageLayer.Close()
+
+	// Initialize Clerk SDK with secret key
+	authConfig, err := config.LoadAuthConfig()
+	if err != nil {
+		slog.Error("Failed to load auth config", "error", err)
+		os.Exit(1)
+	}
+	authService, err := auth.NewClerkAuthService(auth.AuthServiceConfig{
+		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
+		ClerkSecretKey:            authConfig.ClerkSecretKey,
+	})
+	if err != nil {
+		slog.Error("Failed to initialize auth service", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("Clerk SDK initialized")
 	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                authService,
 		BaseStore:                  storageLayer.BaseStore,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
 		TenantManagementStore:      storageLayer.TenantManagementStore,
@@ -64,6 +82,7 @@ func main() {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
+
 	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory); err != nil {
 		slog.Error("Error on seed tenants", "error", err)
 		os.Exit(1)

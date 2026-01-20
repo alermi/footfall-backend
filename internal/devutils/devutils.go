@@ -32,11 +32,11 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	tenantId1 := tenant1.ID
 	tenantId2 := tenant2.ID
 
-	if err := tenantManagementService.SetClerkOrgID(ctx, tenantId1, testConfig.ClerkOrg1ID); err != nil {
-		return fmt.Errorf("error setting ClerkOrgID for tenant 1: %v", err)
+	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId1, testConfig.ClerkOrg1ID); err != nil {
+		return fmt.Errorf("error associating tenant 1 with Clerk organization: %v", err)
 	}
-	if err := tenantManagementService.SetClerkOrgID(ctx, tenantId2, testConfig.ClerkOrg2ID); err != nil {
-		return fmt.Errorf("error setting ClerkOrgID for tenant 2: %v", err)
+	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId2, testConfig.ClerkOrg2ID); err != nil {
+		return fmt.Errorf("error associating tenant 2 with Clerk organization: %v", err)
 	}
 
 	port1IntValue := testConfig.Port1

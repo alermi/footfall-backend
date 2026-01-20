@@ -7,6 +7,8 @@ import (
 	"log/slog"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type TenantManagementRepository struct{}
@@ -66,10 +68,30 @@ func (t *TenantManagementRepository) SetClerkOrgID(tx TenantManagementTx, tenant
 	}
 	rowsAffected := updateQuery.RowsAffected
 	if rowsAffected == 0 {
-		return errors.New("no rows affected")
+		return fmt.Errorf("no rows affected when setting Clerk Org ID for tenant %v", tenantID)
 	}
 	if rowsAffected > 1 {
-		return errors.New("multiple rows were affected when setting Clerk Org ID")
+		return fmt.Errorf("multiple rows were affected when setting Clerk Org ID for tenant %v", tenantID)
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) ClearClerkOrgID(tx TenantManagementTx, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried clearing Clerk Org ID with empty tenantID")
+	}
+
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update("clerk_organization_id", nil)
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error clearing Clerk Org ID", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return fmt.Errorf("no rows affected when clearing Clerk Org ID for tenant %v", tenantID)
+	}
+	if rowsAffected > 1 {
+		return fmt.Errorf("multiple rows were affected when clearing Clerk Org ID for tenant %v", tenantID)
 	}
 	return nil
 }
@@ -88,6 +110,20 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagement
 	}
 	return *tenant.ClerkOrganizationId, nil
 }
+func (t *TenantManagementRepository) GetClerkOrgIdByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting Clerk Org ID by Tenant ID for update", "error", err)
+		return "", err
+	}
+	if tenant.ClerkOrganizationId == nil {
+		return "", nil
+	}
+	return *tenant.ClerkOrganizationId, nil
+}
 
 func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {
 	if clerkOrgID == "" {
@@ -96,6 +132,63 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 	var tenant models.Tenant
 	if err := tx.Gorm().Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
 		slog.Error("Error getting tenant by Clerk Org ID", "error", err)
+		return nil, err
+	}
+	return &tenant, nil
+}
+
+func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, tenantID uuid.UUID, invitationID string) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried setting Sent Initial Invite with empty tenantID")
+	}
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColTenantInitialInvitationID, invitationID)
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error setting Sent Initial Invite", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return fmt.Errorf("no rows affected when setting initial invite ID for tenant %v", tenantID)
+	}
+	if rowsAffected > 1 {
+		return fmt.Errorf("multiple rows were affected when setting initial invite ID for tenant %v", tenantID)
+	}
+	return nil
+}
+
+func (t *TenantManagementRepository) GetInitialInviteIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+	if tenantID == uuid.Nil {
+		return "", errors.New("tried getting Sent Initial Invite with empty tenantID")
+	}
+	var tenant models.Tenant
+
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		slog.Error("Error getting Sent Initial Invite", "error", err)
+		return "", err
+	}
+	return tenant.InitialInvitationID, nil
+}
+
+func (t *TenantManagementRepository) CheckIfTenantExists(tx TenantManagementTx, tenantID uuid.UUID) (bool, error) {
+	if tenantID == uuid.Nil {
+		return false, errors.New("tried checking if tenant exists with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (t *TenantManagementRepository) GetTenantByID(tx TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error) {
+	if tenantID == uuid.Nil {
+		return nil, errors.New("tried getting tenant with empty tenantID")
+	}
+	var tenant models.Tenant
+	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
 		return nil, err
 	}
 	return &tenant, nil

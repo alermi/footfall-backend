@@ -13,18 +13,18 @@ func NewServer(authService auth.AuthService, tenantManagementService *service.Te
 	userInformationMiddleware := WithUserInformation(authService)
 
 	mux := http.NewServeMux()
-	
+
 	mux.HandleFunc("GET "+ROUTE_HEALTH, healthCheckHandler)
-	
+
 	authenticatedMux := http.NewServeMux()
-	addRoutes(authenticatedMux, authService, tenantManagementService, tenantServiceFactory)
-	
+	addRoutes(authenticatedMux, tenantManagementService, tenantServiceFactory)
+
 	var authenticatedHandler http.Handler = authenticatedMux
 	authenticatedHandler = userInformationMiddleware(authenticatedHandler)
 	authenticatedHandler = headerAuthorizationMiddleware(authenticatedHandler)
-	
+
 	mux.Handle("/", authenticatedHandler)
-	
+
 	var handler http.Handler = mux
 	handler = corsMiddleware(handler)
 	handler = recoverMiddleware(handler)

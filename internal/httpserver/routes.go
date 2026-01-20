@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"encoding/json"
+	"fmt"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"log/slog"
@@ -686,24 +687,7 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 			return
 		}
 
-		type CreateClerkOrganizationRequest struct {
-			Name string `json:"name"`
-		}
-		var createClerkOrgReq CreateClerkOrganizationRequest
-		decoder := json.NewDecoder(r.Body)
-		if err := decoder.Decode(&createClerkOrgReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
-			return
-		}
-
-		if createClerkOrgReq.Name == "" {
-			slog.Warn("Missing name parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing name parameter")
-			return
-		}
-
-		err = tenantManagementService.CreateClerkOrganizationForTenant(r.Context(), tenantID, userAuthInfo.ClerkUserID, createClerkOrgReq.Name)
+		clerkOrgID, err := tenantManagementService.CreateClerkOrganizationForTenant(r.Context(), tenantID, userAuthInfo.ClerkUserID)
 		if err != nil {
 			slog.Error("Error creating clerk organization", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "Failed to create the organization.")
@@ -711,6 +695,6 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"message": "Organization created successfully"}`))
+		w.Write([]byte(fmt.Sprintf(`{"message": "Organization created successfully", "clerk_org_id": "%s"}`, clerkOrgID)))
 	}
 }

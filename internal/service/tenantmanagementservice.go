@@ -371,16 +371,15 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 }
 
 // TODO: Currently, if we call this with an invalid tenantID or a tenant that already has a clerk org, we still create the clerk org. We should add a check for this.
-func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.Context, tenantID uuid.UUID, creatorUserID string, clerkOrgName string) error {
+func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.Context, tenantID uuid.UUID, creatorUserID string) (string, error) {
 	if tenantID == uuid.Nil {
-		return fmt.Errorf("tenant ID is nil")
+		return "", fmt.Errorf("tenant ID is nil")
 	}
 	if creatorUserID == "" {
-		return fmt.Errorf("creator user ID is empty")
+		return "", fmt.Errorf("creator user ID is empty")
 	}
-	if clerkOrgName == "" {
-		return fmt.Errorf("clerk org name is empty")
-	}
+
+	var clerkOrgName string
 
 	//Initial check for valid tenant. This will be re-checked when associating, but if we pass in an invalid tenantID, we should fail early.
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
@@ -394,10 +393,11 @@ func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.C
 		if tenant.ClerkOrganizationId != nil {
 			return fmt.Errorf("tenant already has a clerk org")
 		}
+		clerkOrgName = tenant.Name
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("failed to create clerk org for tenant: %w", err)
+		return "", fmt.Errorf("failed to create clerk org for tenant: %w", err)
 	}
 
 	comp := compensator.NewCompensator(1)
@@ -409,7 +409,7 @@ func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.C
 
 	clerkOrgID, err := t.authService.CreateClerkOrganization(ctx, creatorUserID, tenantID, clerkOrgName)
 	if err != nil {
-		return fmt.Errorf("failed to create Clerk organization: %w", err)
+		return "", fmt.Errorf("failed to create Clerk organization: %w", err)
 	}
 	comp.AddRollback(func(ctx context.Context) error {
 		return t.authService.DeleteClerkOrganization(ctx, clerkOrgID)
@@ -417,13 +417,13 @@ func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.C
 
 	err = t.associateTenantWithClerkOrgInternal(ctx, tenantID, clerkOrgID, comp)
 	if err != nil {
-		return fmt.Errorf("failed to associate tenant with clerk org: %w", err)
+		return "", fmt.Errorf("failed to associate tenant with clerk org: %w", err)
 	}
 
 	if err = t.authService.ClearUserCreateOrgPermission(ctx); err != nil {
-		return fmt.Errorf("failed to clear creator user's create org permission: %w", err)
+		return "", fmt.Errorf("failed to clear creator user's create org permission: %w", err)
 	}
 
 	comp.SetSuccess()
-	return nil
+	return clerkOrgID, nil
 }

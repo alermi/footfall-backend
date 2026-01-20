@@ -223,9 +223,11 @@ func (c *ClerkAuthService) ClearUserCreateOrgPermission(ctx context.Context) err
 	}
 
 	var userPublicMetadata UserPublicMetadata
-	err = json.Unmarshal(clerkUser.PublicMetadata, &userPublicMetadata)
-	if err != nil {
-		return err
+	if len(clerkUser.PublicMetadata) > 0 {
+		err = json.Unmarshal(clerkUser.PublicMetadata, &userPublicMetadata)
+		if err != nil {
+			return err
+		}
 	}
 
 	if userPublicMetadata.CanCreateOrgForTenant == nil {

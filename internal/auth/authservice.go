@@ -34,7 +34,7 @@ type OrgCreationInvitePublicMetadata struct {
 }
 
 type ClerkOrgPublicMetadata struct {
-	TenantID *string `json:"tenantID"` // Should stay a string pointer so that it can be omitted on clear
+	TenantID *string `json:"tenantID"` // Keep pointer so nil marshals to JSON null for clearing in Clerk
 }
 
 type UserPublicMetadata struct {

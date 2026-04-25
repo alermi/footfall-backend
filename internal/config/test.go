@@ -38,25 +38,16 @@ func LoadTestConfig() (TestConfig, error) {
 		return TestConfig{}, err
 	}
 
-	p2pId2, err := getEnv("TEST_P2P_ID_2")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	username2, err := getEnv("TEST_USERNAME_2")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	password2, err := getEnv("TEST_PASSWORD_2")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	port2Str, err := getEnv("TEST_PORT_2")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	port2, err := strconv.Atoi(port2Str)
-	if err != nil {
-		return TestConfig{}, err
+	p2pId2 := getEnvOptional("TEST_P2P_ID_2", "")
+	username2 := getEnvOptional("TEST_USERNAME_2", "")
+	password2 := getEnvOptional("TEST_PASSWORD_2", "")
+	port2Str := getEnvOptional("TEST_PORT_2", "")
+	var port2 int
+	if port2Str != "" {
+		port2, err = strconv.Atoi(port2Str)
+		if err != nil {
+			return TestConfig{}, err
+		}
 	}
 
 	org1ID, err := getEnv("CLERK_ORG_1_ID")

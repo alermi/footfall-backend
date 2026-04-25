@@ -8,6 +8,7 @@ import (
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
+	"go-listen/internal/testutils"
 	"testing"
 	"time"
 )
@@ -163,6 +164,8 @@ func TestInterleavedScenarios(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
+
+	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
 
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()

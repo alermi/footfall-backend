@@ -3,6 +3,7 @@ package testutils
 import (
 	"context"
 	"go-listen/internal/auth"
+	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/service"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"testing"
 
 	"github.com/google/uuid"
 )
@@ -68,4 +70,11 @@ func SendRequestToServer(server *httptest.Server, method, endpoint, body string,
 		return nil, err
 	}
 	return resp, nil
+}
+
+func SkipIfCameraTwoConfigMissing(t *testing.T, testConfig config.TestConfig) {
+	t.Helper()
+	if testConfig.P2PId2 == "" || testConfig.Port2 == 0 || testConfig.Username2 == "" || testConfig.Password2 == "" {
+		t.Skip("skipping test because camera 2 config is missing")
+	}
 }

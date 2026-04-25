@@ -123,7 +123,10 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 	return missingDates, nil
 }
 
-func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType, dataFinalizer func(civil.Date) bool) error {
+func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, cameraHandler cameraActivityClient, fetchRequest FetchRequest, dataFinalizer func(civil.Date) bool) error {
+	if len(fetchRequest.FetchConfigs) == 0 {
+		return nil
+	}
 	cameraConnectionConfig := cameraHandler.GetCameraConnectionConfig()
 
 	username, password, err := am.tenantSecrets.GetCameraCredentials(cameraConnectionConfig.P2pId)
@@ -132,40 +135,46 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, came
 	}
 	//TODO: Probably get this context from the caller
 	if err := cameraHandler.Connect(ctx, username, password); err != nil {
-		slog.Error("Error on camera connect", "error", err, "camera_id", cameraID, "camera_p2p_id", cameraConnectionConfig.P2pId)
+		slog.Error("Error on camera connect", "error", err, "camera_id", fetchRequest.CameraID, "camera_p2p_id", cameraConnectionConfig.P2pId)
 		//TODO: Handle
 		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
 		cameraHandler.Disconnect(ctx)
 		return err
 	}
 	defer cameraHandler.Disconnect(ctx)
-	//TODO: Pull out the hard coded options
-	crossInOptions := ccFetchParameters{
-		startDate:            startDate,
-		endDate:              endDate,
-		detectionType:        detectionType,
-		crossType:            models.CrossTypeIn,
-		numConcurrentFetches: 20,
-		numTriesPerFetch:     3,
-		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
+
+	var errs []error
+	for _, request := range fetchRequest.FetchConfigs {
+		//TODO: Pull out the hard coded options
+		err := am.fetchAndStoreMissingCCType(ctx, cameraHandler, fetchRequest.CameraID, ccFetchParameters{
+			startDate:            request.StartDate,
+			endDate:              request.EndDate,
+			detectionType:        request.DetectionType,
+			crossType:            request.CrossType,
+			numConcurrentFetches: 5,
+			numTriesPerFetch:     3,
+			timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
+		}, dataFinalizer)
+		if err != nil {
+			errs = append(errs, err)
+		}
 	}
-	//TODO: Pull out the hard coded options
-	crossOutOptions := ccFetchParameters{
-		startDate:            startDate,
-		endDate:              endDate,
-		detectionType:        detectionType,
-		crossType:            models.CrossTypeOut,
-		numConcurrentFetches: 20,
-		numTriesPerFetch:     3,
-		timeoutPerFetch:      constants.FETCH_CC_TIMEOUT,
-	}
-	crossInError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossInOptions, dataFinalizer)
-	crossOutError := am.fetchAndStoreMissingCCType(ctx, cameraID, cameraHandler, crossOutOptions, dataFinalizer)
+
 	//TODO: Handle error
 	// wg.Wait()
-	return errors.Join(crossInError, crossOutError)
+	return errors.Join(errs...)
 }
 
+type FetchConfig struct {
+	StartDate     civil.Date
+	EndDate       civil.Date
+	DetectionType models.DetectionType
+	CrossType     models.CrossType
+}
+type FetchRequest struct {
+	CameraID     uint
+	FetchConfigs []FetchConfig
+}
 type ccFetchParameters struct {
 	startDate            civil.Date
 	endDate              civil.Date
@@ -176,7 +185,7 @@ type ccFetchParameters struct {
 	timeoutPerFetch      time.Duration
 }
 
-func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraID uint, cameraHandler cameraActivityClient, fetchParams ccFetchParameters, dataFinalizer func(civil.Date) bool) error {
+func (am *CameraActivityService) fetchAndStoreMissingCCType(ctx context.Context, cameraHandler cameraActivityClient, cameraID uint, fetchParams ccFetchParameters, dataFinalizer func(civil.Date) bool) error {
 	//TODO: Validate other parameters
 	if fetchParams.numConcurrentFetches < 1 {
 		return errors.New("number of concurrent fetches must not be less than 1")

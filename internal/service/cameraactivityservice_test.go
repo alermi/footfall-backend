@@ -128,6 +128,96 @@ func (m *mockTenantSecretsStorage) SetCameraCredentials(p2pId, username, passwor
 	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
 }
 
+func TestFetchingAllDetectionTypes(t *testing.T) {
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
+	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
+	deviceCommunicator.Init()
+	startDate := civil.Date{Year: 2025, Month: 1, Day: 1}
+	endDate := civil.Date{Year: 2025, Month: 1, Day: 15}
+	ctx := context.Background()
+
+	mockSecretsStore := NewMockTenantSecretsStorage()
+	mockActivityRepository := NewMockActivityRepository()
+	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
+	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
+
+	testCameraId := uint(1)
+	camera := models.CameraConnectionConfig{
+		P2pId:            testConfig.P2PId1,
+		Port:             testConfig.Port1,
+		OemType:          "default",
+		Protocol:         "https",
+		DdnsIdServerAddr: "",
+		P2pType:          "tutk",
+	}
+	cameraClient, err := cameraclient.NewCameraClient(ctx, camera, deviceCommunicator)
+	if err != nil {
+		t.Fatalf("could not create a new camera client: %v", err)
+	}
+	defer cameraClient.DestroyDevice(ctx)
+
+	fetchRequest := buildTestFetchRequest(testCameraId, startDate, endDate, models.AllDetectionTypes)
+	err = activityService.FillMissingCCActivity(ctx, cameraClient, fetchRequest, func(date civil.Date) bool { return false })
+	if err != nil {
+		t.Fatalf("could not fill missing activity: %v", err)
+	}
+
+	numDays := endDate.DaysSince(startDate)
+	numExpectedStoredDates := numDays * len(models.AllCrossTypes) * len(models.AllDetectionTypes)
+	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	if totalStoredCounts != numExpectedStoredDates {
+		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
+	}
+
+	for i := 0; i < numDays; i++ {
+		date := startDate.AddDays(i)
+		for _, detectionType := range models.AllDetectionTypes {
+			foundCrossIn := false
+			foundCrossOut := false
+			crossInCount := models.CameraDailyCrossCount{
+				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+					CameraId:      testCameraId,
+					Date:          date,
+					DetectionType: detectionType,
+					CrossType:     models.CrossTypeIn,
+				},
+				HourlyData:  mockReturnedData,
+				IsFinalized: false,
+			}
+			crossOutCount := models.CameraDailyCrossCount{
+				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+					CameraId:      testCameraId,
+					Date:          date,
+					DetectionType: detectionType,
+					CrossType:     models.CrossTypeOut,
+				},
+				HourlyData:  mockReturnedData,
+				IsFinalized: false,
+			}
+			for _, currCount := range mockActivityRepository.counts {
+				if doCountEntriesClash(crossInCount, *currCount) {
+					foundCrossIn = true
+				}
+				if doCountEntriesClash(crossOutCount, *currCount) {
+					foundCrossOut = true
+				}
+				if len(currCount.HourlyData) != 24 {
+					t.Errorf("Expected 24 hourly data values, got %d", len(currCount.HourlyData))
+				}
+			}
+			if !foundCrossIn {
+				t.Errorf("Expected to find cross in count for %v, but didn't", date)
+			}
+			if !foundCrossOut {
+				t.Errorf("Expected to find cross out count for %v, but didn't", date)
+			}
+		}
+	}
+}
+
 func TestLargeDateRangeFetch(t *testing.T) {
 	testConfig, err := config.LoadTestConfig()
 	if err != nil {
@@ -159,7 +249,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		t.Fatalf("could not create a new camera client: %v", err)
 	}
 	defer cameraClient.DestroyDevice(ctx)
-	err = activityService.FillMissingCCActivity(ctx, testCameraId, cameraClient, startDate, endDate, testDetectionType, func(date civil.Date) bool { return false })
+
+	fetchRequest := buildTestFetchRequest(testCameraId, startDate, endDate, []models.DetectionType{testDetectionType})
+	err = activityService.FillMissingCCActivity(ctx, cameraClient, fetchRequest, func(date civil.Date) bool { return false })
 	if err != nil {
 		t.Fatalf("could not fill missing activity: %v", err)
 	}
@@ -255,7 +347,8 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	testCameraId := uint(1)
 	mh := &mockHandler{camera: cam, failOn: civil.Date{Year: 2025, Month: 9, Day: 7}}
 
-	if err := activityService.FillMissingCCActivity(ctx, testCameraId, mh, startDate, endDate, testDetectionType, func(date civil.Date) bool { return false }); err != nil {
+	fetchRequest := buildTestFetchRequest(testCameraId, startDate, endDate, []models.DetectionType{testDetectionType})
+	if err := activityService.FillMissingCCActivity(ctx, mh, fetchRequest, func(date civil.Date) bool { return false }); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	numDays := endDate.DaysSince(startDate)
@@ -357,7 +450,8 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 		return date.Compare(civil.Date{Year: 2025, Month: 9, Day: 2}) == 0
 	}
 	// Validate that on fetch, only empty and non finalized counts are fetched and stored
-	if err := activityService.FillMissingCCActivity(ctx, testCameraId, mh, startDate, endDate, testDetectionType, finalizer); err != nil {
+	fetchRequest := buildTestFetchRequest(testCameraId, startDate, endDate, []models.DetectionType{testDetectionType})
+	if err := activityService.FillMissingCCActivity(ctx, mh, fetchRequest, finalizer); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	numDays := endDate.DaysSince(startDate)
@@ -403,5 +497,23 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 			t.Errorf("Expected count for date %v", currCount.Date)
 
 		}
+	}
+}
+
+func buildTestFetchRequest(cameraID uint, startDate civil.Date, endDate civil.Date, detectionTypes []models.DetectionType) FetchRequest {
+	fetchConfigs := make([]FetchConfig, len(models.AllCrossTypes)*len(detectionTypes))
+	for i, detectionType := range detectionTypes {
+		for j, crossType := range models.AllCrossTypes {
+			fetchConfigs[i*len(models.AllCrossTypes)+j] = FetchConfig{
+				StartDate:     startDate,
+				EndDate:       endDate,
+				DetectionType: detectionType,
+				CrossType:     crossType,
+			}
+		}
+	}
+	return FetchRequest{
+		CameraID:     cameraID,
+		FetchConfigs: fetchConfigs,
 	}
 }

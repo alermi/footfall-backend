@@ -591,8 +591,27 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
 			return
 		}
-		//TODO: Also fetch other types of crossing
-		err = tenantService.FillMissingCameraCCActivity(r.Context(), cameraId, startDate, endDate, fetchReq.DetectionType)
+
+		if endDate.DaysSince(startDate) < 0 {
+			slog.Warn("Invalid date range", "start_date", startDate, "end_date", endDate)
+			WriteHTTPError(w, http.StatusBadRequest, "end_date must be after or equal to start_date")
+			return
+		}
+
+		fetchConfigs := make([]service.FetchConfig, len(models.AllCrossTypes))
+		for i, crossType := range models.AllCrossTypes {
+			fetchConfigs[i] = service.FetchConfig{
+				StartDate:     startDate,
+				EndDate:       endDate,
+				DetectionType: fetchReq.DetectionType,
+				CrossType:     crossType,
+			}
+		}
+		fetchRequest := service.FetchRequest{
+			CameraID:     cameraId,
+			FetchConfigs: fetchConfigs,
+		}
+		err = tenantService.FillMissingCameraCCActivity(r.Context(), fetchRequest)
 		if err != nil {
 			slog.Error("Error fetching missing activity data", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch missing activity data")

@@ -1,5 +1,10 @@
 package config
 
+import (
+	"fmt"
+	"net/url"
+)
+
 type AuthConfig struct {
 	ClerkSecretKey            string
 	SystemAdminOrganizationID string
@@ -17,6 +22,13 @@ func LoadAuthConfig() (AuthConfig, error) {
 	}
 	inviteRedirectURL := getEnvOptional("CLERK_INVITE_REDIRECT_URL", "")
 
+	if inviteRedirectURL != "" {
+		url, err := url.Parse(inviteRedirectURL)
+		if err != nil || url.Host == "" || url.Scheme == "" {
+			return AuthConfig{}, fmt.Errorf("CLERK_INVITE_REDIRECT_URL must be an absolute URL")
+		}
+
+	}
 	return AuthConfig{
 		ClerkSecretKey:            key,
 		SystemAdminOrganizationID: orgId,

@@ -217,8 +217,12 @@ func calculateIsFinalized(activityDate civil.Date) bool {
 	return daysSinceActivity >= 2
 }
 
-func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, detectionType models.DetectionType) error {
-	camera, err := ts.GetCameraById(ctx, cameraID)
+func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest FetchRequest) error {
+	if len(fetchRequest.FetchConfigs) == 0 {
+		return nil
+	}
+
+	camera, err := ts.GetCameraById(ctx, fetchRequest.CameraID)
 	if err != nil {
 		return err
 	}
@@ -231,7 +235,7 @@ func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, camera
 			slog.Error("Error on camera destroy", "error", err)
 		}
 	}()
-	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraID, cameraClient, startDate, endDate, detectionType, calculateIsFinalized)
+	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraClient, fetchRequest, calculateIsFinalized)
 }
 
 // TODO: Probably switch to errgroup
@@ -255,14 +259,13 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 			wg.Add(1)
 			go func(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date) {
 				defer wg.Done()
-				//TODO: Optimize so that we fetch all detection types at once, with one connection per camera
-				for _, currDetectionType := range models.AllDetectionTypes {
-					fetchError := ts.FillMissingCameraCCActivity(ctx, cameraID, startDate, endDate, currDetectionType)
-					if fetchError != nil {
-						errorsMutex.Lock()
-						accumulatedErrors = append(accumulatedErrors, fetchError)
-						errorsMutex.Unlock()
-					}
+
+				fetchRequest := buildGenericFetchRequest(cameraID, startDate, endDate)
+				fetchError := ts.FillMissingCameraCCActivity(ctx, fetchRequest)
+				if fetchError != nil {
+					errorsMutex.Lock()
+					accumulatedErrors = append(accumulatedErrors, fetchError)
+					errorsMutex.Unlock()
 				}
 			}(ctx, currCamera.ID, startDate, endDate)
 		}
@@ -270,4 +273,23 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	wg.Wait()
 
 	return errors.Join(accumulatedErrors...)
+}
+
+func buildGenericFetchRequest(cameraID uint, startDate civil.Date, endDate civil.Date) FetchRequest {
+	fetchConfigs := make([]FetchConfig, len(models.AllDetectionTypes)*len(models.AllCrossTypes))
+	for i, currDetectionType := range models.AllDetectionTypes {
+		for j, currCrossType := range models.AllCrossTypes {
+			index := i*len(models.AllCrossTypes) + j
+			fetchConfigs[index] = FetchConfig{
+				StartDate:     startDate,
+				EndDate:       endDate,
+				DetectionType: currDetectionType,
+				CrossType:     currCrossType,
+			}
+		}
+	}
+	return FetchRequest{
+		CameraID:     cameraID,
+		FetchConfigs: fetchConfigs,
+	}
 }

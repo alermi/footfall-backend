@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go-listen/internal/cameraclient"
 	"go-listen/internal/config"
+	"go-listen/internal/testutils"
 	"testing"
 	"time"
 )
@@ -56,6 +57,9 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
+
+	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 

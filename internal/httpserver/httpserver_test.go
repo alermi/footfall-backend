@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"go-listen/internal/auth"
+	"go-listen/internal/config"
 	"go-listen/internal/devutils"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
@@ -19,6 +20,12 @@ import (
 )
 
 func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
+	testConfig, err := config.LoadTestConfig()
+	if err != nil {
+		t.Fatalf("Failed to load test config: %v", err)
+	}
+	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 

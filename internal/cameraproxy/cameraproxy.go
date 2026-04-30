@@ -1,4 +1,4 @@
-package fetcher
+package cameraproxy
 
 import (
 	"bytes"
@@ -16,13 +16,13 @@ import (
 	"cloud.google.com/go/civil"
 )
 
-const fetcherBinaryPath = "/app/camera_data_fetcher"
+const workerBinaryPath = "/app/camera_proxy_worker"
 
 type SubprocessFetcher struct{}
 
 type CheckConnectionParams struct {
 	Credentials      models.CameraCredentials      `json:"credentials"`
-	ConnectionConfig models.CameraConnectionConfig  `json:"connection_config"`
+	ConnectionConfig models.CameraConnectionConfig `json:"connection_config"`
 }
 
 func (sf *SubprocessFetcher) FetchActivityData(ctx context.Context, fetchParams FetchParams) ([]ActivityFetchResult, error) {
@@ -39,7 +39,7 @@ func (sf *SubprocessFetcher) FetchActivityData(ctx context.Context, fetchParams 
 	outFile.Close()
 	defer os.Remove(outPath)
 
-	cmd := exec.CommandContext(ctx, fetcherBinaryPath, "fetch", outPath)
+	cmd := exec.CommandContext(ctx, workerBinaryPath, "fetch", outPath)
 	cmd.Stdin = bytes.NewReader(inputJSON)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
@@ -72,7 +72,7 @@ func (sf *SubprocessFetcher) CheckCameraConnection(ctx context.Context, credenti
 	}
 
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, fetcherBinaryPath, "check-connection")
+	cmd := exec.CommandContext(ctx, workerBinaryPath, "check-connection")
 	cmd.Stdin = bytes.NewReader(inputJSON)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = &stderr

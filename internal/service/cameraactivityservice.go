@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go-listen/internal/cameraproxy"
 	"go-listen/internal/constants"
-	"go-listen/internal/fetcher"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 
@@ -28,7 +28,7 @@ type cameraActivityRepository interface {
 }
 
 type ActivityFetcher interface {
-	FetchActivityData(ctx context.Context, fetchParams fetcher.FetchParams) ([]fetcher.ActivityFetchResult, error)
+	FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) ([]cameraproxy.ActivityFetchResult, error)
 	CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error
 }
 
@@ -125,10 +125,10 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 	}
 
 	numCameras := len(fetchRequest.CameraFetchCriterias)
-	cameraFetchGroups := make([]fetcher.CameraFetchGroup, 0, numCameras)
+	cameraFetchGroups := make([]cameraproxy.CameraFetchGroup, 0, numCameras)
 
 	for _, cameraFetchCriteria := range fetchRequest.CameraFetchCriterias {
-		fetchGroups := make([]fetcher.FetchGroup, 0, len(cameraFetchCriteria.FetchCriterias))
+		fetchGroups := make([]cameraproxy.FetchGroup, 0, len(cameraFetchCriteria.FetchCriterias))
 		for _, fetchCriteria := range cameraFetchCriteria.FetchCriterias {
 			missingDates, err := am.findDatesToBeFetched(ctx, cameraFetchCriteria.CameraID, fetchCriteria.StartDate, fetchCriteria.EndDate, fetchCriteria.CrossType, fetchCriteria.DetectionType)
 			if err != nil {
@@ -138,14 +138,14 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 				continue
 			}
 
-			fetchGroups = append(fetchGroups, fetcher.FetchGroup{
+			fetchGroups = append(fetchGroups, cameraproxy.FetchGroup{
 				Dates:         missingDates,
 				DetectionType: fetchCriteria.DetectionType,
 				CrossType:     fetchCriteria.CrossType,
 			})
 
 		}
-		cameraFetchGroups = append(cameraFetchGroups, fetcher.CameraFetchGroup{
+		cameraFetchGroups = append(cameraFetchGroups, cameraproxy.CameraFetchGroup{
 			CameraID:         cameraFetchCriteria.CameraID,
 			FetchGroups:      fetchGroups,
 			Username:         cameraFetchCriteria.Username,
@@ -154,7 +154,7 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 		})
 	}
 	//TODO: Pull out the hard coded options
-	fetchResults, fetchErrors := activityFetcher.FetchActivityData(ctx, fetcher.FetchParams{
+	fetchResults, fetchErrors := activityFetcher.FetchActivityData(ctx, cameraproxy.FetchParams{
 		CameraFetchGroups:             cameraFetchGroups,
 		NumConcurrentConnectedCameras: 3,
 		NumTriesPerFetch:              3,

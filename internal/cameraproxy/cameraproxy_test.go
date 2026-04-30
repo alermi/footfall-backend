@@ -1,4 +1,4 @@
-package fetcher
+package cameraproxy
 
 import (
 	"go-listen/internal/models"

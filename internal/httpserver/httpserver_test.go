@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"go-listen/internal/auth"
+	"go-listen/internal/cameraproxy"
 	"go-listen/internal/config"
 	"go-listen/internal/devutils"
-	"go-listen/internal/fetcher"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
@@ -29,7 +29,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 
-	activityFetcher := &fetcher.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.SubprocessFetcher{}
 
 	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
 	if err != nil {

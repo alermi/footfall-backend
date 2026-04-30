@@ -11,3 +11,6 @@ postgres-test-data
 postgres-test-infisical-data
 
 vendor/
+
+coverage.html
+coverage.out

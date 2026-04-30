@@ -16,6 +16,7 @@ SERVICE ?=
 	test-long \
 	test \
 	test-race \
+	test-coverage \
 	debug-test \
 	debug-down \
 	prod-sim \
@@ -74,6 +75,10 @@ test-long:
 
 test-race-long:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
+
+test-coverage:
+	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
+		"go test -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
 # Debug tests with Delve on port 2345
 # Usage: make debug-test PKG=./internal/compensator

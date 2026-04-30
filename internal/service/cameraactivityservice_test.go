@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"go-listen/internal/cameraproxy"
 	"go-listen/internal/config"
-	"go-listen/internal/fetcher"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"io"
@@ -130,7 +130,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
-	activityFetcher := &fetcher.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.SubprocessFetcher{}
 	startDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 15}
 	ctx := context.Background()
@@ -220,7 +220,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
-	activityFetcher := &fetcher.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.SubprocessFetcher{}
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	ctx := context.Background()
@@ -311,7 +311,7 @@ type mockClientFactory struct {
 	createdClientMutex sync.Mutex
 }
 
-func (c *mockClientFactory) NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig) (fetcher.CameraActivityClient, error) {
+func (c *mockClientFactory) NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig) (cameraproxy.CameraActivityClient, error) {
 	c.createdClientMutex.Lock()
 	defer c.createdClientMutex.Unlock()
 	client := &mockClient{camera: cameraConnectionConfig, failOn: c.failOn}
@@ -387,7 +387,7 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	clientFactory := mockClientFactory{
 		failOn: civil.Date{Year: 2025, Month: 9, Day: 7},
 	}
-	activityFetcher := fetcher.NewActivityFetcher(clientFactory.NewCameraClient)
+	activityFetcher := cameraproxy.NewActivityFetcher(clientFactory.NewCameraClient)
 	fetchRequest, err := activityService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
 	if err != nil {
 		t.Fatalf("could not build uniform activity fetch params: %v", err)
@@ -470,7 +470,7 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 		CameraConnectionConfig: cameraConfig,
 	}
 	clientFactory := mockClientFactory{}
-	activityFetcher := fetcher.NewActivityFetcher(clientFactory.NewCameraClient)
+	activityFetcher := cameraproxy.NewActivityFetcher(clientFactory.NewCameraClient)
 
 	// Insert some fake finalized and non finalized counts
 	mockActivityRepository.counts = []models.CameraDailyCrossCount{

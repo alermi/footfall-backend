@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"go-listen/internal/auth"
+	"go-listen/internal/cameraproxy"
 	"go-listen/internal/config"
-	"go-listen/internal/fetcher"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/scheduler"
 	"go-listen/internal/service"
@@ -57,7 +57,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	activityFetcher := &fetcher.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.SubprocessFetcher{}
 
 	tenantManagementSchemaName := constants.BASE_SCHEMA_NAME
 

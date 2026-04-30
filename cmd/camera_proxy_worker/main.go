@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go-listen/internal/cameraclient"
-	"go-listen/internal/fetcher"
+	"go-listen/internal/cameraproxy"
 	"go-listen/internal/models"
 	"go-listen/internal/rssdkwrapper"
 	"log/slog"
@@ -14,7 +14,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: camera_data_fetcher <command> [args]\ncommands: fetch <output-file>, check-connection\n")
+		fmt.Fprintf(os.Stderr, "usage: camera_proxy_worker <command> [args]\ncommands: fetch <output-file>, check-connection\n")
 		os.Exit(1)
 	}
 
@@ -43,21 +43,21 @@ func initSDK() (*rssdkwrapper.SDKAdapter, func()) {
 	}
 }
 
-func newActivityFetcher(deviceCommunicator *rssdkwrapper.SDKAdapter) *fetcher.ActivityFetcher {
-	return fetcher.NewActivityFetcher(func(ctx context.Context, config models.CameraConnectionConfig) (fetcher.CameraActivityClient, error) {
+func newActivityFetcher(deviceCommunicator *rssdkwrapper.SDKAdapter) *cameraproxy.ActivityFetcher {
+	return cameraproxy.NewActivityFetcher(func(ctx context.Context, config models.CameraConnectionConfig) (cameraproxy.CameraActivityClient, error) {
 		return cameraclient.NewCameraClient(ctx, deviceCommunicator, config)
 	})
 }
 
 func runFetch() {
 	if len(os.Args) < 3 {
-		fmt.Fprintf(os.Stderr, "usage: camera_data_fetcher fetch <output-file>\n")
+		fmt.Fprintf(os.Stderr, "usage: camera_proxy_worker fetch <output-file>\n")
 		os.Exit(1)
 	}
 	outputPath := os.Args[2]
 
 	//TODO: Validate input fetchParams
-	var fetchParams fetcher.FetchParams
+	var fetchParams cameraproxy.FetchParams
 	if err := json.NewDecoder(os.Stdin).Decode(&fetchParams); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to decode input: %v\n", err)
 		os.Exit(1)
@@ -71,8 +71,11 @@ func runFetch() {
 	ctx := context.Background()
 	results, err := af.FetchActivityData(ctx, fetchParams)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error on fetching data: %v\n", err)
-		os.Exit(1)
+		if len(results) == 0 {
+			fmt.Fprintf(os.Stderr, "error on fetching data: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "partial error on fetching data: %v\n", err)
 	}
 
 	outFile, err := os.Create(outputPath)
@@ -87,11 +90,11 @@ func runFetch() {
 		os.Exit(1)
 	}
 
-	slog.Info("Successful camera_data_fetcher fetch command ran")
+	slog.Info("Successful camera_proxy_worker fetch command ran")
 }
 
 func runCheckConnection() {
-	var params fetcher.CheckConnectionParams
+	var params cameraproxy.CheckConnectionParams
 	if err := json.NewDecoder(os.Stdin).Decode(&params); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to decode check-connection input: %v\n", err)
 		os.Exit(1)
@@ -108,5 +111,5 @@ func runCheckConnection() {
 		os.Exit(1)
 	}
 
-	slog.Info("Successful camera_data_fetcher check-connection command ran")
+	slog.Info("Successful camera_proxy_worker check-connection command ran")
 }

@@ -89,6 +89,7 @@ COPY vendor/ vendor/
 COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
+RUN go build -o ./camera_data_fetcher ./cmd/camera_data_fetcher
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
 RUN go build -o ./seed ./cmd/db/seed
 
@@ -102,6 +103,7 @@ RUN go mod download
 COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
+RUN go build -o ./camera_data_fetcher ./cmd/camera_data_fetcher
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
 RUN go build -o ./initialize ./cmd/db/initialize
 RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema

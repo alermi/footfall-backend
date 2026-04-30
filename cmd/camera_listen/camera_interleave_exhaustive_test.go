@@ -43,7 +43,7 @@ func NewCameraLifecycle(camera models.CameraConnectionConfig, username string, p
 }
 
 func (cal *CameraLifecycle) Initialize() error {
-	client, err := cameraclient.NewCameraClient(cal.ctx, cal.camera, cal.deviceCommunicator)
+	client, err := cameraclient.NewCameraClient(cal.ctx, cal.deviceCommunicator, cal.camera)
 	if err != nil {
 		return fmt.Errorf("client was not created successfully: %w", err)
 	}

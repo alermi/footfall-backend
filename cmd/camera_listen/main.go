@@ -4,8 +4,8 @@ import (
 	"context"
 	"go-listen/internal/auth"
 	"go-listen/internal/config"
+	"go-listen/internal/fetcher"
 	"go-listen/internal/httpserver"
-	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/scheduler"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
@@ -57,12 +57,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
-	if err := deviceCommunicator.Init(); err != nil {
-		slog.Error("Error on init SDK", "error", err)
-		os.Exit(1)
-	}
-	defer deviceCommunicator.Uninit()
+	activityFetcher := &fetcher.SubprocessFetcher{}
 
 	tenantManagementSchemaName := constants.BASE_SCHEMA_NAME
 
@@ -87,7 +82,7 @@ func main() {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		BaseStore:                  storageLayer.BaseStore,
-		DeviceCommunicator:         deviceCommunicator,
+		ActivityFetcher:            activityFetcher,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)

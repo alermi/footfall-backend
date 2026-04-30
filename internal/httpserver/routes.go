@@ -418,7 +418,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			return
 		}
 
-		credentials := service.CameraCredentials{
+		credentials := models.CameraCredentials{
 			Username: cameraReq.Username,
 			Password: cameraReq.Password,
 		}
@@ -598,18 +598,17 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return
 		}
 
-		fetchConfigs := make([]service.FetchConfig, len(models.AllCrossTypes))
-		for i, crossType := range models.AllCrossTypes {
-			fetchConfigs[i] = service.FetchConfig{
-				StartDate:     startDate,
-				EndDate:       endDate,
-				DetectionType: fetchReq.DetectionType,
-				CrossType:     crossType,
-			}
+		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
+		if err != nil {
+			slog.Error("Error retrieving camera", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not find camera")
+			return
 		}
-		fetchRequest := service.FetchRequest{
-			CameraID:     cameraId,
-			FetchConfigs: fetchConfigs,
+		fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{*camera}, startDate, endDate, []models.DetectionType{fetchReq.DetectionType}, models.AllCrossTypes)
+		if err != nil {
+			slog.Error("Error building uniform activity fetch params", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not request activity data")
+			return
 		}
 		err = tenantService.FillMissingCameraCCActivity(r.Context(), fetchRequest)
 		if err != nil {

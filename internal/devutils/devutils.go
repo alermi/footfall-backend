@@ -59,7 +59,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		return fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
 	}
 
-	err = tenant1Service.CreateCamera(ctx, service.CameraCredentials{
+	err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
 		Username: testConfig.Username1,
 		Password: testConfig.Password1,
 	}, models.CameraConnectionConfig{
@@ -73,7 +73,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	if err != nil {
 		return fmt.Errorf("error on create camera for tenant 1: %v", err)
 	}
-	err = tenant2Service.CreateCamera(ctx, service.CameraCredentials{
+	err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
 		Username: testConfig.Username2,
 		Password: testConfig.Password2,
 	}, models.CameraConnectionConfig{

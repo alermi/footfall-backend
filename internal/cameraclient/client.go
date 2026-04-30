@@ -45,15 +45,15 @@ type CameraClient struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig, communicator DeviceCommunicator) (*CameraClient, error) {
+func NewCameraClient(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConnectionConfig models.CameraConnectionConfig) (*CameraClient, error) {
 	fdBefore := logFDs("NewCameraClient_start")
-	if communicator == nil {
+	if deviceCommunicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
-	if !communicator.IsInitialized() {
+	if !deviceCommunicator.IsInitialized() {
 		return nil, errors.New("communicator was not initialized")
 	}
-	deviceId, err := communicator.CreateDevice(ctx)
+	deviceId, err := deviceCommunicator.CreateDevice(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
@@ -63,7 +63,7 @@ func NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraCo
 	}
 	fdAfterHttp := logFDs("NewCameraClient_after_HttpClient")
 	slog.Info("NewCameraClient FD delta", "create_device_delta", fdAfterCreate-fdBefore, "http_client_delta", fdAfterHttp-fdAfterCreate)
-	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: communicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
+	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: deviceCommunicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
 }
 
 func (ch *CameraClient) DestroyDevice(ctx context.Context) error {

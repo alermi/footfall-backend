@@ -13,6 +13,11 @@ const (
 	ColCameraCameraGroupingId = "camera_grouping_id"
 )
 
+type CameraCredentials struct {
+	Username string
+	Password string
+}
+
 // TODO: Set index? and other gorm tags
 // TODO: Set character limit to strings
 type Camera struct {

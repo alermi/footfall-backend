@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"go-listen/internal/auth"
-	"go-listen/internal/cameraclient"
 	"go-listen/internal/storage"
 )
 
@@ -15,7 +14,7 @@ type ServiceDependencies struct {
 	TenantManagementRepository *storage.TenantManagementRepository
 	SchemaManager              *storage.SchemaManager
 	SecretsStorage             *storage.SecretsStorage
-	DeviceCommunicator         cameraclient.DeviceCommunicator
+	ActivityFetcher            ActivityFetcher
 	AuthService                auth.AuthService
 }
 
@@ -30,7 +29,7 @@ func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (Servi
 	if err != nil {
 		return ServiceLayer{}, err
 	}
-	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.DeviceCommunicator)
+	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.ActivityFetcher)
 
 	return ServiceLayer{TenantServiceFactory: tenantServiceFactory, TenantManagementService: tenantManagementService}, nil
 }
@@ -51,7 +50,7 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 		SchemaManager:              testStorageLayer.SchemaManager,
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
-		DeviceCommunicator:         nil,
+		ActivityFetcher:            nil,
 	})
 	if err != nil {
 		return err

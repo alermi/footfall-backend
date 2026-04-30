@@ -5,6 +5,7 @@ tmp_dir = "tmp"
 [build]
   args_bin = []
   bin = "tmp/main.exe"
+  pre_cmd = ["go build -o /app/camera_data_fetcher ./cmd/camera_data_fetcher"]
   cmd = "go build -o ./tmp/main.exe ./cmd/camera_listen"
   delay = 1000
   exclude_dir = ["assets", "tmp", "vendor", "testdata"]
@@ -21,7 +22,6 @@ tmp_dir = "tmp"
   poll = true
   poll_interval = 1000
   post_cmd = []
-  pre_cmd = []
   rerun = false
   rerun_delay = 500
   send_interrupt = false

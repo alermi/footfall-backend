@@ -33,7 +33,7 @@ func ClearTestStorage(ctx context.Context) error {
 		SchemaManager:              testStorageLayer.SchemaManager,
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
-		DeviceCommunicator:         nil,
+		ActivityFetcher:            nil,
 	})
 	if err != nil {
 		return err

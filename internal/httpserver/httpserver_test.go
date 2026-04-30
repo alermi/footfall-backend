@@ -6,8 +6,8 @@ import (
 	"go-listen/internal/auth"
 	"go-listen/internal/config"
 	"go-listen/internal/devutils"
+	"go-listen/internal/fetcher"
 	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"go-listen/internal/testutils"
@@ -29,8 +29,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
 
-	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
-	deviceCommunicator.Init()
+	activityFetcher := &fetcher.SubprocessFetcher{}
 
 	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
 	if err != nil {
@@ -48,7 +47,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		SchemaManager:              testStorageLayer.SchemaManager,
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
-		DeviceCommunicator:         deviceCommunicator,
+		ActivityFetcher:            activityFetcher,
 	})
 
 	if err != nil {

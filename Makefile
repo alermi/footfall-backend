@@ -13,7 +13,7 @@ SERVICE ?=
 	compose-run \
 	compose-down \
 	dev \
-	test-short \
+	test-long \
 	test \
 	test-race \
 	debug-test \
@@ -63,16 +63,16 @@ compose-down:
 dev:
 	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
 
-test-short:
+test:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -v -p 1 ./...
 
-test-short-race:
+test-race:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -timeout=30m -v -p 1 -race ./...
 
-test:
+test-long:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 ./...
 
-test-race:
+test-race-long:
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
 
 # Debug tests with Delve on port 2345

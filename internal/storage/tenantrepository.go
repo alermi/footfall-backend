@@ -43,6 +43,14 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 	return &camera, nil
 }
 
+func (tr *TenantRepository) GetAllCameras(tx TenantTx) ([]models.Camera, error) {
+	var cameras []models.Camera
+	if err := tx.Gorm().Find(&cameras).Error; err != nil {
+		return nil, err
+	}
+	return cameras, nil
+}
+
 func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrouping, error) {
 	var cameraGroupings []models.CameraGrouping
 	if err := tx.Gorm().Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
@@ -52,17 +60,7 @@ func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrou
 }
 
 // TODO: Reconsider the batch size. Is it even necessary?
-func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []*models.CameraDailyCrossCount) error {
-	// Filter out nil entries defensively before attempting a batch insert
-	filtered := make([]*models.CameraDailyCrossCount, 0, len(data))
-	for _, d := range data {
-		if d != nil {
-			filtered = append(filtered, d)
-		}
-	}
-	if len(filtered) == 0 {
-		return nil
-	}
+func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []models.CameraDailyCrossCount) error {
 	return tx.Gorm().Clauses(clause.OnConflict{
 		Columns: []clause.Column{
 			{Name: models.ColCameraDailyCrossCountCameraId},
@@ -71,7 +69,7 @@ func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []*mo
 			{Name: models.ColCameraDailyCrossCountDetectionType},
 		},
 		DoUpdates: clause.AssignmentColumns([]string{models.ColCameraDailyCrossCountHourlyData, models.ColCameraDailyCrossCountIsFinalized}),
-	}).CreateInBatches(filtered, 100).Error
+	}).CreateInBatches(data, 100).Error
 }
 
 // End date exclusive, start date inclusive

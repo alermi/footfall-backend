@@ -51,7 +51,7 @@ func main() {
 		SchemaManager:              storageLayer.SchemaManager,
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
-		DeviceCommunicator:         nil,
+		ActivityFetcher:            nil,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)

@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraclient"
 	"go-listen/internal/compensator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
-	"sync"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -20,20 +18,20 @@ type TenantServiceFactory struct {
 	tenantRepository     *storage.TenantRepository
 	tenantStore          *storage.TenantStore
 	tenantSecretsFactory storage.TenantSecretsFactory
-	deviceCommunicator   cameraclient.DeviceCommunicator
+	activityFetcher      ActivityFetcher
 }
 
 func NewTenantServiceFactory(
 	tenantRepository *storage.TenantRepository,
 	tenantStore *storage.TenantStore,
 	tenantSecretsFactory storage.TenantSecretsFactory,
-	deviceCommunicator cameraclient.DeviceCommunicator,
+	activityFetcher ActivityFetcher,
 ) *TenantServiceFactory {
 	return &TenantServiceFactory{
 		tenantRepository:     tenantRepository,
 		tenantStore:          tenantStore,
 		tenantSecretsFactory: tenantSecretsFactory,
-		deviceCommunicator:   deviceCommunicator,
+		activityFetcher:      activityFetcher,
 	}
 }
 
@@ -51,7 +49,7 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 		tenantRepository:      s.tenantRepository,
 		tenantStore:           s.tenantStore,
 		tenantSecrets:         tenantSecrets,
-		deviceCommunicator:    s.deviceCommunicator,
+		activityFetcher:       s.activityFetcher,
 		cameraActivityService: cameraActivityService,
 	}, nil
 }
@@ -61,7 +59,7 @@ type TenantService struct {
 	tenantRepository      *storage.TenantRepository
 	tenantStore           *storage.TenantStore
 	tenantSecrets         storage.TenantSecrets
-	deviceCommunicator    cameraclient.DeviceCommunicator
+	activityFetcher       ActivityFetcher
 	cameraActivityService *CameraActivityService
 }
 
@@ -77,6 +75,20 @@ func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.Camer
 	}
 
 	return groupings, nil
+}
+
+func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, error) {
+	var cameras []models.Camera
+
+	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		var err error
+		cameras, err = ts.tenantRepository.GetAllCameras(tx)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+
+	return cameras, nil
 }
 
 func (ts *TenantService) GetAllCameraDailyCrossCountsInRange(ctx context.Context, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
@@ -123,12 +135,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 	return cameraGrouping, nil
 }
 
-type CameraCredentials struct {
-	Username string
-	Password string
-}
-
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig, groupingID uint) error {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingID uint) error {
 	comp := compensator.NewCompensator(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -170,29 +177,9 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials CameraCre
 }
 
 // TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
-func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials CameraCredentials, config models.CameraConnectionConfig) error {
+func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
 	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
-	cameraClient, err := cameraclient.NewCameraClient(ctx, config, ts.deviceCommunicator)
-	if err != nil {
-		return fmt.Errorf("error while creating a new camera client: %w", err)
-	}
-	defer func() {
-		if err := cameraClient.DestroyDevice(ctx); err != nil {
-			slog.Error("Error on camera destroy", "error", err)
-		}
-	}()
-	err = cameraClient.Connect(ctx, credentials.Username, credentials.Password)
-	if err != nil {
-		slog.Error("Error on camera connect", "error", err)
-		return err
-	}
-	defer func() {
-		if err := cameraClient.Disconnect(ctx); err != nil {
-			slog.Error("Error on camera disconnect", "error", err)
-		}
-	}()
-	slog.Info("Camera connection successful")
-	return nil
+	return ts.activityFetcher.CheckCameraConnection(ctx, credentials, config)
 }
 
 func (ts *TenantService) GetCameraById(ctx context.Context, cameraID uint) (*models.Camera, error) {
@@ -217,25 +204,15 @@ func calculateIsFinalized(activityDate civil.Date) bool {
 	return daysSinceActivity >= 2
 }
 
-func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest FetchRequest) error {
-	if len(fetchRequest.FetchConfigs) == 0 {
+func (am *TenantService) BuildUniformActivityFetchParams(cameras []models.Camera, startDate civil.Date, endDate civil.Date, detectionTypes []models.DetectionType, crossTypes []models.CrossType) (ActivityFetchParams, error) {
+	return am.cameraActivityService.BuildUniformActivityFetchParams(cameras, startDate, endDate, detectionTypes, crossTypes)
+}
+
+func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest ActivityFetchParams) error {
+	if len(fetchRequest.CameraFetchCriterias) == 0 {
 		return nil
 	}
-
-	camera, err := ts.GetCameraById(ctx, fetchRequest.CameraID)
-	if err != nil {
-		return err
-	}
-	cameraClient, err := cameraclient.NewCameraClient(ctx, camera.CameraConnectionConfig, ts.deviceCommunicator)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := cameraClient.DestroyDevice(ctx); err != nil {
-			slog.Error("Error on camera destroy", "error", err)
-		}
-	}()
-	return ts.cameraActivityService.FillMissingCCActivity(ctx, cameraClient, fetchRequest, calculateIsFinalized)
+	return ts.cameraActivityService.FillMissingCCActivity(ctx, fetchRequest, ts.activityFetcher, calculateIsFinalized)
 }
 
 // TODO: Probably switch to errgroup
@@ -244,52 +221,14 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	startDate := civil.DateOf(time.Now()).AddDays(-7)
 	endDate := civil.DateOf(time.Now()).AddDays(1)
 
-	cameraGroups, err := ts.GetAllCameraGroups(ctx)
+	cameras, err := ts.GetAllCameras(ctx)
 	if err != nil {
 		return fmt.Errorf("error while fetching camera groupings: %w", err)
 	}
 
-	var accumulatedErrors []error
-	var errorsMutex sync.Mutex
-
-	var wg sync.WaitGroup
-
-	for _, currCameraGroup := range cameraGroups {
-		for _, currCamera := range currCameraGroup.Cameras {
-			wg.Add(1)
-			go func(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date) {
-				defer wg.Done()
-
-				fetchRequest := buildGenericFetchRequest(cameraID, startDate, endDate)
-				fetchError := ts.FillMissingCameraCCActivity(ctx, fetchRequest)
-				if fetchError != nil {
-					errorsMutex.Lock()
-					accumulatedErrors = append(accumulatedErrors, fetchError)
-					errorsMutex.Unlock()
-				}
-			}(ctx, currCamera.ID, startDate, endDate)
-		}
+	fetchRequest, err := ts.cameraActivityService.BuildUniformActivityFetchParams(cameras, startDate, endDate, models.AllDetectionTypes, models.AllCrossTypes)
+	if err != nil {
+		return fmt.Errorf("error while building uniform activity fetch params: %w", err)
 	}
-	wg.Wait()
-
-	return errors.Join(accumulatedErrors...)
-}
-
-func buildGenericFetchRequest(cameraID uint, startDate civil.Date, endDate civil.Date) FetchRequest {
-	fetchConfigs := make([]FetchConfig, len(models.AllDetectionTypes)*len(models.AllCrossTypes))
-	for i, currDetectionType := range models.AllDetectionTypes {
-		for j, currCrossType := range models.AllCrossTypes {
-			index := i*len(models.AllCrossTypes) + j
-			fetchConfigs[index] = FetchConfig{
-				StartDate:     startDate,
-				EndDate:       endDate,
-				DetectionType: currDetectionType,
-				CrossType:     currCrossType,
-			}
-		}
-	}
-	return FetchRequest{
-		CameraID:     cameraID,
-		FetchConfigs: fetchConfigs,
-	}
+	return ts.FillMissingCameraCCActivity(ctx, fetchRequest)
 }

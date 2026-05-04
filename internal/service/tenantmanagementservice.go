@@ -50,7 +50,7 @@ func NewTenantManagementService(
 }
 
 // TODO: Improve rollback by determining the uuid initially, and creating the secrets folder first, then the tenant.
-func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
+func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
 	comp := compensator.NewCompensator(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -58,7 +58,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 		}
 	}()
 
-	tenant, err := t.createTenant(ctx, tenantName)
+	tenant, err := t.createTenantStorage(ctx, tenantName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant: %w", err)
 	}
@@ -79,7 +79,7 @@ func (t *TenantManagementService) InitializeTenant(ctx context.Context, tenantNa
 	return tenant, nil
 }
 
-func (t *TenantManagementService) createTenant(ctx context.Context, tenantName string) (*models.Tenant, error) {
+func (t *TenantManagementService) createTenantStorage(ctx context.Context, tenantName string) (*models.Tenant, error) {
 	var tenant *models.Tenant
 	err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
 		err := t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
@@ -144,7 +144,7 @@ func (t *TenantManagementService) MigrateTenantSchema(ctx context.Context, tenan
 }
 
 // TODO: Probably move out of here, into a separate flow
-func (t *TenantManagementService) InitializeTenantManagementSchema(ctx context.Context) error {
+func (t *TenantManagementService) CreateTenantManagementSchema(ctx context.Context) error {
 	return t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
 		err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), t.tenantManagementStore.GetTenantManagementSchemaName())
 		if err != nil {

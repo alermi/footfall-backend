@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/service"
@@ -52,6 +53,7 @@ func main() {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		ActivityFetcher:            nil,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)

@@ -15,3 +15,9 @@ func WriteHTTPUnauthorizedError(w http.ResponseWriter) {
 func WriteHTTPForbiddenError(w http.ResponseWriter) {
 	WriteHTTPError(w, http.StatusForbidden, "forbidden")
 }
+
+func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(statusCode)
+	w.Write(body)
+}

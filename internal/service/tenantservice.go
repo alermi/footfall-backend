@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go-listen/internal/cameraproxy"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/compensator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
+	"sync"
 	"time"
 
 	"cloud.google.com/go/civil"
@@ -15,23 +18,35 @@ import (
 )
 
 type TenantServiceFactory struct {
-	tenantRepository     *storage.TenantRepository
-	tenantStore          *storage.TenantStore
-	tenantSecretsFactory storage.TenantSecretsFactory
-	activityFetcher      ActivityFetcher
+	tenantRepository             tenantRepository
+	tenantStore                  tenantStore
+	tenantSecretsFactory         storage.TenantSecretsFactory
+	activityFetcher              ActivityFetcher
+	cameraStatusMapProvider      CameraStatusMapProvider
+	tenantCameraStatusMaps       map[uuid.UUID]*camerastatus.CameraStatusMap //TODO: Clear elements from this map when a tenant is deleted
+	tenantCameraStatusMapsMutex  sync.Mutex
+	cameraActivityServiceFactory *CameraActivityServiceFactory
 }
 
+type CameraStatusMapProvider = func() *camerastatus.CameraStatusMap
+
 func NewTenantServiceFactory(
-	tenantRepository *storage.TenantRepository,
-	tenantStore *storage.TenantStore,
+	tenantRepository tenantRepository,
+	tenantStore tenantStore,
 	tenantSecretsFactory storage.TenantSecretsFactory,
 	activityFetcher ActivityFetcher,
+	cameraStatusMapProvider CameraStatusMapProvider,
+	cameraActivityServiceFactory *CameraActivityServiceFactory,
 ) *TenantServiceFactory {
 	return &TenantServiceFactory{
-		tenantRepository:     tenantRepository,
-		tenantStore:          tenantStore,
-		tenantSecretsFactory: tenantSecretsFactory,
-		activityFetcher:      activityFetcher,
+		tenantRepository:             tenantRepository,
+		tenantStore:                  tenantStore,
+		tenantSecretsFactory:         tenantSecretsFactory,
+		activityFetcher:              activityFetcher,
+		cameraStatusMapProvider:      cameraStatusMapProvider,
+		tenantCameraStatusMaps:       map[uuid.UUID]*camerastatus.CameraStatusMap{},
+		tenantCameraStatusMapsMutex:  sync.Mutex{},
+		cameraActivityServiceFactory: cameraActivityServiceFactory,
 	}
 }
 
@@ -43,7 +58,18 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a tenant secrets struct: %w", err)
 	}
-	cameraActivityService := NewCameraActivityService(tenantID, s.tenantStore, s.tenantRepository, tenantSecrets)
+	s.tenantCameraStatusMapsMutex.Lock()
+	statusMap, ok := s.tenantCameraStatusMaps[tenantID]
+	if !ok {
+		s.tenantCameraStatusMaps[tenantID] = s.cameraStatusMapProvider()
+		statusMap = s.tenantCameraStatusMaps[tenantID]
+	}
+	s.tenantCameraStatusMapsMutex.Unlock()
+
+	cameraActivityService, err := s.cameraActivityServiceFactory.ForTenant(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("error while creating camera activity service while building tenant service: %w", err)
+	}
 	return &TenantService{
 		tenantID:              tenantID,
 		tenantRepository:      s.tenantRepository,
@@ -51,16 +77,44 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 		tenantSecrets:         tenantSecrets,
 		activityFetcher:       s.activityFetcher,
 		cameraActivityService: cameraActivityService,
+		cameraStatusMap:       statusMap,
 	}, nil
 }
 
+type tenantRepository interface {
+	GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
+	GetAllCameras(tx storage.TenantTx) ([]models.Camera, error)
+	GetAllCameraDailyCrossCountsInRange(tx storage.TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
+	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
+	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
+	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
+	DeleteCamera(tx storage.TenantTx, cameraID uint) error
+	GetCameraById(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
+}
+
+type cameraActivityService interface {
+	FetchMissingActivity(ctx context.Context, fetchRequest ActivityFetchParams, activityFetcher ActivityFetcher) (cameraproxy.FetchOutput, error)
+	StoreFetchedActivity(ctx context.Context, activities []cameraproxy.ActivityFetchResult, dataFinalizer func(civil.Date) bool) error
+}
 type TenantService struct {
 	tenantID              uuid.UUID
-	tenantRepository      *storage.TenantRepository
-	tenantStore           *storage.TenantStore
+	tenantRepository      tenantRepository
+	tenantStore           tenantStore
 	tenantSecrets         storage.TenantSecrets
 	activityFetcher       ActivityFetcher
-	cameraActivityService *CameraActivityService
+	cameraActivityService cameraActivityService
+	cameraStatusMap       *camerastatus.CameraStatusMap
+}
+
+func (ts *TenantService) Initialize(ctx context.Context) error {
+	cameras, err := ts.GetAllCameras(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to initialize tenant service: %w", err)
+	}
+	for _, camera := range cameras {
+		ts.cameraStatusMap.Set(camera.ID, camerastatus.StatusUnknown)
+	}
+	return nil
 }
 
 func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.CameraGrouping, error) {
@@ -117,9 +171,9 @@ func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Co
 	return crossCounts, nil
 }
 
-func (ts *TenantService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
-	return ts.cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
-}
+// func (ts *TenantService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+// 	return ts.cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
+// }
 
 func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) (*models.CameraGrouping, error) {
 	var cameraGrouping *models.CameraGrouping
@@ -150,7 +204,6 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		return ts.tenantRepository.InsertCamera(tx, camera)
 	})
-
 	if err != nil {
 		slog.Error("Error inserting camera", "error", err)
 		return err
@@ -161,6 +214,13 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 			return ts.tenantRepository.DeleteCamera(tx, camera.ID)
 		})
 	})
+
+	ts.cameraStatusMap.Set(camera.ID, camerastatus.StatusUnknown) //TODO: Delete elements from this map when a camera is deleted
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		ts.cameraStatusMap.Remove(camera.ID)
+		return nil
+	})
+
 	//TODO: Probably insert or OVERWRITE the credentials if it already exists
 	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials.Username, credentials.Password)
 	if err != nil {
@@ -204,15 +264,44 @@ func calculateIsFinalized(activityDate civil.Date) bool {
 	return daysSinceActivity >= 2
 }
 
-func (am *TenantService) BuildUniformActivityFetchParams(cameras []models.Camera, startDate civil.Date, endDate civil.Date, detectionTypes []models.DetectionType, crossTypes []models.CrossType) (ActivityFetchParams, error) {
-	return am.cameraActivityService.BuildUniformActivityFetchParams(cameras, startDate, endDate, detectionTypes, crossTypes)
-}
-
 func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest ActivityFetchParams) error {
 	if len(fetchRequest.CameraFetchCriterias) == 0 {
 		return nil
 	}
-	return ts.cameraActivityService.FillMissingCCActivity(ctx, fetchRequest, ts.activityFetcher, calculateIsFinalized)
+	fetchOutput, err := ts.cameraActivityService.FetchMissingActivity(ctx, fetchRequest, ts.activityFetcher)
+	if err != nil {
+		return fmt.Errorf("could not fetch camera activity while filling missing data: %w", err)
+	}
+
+	ts.processCameraFetchSummaries(fetchOutput.CameraSummaries)
+	if err := ts.cameraActivityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, calculateIsFinalized); err != nil {
+		return fmt.Errorf("could not store fetched camera activity while filling missing data: %w", err)
+	}
+	return nil
+}
+
+func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.CameraSummary) {
+	for _, cameraSummary := range summaries {
+		slog.Info("Camera fetch summary",
+			"camera_id", cameraSummary.CameraID,
+			"p2p_id", cameraSummary.P2pID,
+			"successful_fetches", cameraSummary.SuccessfulFetches,
+			"connection_error", cameraSummary.ConnectionError,
+			"fetch_errors_count", len(cameraSummary.FetchErrors),
+		)
+
+		if cameraSummary.ConnectionError != "" {
+			ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusDisconnected)
+			continue
+		}
+		if len(cameraSummary.FetchErrors) > 0 && cameraSummary.SuccessfulFetches == 0 {
+			ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusFetchError)
+			continue
+		}
+
+		ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusConnected)
+
+	}
 }
 
 // TODO: Probably switch to errgroup
@@ -223,12 +312,54 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 
 	cameras, err := ts.GetAllCameras(ctx)
 	if err != nil {
-		return fmt.Errorf("error while fetching camera groupings: %w", err)
+		return fmt.Errorf("error while fetching cameras: %w", err)
 	}
 
-	fetchRequest, err := ts.cameraActivityService.BuildUniformActivityFetchParams(cameras, startDate, endDate, models.AllDetectionTypes, models.AllCrossTypes)
+	fetchRequest, err := ts.BuildUniformActivityFetchParams(cameras, startDate, endDate, models.AllDetectionTypes, models.AllCrossTypes)
 	if err != nil {
 		return fmt.Errorf("error while building uniform activity fetch params: %w", err)
 	}
 	return ts.FillMissingCameraCCActivity(ctx, fetchRequest)
+}
+
+func (ts *TenantService) GetAllCamerasStatus() []camerastatus.CameraStatus {
+	return ts.cameraStatusMap.GetAll()
+}
+
+func (ts *TenantService) BuildUniformActivityFetchParams(
+	cameras []models.Camera,
+	startDate civil.Date,
+	endDate civil.Date,
+	detectionTypes []models.DetectionType,
+	crossTypes []models.CrossType) (ActivityFetchParams, error) {
+	cameraFetchCriterias := make([]CameraFetchCriteria, 0, len(cameras))
+	for _, camera := range cameras {
+		fetchCriterias := make([]FetchCriteria, 0, len(detectionTypes)*len(crossTypes))
+
+		for _, detectionType := range detectionTypes {
+			for _, crossType := range crossTypes {
+				fetchCriterias = append(fetchCriterias, FetchCriteria{
+					StartDate:     startDate,
+					EndDate:       endDate,
+					DetectionType: detectionType,
+					CrossType:     crossType,
+				})
+			}
+		}
+		username, password, err := ts.tenantSecrets.GetCameraCredentials(camera.P2pId)
+		if err != nil {
+			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials for camera %d (p2p_id: %s): %w", camera.ID, camera.P2pId, err)
+		}
+		cameraFetchCriterias = append(cameraFetchCriterias, CameraFetchCriteria{
+			CameraID:         camera.ID,
+			Username:         username,
+			Password:         password,
+			ConnectionConfig: camera.CameraConnectionConfig,
+			FetchCriterias:   fetchCriterias,
+		})
+	}
+
+	return ActivityFetchParams{
+		CameraFetchCriterias: cameraFetchCriterias,
+	}, nil
 }

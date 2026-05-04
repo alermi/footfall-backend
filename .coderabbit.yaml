@@ -1,0 +1,42 @@
+language: en-US
+
+reviews:
+    profile: assertive
+
+    # Summary and Walkthrough settings
+    high_level_summary: true
+    sequence_diagrams: true
+    changed_files_summary: true
+
+    # Exclude auto-generated files, dependencies, and build artifacts to reduce noise
+    path_filters:
+        - "!**/vendor/**"
+        - "!**/coverage/**"
+        - "!**/dist/**"
+        - "!**/build/**"
+
+    path_instructions:
+        - path: "**/*"
+          instructions: |
+              Check for potential performance degradations on code review. Look for inefficient loops, unoptimized database queries, and unnecessary memory allocations.
+              Also check for security vulnerabilities since this is a security-critical app. Specifically look out for SQL injections, exposed sensitive data, potential system crash exploits, and un-sanitized user inputs.
+              Ensure that we are handling all credentials safely.
+
+        - path: "**/*.go"
+          instructions: |
+              # Go-specific guidance:
+              - Ensure errors are properly handled and wrapped where appropriate.
+              - Warn when code is written in a non-idiomatic Go way, suggesting more idiomatic alternatives.
+              - Flag unnecessarily complex code, deeply nested conditionals, or over-engineered abstractions, and suggest simpler, more maintainable alternatives.
+              - Check for potential goroutine leaks, race conditions, and improper use of channels or mutexes.
+              - Do not comment on code formatting, line length, or import ordering (we use gofmt/goimports for this).
+              - Focus on logic, bugs, performance, and security over minor stylistic preferences.
+
+    # Auto-review behavior
+    auto_review:
+        enabled: true
+        drafts: false
+        auto_incremental_review: true
+
+chat:
+    auto_reply: true

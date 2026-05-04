@@ -13,6 +13,32 @@ import (
 	"github.com/google/uuid"
 )
 
+type CameraActivityServiceFactory struct {
+	tenantStore              tenantStore
+	cameraActivityRepository cameraActivityRepository
+	tenantSecretsFactory     storage.TenantSecretsFactory
+}
+
+func NewCameraActivityServiceFactory(
+	tenantStore tenantStore,
+	cameraActivityRepository cameraActivityRepository,
+	tenantSecretsFactory storage.TenantSecretsFactory,
+) *CameraActivityServiceFactory {
+	return &CameraActivityServiceFactory{
+		tenantStore:              tenantStore,
+		cameraActivityRepository: cameraActivityRepository,
+		tenantSecretsFactory:     tenantSecretsFactory,
+	}
+}
+
+func (f *CameraActivityServiceFactory) ForTenant(tenantID uuid.UUID) (*CameraActivityService, error) {
+	secretsStorage, err := f.tenantSecretsFactory.ForTenant(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("error creating tenant secrets storage while building camera activity service: %w", err)
+	}
+	return NewCameraActivityService(tenantID, f.tenantStore, f.cameraActivityRepository, secretsStorage), nil
+}
+
 type tenantSecretsStorage interface {
 	GetCameraCredentials(p2pId string) (string, string, error)
 }
@@ -28,7 +54,7 @@ type cameraActivityRepository interface {
 }
 
 type ActivityFetcher interface {
-	FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) ([]cameraproxy.ActivityFetchResult, error)
+	FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error)
 	CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error
 }
 
@@ -119,9 +145,13 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 	return missingDates, nil
 }
 
-func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetchRequest ActivityFetchParams, activityFetcher ActivityFetcher, dataFinalizer func(civil.Date) bool) error {
+func (am *CameraActivityService) FetchMissingActivity(
+	ctx context.Context,
+	fetchRequest ActivityFetchParams,
+	activityFetcher ActivityFetcher,
+) (cameraproxy.FetchOutput, error) {
 	if len(fetchRequest.CameraFetchCriterias) == 0 {
-		return nil
+		return cameraproxy.FetchOutput{}, nil
 	}
 
 	numCameras := len(fetchRequest.CameraFetchCriterias)
@@ -132,7 +162,7 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 		for _, fetchCriteria := range cameraFetchCriteria.FetchCriterias {
 			missingDates, err := am.findDatesToBeFetched(ctx, cameraFetchCriteria.CameraID, fetchCriteria.StartDate, fetchCriteria.EndDate, fetchCriteria.CrossType, fetchCriteria.DetectionType)
 			if err != nil {
-				return err
+				return cameraproxy.FetchOutput{}, err
 			}
 			if len(missingDates) == 0 {
 				continue
@@ -154,16 +184,23 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 		})
 	}
 	//TODO: Pull out the hard coded options
-	fetchResults, fetchErrors := activityFetcher.FetchActivityData(ctx, cameraproxy.FetchParams{
+	fetchOutput, err := activityFetcher.FetchActivityData(ctx, cameraproxy.FetchParams{
 		CameraFetchGroups:             cameraFetchGroups,
 		NumConcurrentConnectedCameras: 3,
 		NumTriesPerFetch:              3,
 		NumConcurrentFetchesPerCamera: 5,
 		TimeoutPerFetch:               constants.FETCH_CC_TIMEOUT,
 	})
+	return fetchOutput, err
+}
 
-	crossCountEntries := make([]models.CameraDailyCrossCount, 0, len(fetchResults))
-	for _, result := range fetchResults {
+func (am *CameraActivityService) StoreFetchedActivity(
+	ctx context.Context,
+	activities []cameraproxy.ActivityFetchResult,
+	dataFinalizer func(civil.Date) bool,
+) error {
+	crossCountEntries := make([]models.CameraDailyCrossCount, 0, len(activities))
+	for _, result := range activities {
 		crossCountEntries = append(crossCountEntries, models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
 				CameraId:      result.CameraId,
@@ -177,13 +214,9 @@ func (am *CameraActivityService) FillMissingCCActivity(ctx context.Context, fetc
 	}
 
 	if err := am.upsertCameraDailyCrossCounts(ctx, crossCountEntries); err != nil {
-		upsertError := fmt.Errorf("error on upserting activity data: %v", err)
-		return errors.Join(upsertError, fetchErrors)
+		return fmt.Errorf("error on upserting activity data: %v", err)
 	}
-
-	//TODO: Handle error
-	// wg.Wait()
-	return fetchErrors
+	return nil
 }
 
 type CameraFetchCriteria struct {
@@ -202,37 +235,4 @@ type FetchCriteria struct {
 
 type ActivityFetchParams struct {
 	CameraFetchCriterias []CameraFetchCriteria
-}
-
-func (am *CameraActivityService) BuildUniformActivityFetchParams(cameras []models.Camera, startDate civil.Date, endDate civil.Date, detectionTypes []models.DetectionType, crossTypes []models.CrossType) (ActivityFetchParams, error) {
-	cameraFetchCriterias := make([]CameraFetchCriteria, 0, len(cameras))
-	for _, camera := range cameras {
-		fetchCriterias := make([]FetchCriteria, 0, len(detectionTypes)*len(crossTypes))
-
-		for _, detectionType := range detectionTypes {
-			for _, crossType := range crossTypes {
-				fetchCriterias = append(fetchCriterias, FetchCriteria{
-					StartDate:     startDate,
-					EndDate:       endDate,
-					DetectionType: detectionType,
-					CrossType:     crossType,
-				})
-			}
-		}
-		username, password, err := am.tenantSecrets.GetCameraCredentials(camera.P2pId)
-		if err != nil {
-			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials: %w", err)
-		}
-		cameraFetchCriterias = append(cameraFetchCriterias, CameraFetchCriteria{
-			CameraID:         camera.ID,
-			Username:         username,
-			Password:         password,
-			ConnectionConfig: camera.CameraConnectionConfig,
-			FetchCriterias:   fetchCriterias,
-		})
-	}
-
-	return ActivityFetchParams{
-		CameraFetchCriterias: cameraFetchCriterias,
-	}, nil
 }

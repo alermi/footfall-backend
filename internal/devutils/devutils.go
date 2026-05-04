@@ -18,15 +18,15 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		return fmt.Errorf("failed to load test config: %v", err)
 	}
 
-	tenant1, err := tenantManagementService.InitializeTenant(ctx, "Tenant 1")
+	tenant1, err := tenantManagementService.CreateTenant(ctx, "Tenant 1")
 
 	if err != nil {
-		return fmt.Errorf("error on initialize tenant 1: %v", err)
+		return fmt.Errorf("error creating tenant 1: %v", err)
 	}
 
-	tenant2, err := tenantManagementService.InitializeTenant(ctx, "Tenant 2")
+	tenant2, err := tenantManagementService.CreateTenant(ctx, "Tenant 2")
 	if err != nil {
-		return fmt.Errorf("error on initialize tenant 2: %v", err)
+		return fmt.Errorf("error creating tenant 2: %v", err)
 	}
 
 	tenantId1 := tenant1.ID

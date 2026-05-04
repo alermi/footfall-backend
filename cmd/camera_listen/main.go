@@ -4,6 +4,7 @@ import (
 	"context"
 	"go-listen/internal/auth"
 	"go-listen/internal/cameraproxy"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
 	"go-listen/internal/httpserver"
 	"go-listen/internal/scheduler"
@@ -57,8 +58,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	activityFetcher := &cameraproxy.SubprocessFetcher{}
-
 	tenantManagementSchemaName := constants.BASE_SCHEMA_NAME
 
 	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
@@ -73,6 +72,8 @@ func main() {
 	}
 	defer storageLayer.Close()
 
+	cameraProxy := &cameraproxy.CameraSubprocessProxy{}
+
 	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
 		AuthService:                authService,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
@@ -82,20 +83,45 @@ func main() {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		BaseStore:                  storageLayer.BaseStore,
-		ActivityFetcher:            activityFetcher,
+		ActivityFetcher:            cameraProxy,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
 
+	allTenants, err := serviceLayer.TenantManagementService.GetAllTenants(ctx)
+	if err != nil {
+		slog.Error("Error while retrieving tenants on initialization", "error", err)
+		os.Exit(1)
+	}
+	for _, tenant := range allTenants {
+		tenantService, err := serviceLayer.TenantServiceFactory.ForTenant(tenant.ID)
+		if err != nil {
+			slog.Error("Error while getting tenant service at initialization", "error", err)
+			os.Exit(1)
+		}
+		if err = tenantService.Initialize(ctx); err != nil {
+			slog.Error("Error while initializing tenant service", "error", err)
+			os.Exit(1)
+		}
+	}
+
 	go scheduler.StartDataFetchSchedule(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory)
 
-	mux := httpserver.NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, appConfig.AllowedOrigins)
+	mux := httpserver.NewServer(
+		authService,
+		serviceLayer.TenantManagementService,
+		serviceLayer.TenantServiceFactory,
+		serviceLayer.CameraActivityServiceFactory,
+		appConfig.AllowedOrigins,
+	)
 	slog.Info("Listening on port 3001")
 	err = http.ListenAndServe(":3001", mux)
 	if err != nil {
 		slog.Error("Error on server listen", "error", err)
+		os.Exit(1)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 )
 
 func TestCheckCameraConnection_ErrorDoesNotLeakCredentials(t *testing.T) {
-	sf := &SubprocessFetcher{}
+	sf := &CameraSubprocessProxy{}
 	credentials := models.CameraCredentials{
 		Username: "sensitive_user_12345",
 		Password: "sensitive_pass_67890",

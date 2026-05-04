@@ -43,7 +43,7 @@ func initSDK() (*rssdkwrapper.SDKAdapter, func()) {
 	}
 }
 
-func newActivityFetcher(deviceCommunicator *rssdkwrapper.SDKAdapter) *cameraproxy.ActivityFetcher {
+func newActivityFetcher(deviceCommunicator *rssdkwrapper.SDKAdapter) *cameraproxy.CameraProxy {
 	return cameraproxy.NewActivityFetcher(func(ctx context.Context, config models.CameraConnectionConfig) (cameraproxy.CameraActivityClient, error) {
 		return cameraclient.NewCameraClient(ctx, deviceCommunicator, config)
 	})
@@ -71,11 +71,8 @@ func runFetch() {
 	ctx := context.Background()
 	results, err := af.FetchActivityData(ctx, fetchParams)
 	if err != nil {
-		if len(results) == 0 {
-			fmt.Fprintf(os.Stderr, "error on fetching data: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Fprintf(os.Stderr, "partial error on fetching data: %v\n", err)
+		fmt.Fprintf(os.Stderr, "error on fetching data: %v\n", err)
+		os.Exit(1)
 	}
 
 	outFile, err := os.Create(outputPath)

@@ -121,23 +121,27 @@ func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (string, s
 	}
 	return "", "", errors.New("credentials not found")
 }
-func (m *mockTenantSecretsStorage) SetCameraCredentials(p2pId, username, password string) {
+func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
 	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
+	return nil
 }
-
+func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
+	delete(m.credentials, p2pId)
+	return nil
+}
 func TestFetchingAllDetectionTypes(t *testing.T) {
 	testConfig, err := config.LoadTestConfig()
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
-	activityFetcher := &cameraproxy.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 15}
 	ctx := context.Background()
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
+	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testCameraId := uint(1)
@@ -153,13 +157,18 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 		},
 	}
 
-	fetchRequest, err := activityService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, models.AllDetectionTypes, models.AllCrossTypes)
+	tenantService := TenantService{tenantSecrets: mockSecretsStore}
+	fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, models.AllDetectionTypes, models.AllCrossTypes)
 	if err != nil {
 		t.Fatalf("could not build uniform activity fetch params: %v", err)
 	}
-	err = activityService.FillMissingCCActivity(ctx, fetchRequest, activityFetcher, func(date civil.Date) bool { return false })
+	fetchOutput, err := activityService.FetchMissingActivity(ctx, fetchRequest, activityFetcher)
 	if err != nil {
-		t.Fatalf("could not fill missing activity: %v", err)
+		t.Fatalf("could not fetch missing activity: %v", err)
+	}
+
+	if err = activityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, func(date civil.Date) bool { return false }); err != nil {
+		t.Fatalf("could not store activity data: %v", err)
 	}
 
 	numDays := endDate.DaysSince(startDate)
@@ -220,14 +229,14 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
-	activityFetcher := &cameraproxy.SubprocessFetcher{}
+	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	ctx := context.Background()
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	mockSecretsStore.SetCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
+	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testDetectionType := models.DetectionTypePerson
@@ -244,13 +253,18 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		},
 	}
 
-	fetchRequest, err := activityService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
+	tenantService := TenantService{tenantSecrets: mockSecretsStore}
+	fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
 	if err != nil {
 		t.Fatalf("could not build uniform activity fetch params: %v", err)
 	}
-	err = activityService.FillMissingCCActivity(ctx, fetchRequest, activityFetcher, func(date civil.Date) bool { return false })
+	fetchOutput, err := activityService.FetchMissingActivity(ctx, fetchRequest, activityFetcher)
 	if err != nil {
-		t.Fatalf("could not fill missing activity: %v", err)
+		t.Fatalf("could not fetch missing activity: %v", err)
+	}
+
+	if err = activityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, func(date civil.Date) bool { return false }); err != nil {
+		t.Fatalf("could not store activity data: %v", err)
 	}
 
 	numDays := endDate.DaysSince(startDate)
@@ -376,7 +390,7 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
 	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	mockSecretsStore.SetCameraCredentials(cameraConfig.P2pId, "u", "p")
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, "u", "p")
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
@@ -388,13 +402,20 @@ func TestFetchWithEOFRetry(t *testing.T) {
 		failOn: civil.Date{Year: 2025, Month: 9, Day: 7},
 	}
 	activityFetcher := cameraproxy.NewActivityFetcher(clientFactory.NewCameraClient)
-	fetchRequest, err := activityService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
+	tenantService := TenantService{tenantSecrets: mockSecretsStore}
+	fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
 	if err != nil {
 		t.Fatalf("could not build uniform activity fetch params: %v", err)
 	}
-	if err := activityService.FillMissingCCActivity(ctx, fetchRequest, activityFetcher, func(date civil.Date) bool { return false }); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	fetchOutput, err := activityService.FetchMissingActivity(ctx, fetchRequest, activityFetcher)
+	if err != nil {
+		t.Fatalf("could not fetch missing activity: %v", err)
 	}
+
+	if err = activityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, func(date civil.Date) bool { return false }); err != nil {
+		t.Fatalf("could not store activity data: %v", err)
+	}
+
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * 2
 	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
@@ -462,7 +483,7 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
 	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	mockSecretsStore.SetCameraCredentials(cameraConfig.P2pId, "u", "p")
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, "u", "p")
 	testDetectionType := models.DetectionTypePerson
 	testCameraId := uint(1)
 	camera := models.Camera{
@@ -503,13 +524,20 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 		return date.Compare(civil.Date{Year: 2025, Month: 9, Day: 2}) == 0
 	}
 	// Validate that on fetch, only empty and non finalized counts are fetched and stored
-	fetchRequest, err := activityService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
+	tenantService := TenantService{tenantSecrets: mockSecretsStore}
+	fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{camera}, startDate, endDate, []models.DetectionType{testDetectionType}, models.AllCrossTypes)
 	if err != nil {
 		t.Fatalf("could not build uniform activity fetch params: %v", err)
 	}
-	if err := activityService.FillMissingCCActivity(ctx, fetchRequest, activityFetcher, finalizer); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	fetchOutput, err := activityService.FetchMissingActivity(ctx, fetchRequest, activityFetcher)
+	if err != nil {
+		t.Fatalf("could not fetch missing activity: %v", err)
 	}
+
+	if err = activityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, finalizer); err != nil {
+		t.Fatalf("could not store activity data: %v", err)
+	}
+
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * 2
 	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()

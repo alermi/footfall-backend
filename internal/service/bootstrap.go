@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"go-listen/internal/auth"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/storage"
 )
 
@@ -16,22 +17,43 @@ type ServiceDependencies struct {
 	SecretsStorage             *storage.SecretsStorage
 	ActivityFetcher            ActivityFetcher
 	AuthService                auth.AuthService
+	CameraStatusMapProvider    CameraStatusMapProvider
 }
 
 type ServiceLayer struct {
-	TenantServiceFactory    *TenantServiceFactory
-	TenantManagementService *TenantManagementService
+	TenantServiceFactory         *TenantServiceFactory
+	TenantManagementService      *TenantManagementService
+	CameraActivityServiceFactory *CameraActivityServiceFactory
 }
 
 func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
-	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository, deps.TenantManagementStore, deps.SecretsStorage, deps.SchemaManager, deps.TenantRepository, deps.TenantStore, deps.BaseStore, deps.AuthService)
+	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository,
+		deps.TenantManagementStore,
+		deps.SecretsStorage,
+		deps.SchemaManager,
+		deps.TenantRepository,
+		deps.TenantStore,
+		deps.BaseStore,
+		deps.AuthService,
+	)
 	tenantSecretsFactory, err := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
 	if err != nil {
 		return ServiceLayer{}, err
 	}
-	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository, deps.TenantStore, tenantSecretsFactory, deps.ActivityFetcher)
+	cameraActivityServiceFactory := NewCameraActivityServiceFactory(deps.TenantStore, deps.TenantRepository, tenantSecretsFactory)
+	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository,
+		deps.TenantStore,
+		tenantSecretsFactory,
+		deps.ActivityFetcher,
+		deps.CameraStatusMapProvider,
+		cameraActivityServiceFactory,
+	)
 
-	return ServiceLayer{TenantServiceFactory: tenantServiceFactory, TenantManagementService: tenantManagementService}, nil
+	return ServiceLayer{
+		TenantServiceFactory:         tenantServiceFactory,
+		TenantManagementService:      tenantManagementService,
+		CameraActivityServiceFactory: cameraActivityServiceFactory,
+	}, nil
 }
 
 func InitializeTestTenantManagementSchema(ctx context.Context) error {
@@ -51,10 +73,11 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
 		ActivityFetcher:            nil,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
 	})
 	if err != nil {
 		return err
 	}
 
-	return testServiceLayer.TenantManagementService.InitializeTenantManagementSchema(ctx)
+	return testServiceLayer.TenantManagementService.CreateTenantManagementSchema(ctx)
 }

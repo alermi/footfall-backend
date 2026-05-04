@@ -18,22 +18,22 @@ import (
 
 const workerBinaryPath = "/app/camera_proxy_worker"
 
-type SubprocessFetcher struct{}
+type CameraSubprocessProxy struct{}
 
 type CheckConnectionParams struct {
 	Credentials      models.CameraCredentials      `json:"credentials"`
 	ConnectionConfig models.CameraConnectionConfig `json:"connection_config"`
 }
 
-func (sf *SubprocessFetcher) FetchActivityData(ctx context.Context, fetchParams FetchParams) ([]ActivityFetchResult, error) {
+func (sf *CameraSubprocessProxy) FetchActivityData(ctx context.Context, fetchParams FetchParams) (FetchOutput, error) {
 	inputJSON, err := json.Marshal(fetchParams)
 	if err != nil {
-		return nil, fmt.Errorf("marshal fetch params: %w", err)
+		return FetchOutput{}, fmt.Errorf("marshal fetch params: %w", err)
 	}
 
 	outFile, err := os.CreateTemp("", "fetcher-output-*.json")
 	if err != nil {
-		return nil, fmt.Errorf("create temp output file: %w", err)
+		return FetchOutput{}, fmt.Errorf("create temp output file: %w", err)
 	}
 	outPath := outFile.Name()
 	outFile.Close()
@@ -45,24 +45,24 @@ func (sf *SubprocessFetcher) FetchActivityData(ctx context.Context, fetchParams 
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("fetcher process failed: %w", err)
+		return FetchOutput{}, fmt.Errorf("fetcher process failed: %w", err)
 	}
 
 	resultJSON, err := os.ReadFile(outPath)
 	if err != nil {
-		return nil, fmt.Errorf("read fetcher output file: %w", err)
+		return FetchOutput{}, fmt.Errorf("read fetcher output file: %w", err)
 	}
 
-	var output []ActivityFetchResult
+	var output FetchOutput
 	if err := json.Unmarshal(resultJSON, &output); err != nil {
-		return nil, fmt.Errorf("decode fetcher output: %w", err)
+		return FetchOutput{}, fmt.Errorf("decode fetcher output: %w", err)
 	}
 
 	slog.Info("Successful FetchActivityData")
 	return output, nil
 }
 
-func (sf *SubprocessFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
+func (sf *CameraSubprocessProxy) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
 	inputJSON, err := json.Marshal(CheckConnectionParams{
 		Credentials:      credentials,
 		ConnectionConfig: config,
@@ -117,25 +117,46 @@ type FetchParams struct {
 	TimeoutPerFetch               time.Duration
 }
 
+type FetchOutput struct {
+	ActivityFetchResults []ActivityFetchResult
+	CameraSummaries      []CameraSummary
+}
+
+type CameraSummary struct {
+	CameraID          uint
+	P2pID             string
+	ConnectionError   string
+	FetchErrors       []string
+	SuccessfulFetches int
+}
 type ActivityFetchResult struct {
 	models.CameraDailyCrossCountKey
 	HourlyData []int32
 }
 
-type activityFetchResponse struct {
-	result ActivityFetchResult
-	err    error
+type fetchedActivity struct {
+	date          civil.Date
+	crossType     models.CrossType
+	detectionType models.DetectionType
+	hourlyData    []int32
+}
+type cameraFetchResult struct {
+	cameraID        uint
+	p2pID           string
+	results         []fetchedActivity
+	connectionError error
+	fetchErrors     []error
 }
 
-type ActivityFetcher struct {
+type CameraProxy struct {
 	newCameraClient CameraClientProvider
 }
 
-func NewActivityFetcher(newCameraClient CameraClientProvider) *ActivityFetcher {
-	return &ActivityFetcher{newCameraClient: newCameraClient}
+func NewActivityFetcher(newCameraClient CameraClientProvider) *CameraProxy {
+	return &CameraProxy{newCameraClient: newCameraClient}
 }
 
-func (af *ActivityFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
+func (af *CameraProxy) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
 	cameraClient, err := af.newCameraClient(ctx, config)
 	if err != nil {
 		return fmt.Errorf("error while creating a new camera client: %w", err)
@@ -160,20 +181,21 @@ func (af *ActivityFetcher) CheckCameraConnection(ctx context.Context, credential
 }
 
 // FetchActivityData orchestrates fetching activity data from multiple cameras.
-func (af *ActivityFetcher) FetchActivityData(ctx context.Context, fetchParams FetchParams) ([]ActivityFetchResult, error) {
+func (af *CameraProxy) FetchActivityData(ctx context.Context, fetchParams FetchParams) (FetchOutput, error) {
 	//TODO: Validate other parameters
 	if fetchParams.NumConcurrentConnectedCameras < 1 {
-		return nil, errors.New("number of concurrent fetches must not be less than 1")
+		return FetchOutput{}, errors.New("number of concurrent fetches must not be less than 1")
 	}
 	if fetchParams.NumTriesPerFetch < 1 {
-		return nil, errors.New("number of tries per fetch must not be less than 1")
+		return FetchOutput{}, errors.New("number of tries per fetch must not be less than 1")
 	}
 	if fetchParams.NumConcurrentFetchesPerCamera < 1 {
-		return nil, errors.New("number of concurrent fetches per camera must not be less than 1")
+		return FetchOutput{}, errors.New("number of concurrent fetches per camera must not be less than 1")
 	}
 
-	if len(fetchParams.CameraFetchGroups) == 0 {
-		return []ActivityFetchResult{}, nil
+	numCameras := len(fetchParams.CameraFetchGroups)
+	if numCameras == 0 {
+		return FetchOutput{}, nil
 	}
 
 	totalFetchNum := 0
@@ -183,53 +205,87 @@ func (af *ActivityFetcher) FetchActivityData(ctx context.Context, fetchParams Fe
 		}
 	}
 
-	responseChan := make(chan activityFetchResponse, fetchParams.NumConcurrentConnectedCameras)
-
+	// responseChan := make(chan cameraFetchResult, numCameras)
+	fetchResults := make([]cameraFetchResult, numCameras)
 	rateLimiterSemaphore := make(chan struct{}, fetchParams.NumConcurrentConnectedCameras)
 	var wg sync.WaitGroup
 	startTime := time.Now()
 
-	go func() {
-		for _, currCameraFetchGroup := range fetchParams.CameraFetchGroups {
-			wg.Add(1)
-			rateLimiterSemaphore <- struct{}{}
-			go func(cameraFetchGroup CameraFetchGroup) {
-				defer wg.Done()
-				defer func() { <-rateLimiterSemaphore }()
-				af.fetchSingleCameraActivityData(ctx, cameraFetchGroup, fetchParams.NumConcurrentFetchesPerCamera, fetchParams.NumTriesPerFetch, fetchParams.TimeoutPerFetch, responseChan)
-			}(currCameraFetchGroup)
+	for i, currCameraFetchGroup := range fetchParams.CameraFetchGroups {
+		wg.Add(1)
+		rateLimiterSemaphore <- struct{}{}
+		go func(cameraFetchGroup CameraFetchGroup, i int) {
+			defer wg.Done()
+			defer func() { <-rateLimiterSemaphore }()
+			fetchResults[i] = af.fetchSingleCameraActivityData(ctx,
+				cameraFetchGroup,
+				fetchParams.NumConcurrentFetchesPerCamera,
+				fetchParams.NumTriesPerFetch,
+				fetchParams.TimeoutPerFetch)
+		}(currCameraFetchGroup, i)
 
+	}
+	wg.Wait()
+
+	transformedResults := make([]ActivityFetchResult, 0, totalFetchNum)
+	cameraSummaries := make([]CameraSummary, 0, numCameras)
+
+	for _, res := range fetchResults {
+		var connErrStr string
+		if res.connectionError != nil {
+			connErrStr = res.connectionError.Error()
 		}
-		wg.Wait()
-		close(responseChan)
-	}()
-	var fetchErrors []error
-	fetchResults := make([]ActivityFetchResult, 0, totalFetchNum)
-	for res := range responseChan {
-		if res.err != nil {
-			fetchErrors = append(fetchErrors, res.err)
-			continue
+
+		var fetchErrStrs []string
+		if len(res.fetchErrors) > 0 {
+			fetchErrStrs = make([]string, len(res.fetchErrors))
+			for i, err := range res.fetchErrors {
+				fetchErrStrs[i] = err.Error()
+			}
 		}
-		fetchResults = append(fetchResults, res.result)
+
+		cameraSummaries = append(cameraSummaries, CameraSummary{
+			CameraID:          res.cameraID,
+			P2pID:             res.p2pID,
+			ConnectionError:   connErrStr,
+			FetchErrors:       fetchErrStrs,
+			SuccessfulFetches: len(res.results),
+		})
+		for _, result := range res.results {
+			transformedResults = append(transformedResults, ActivityFetchResult{
+				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+					CameraId:      res.cameraID,
+					Date:          result.date,
+					DetectionType: result.detectionType,
+					CrossType:     result.crossType,
+				},
+				HourlyData: result.hourlyData,
+			})
+		}
 	}
 	endTime := time.Now()
 	slog.Debug("Time taken to fetch data", "duration_seconds", endTime.Sub(startTime).Seconds())
 
-	return fetchResults, errors.Join(fetchErrors...)
+	return FetchOutput{
+		ActivityFetchResults: transformedResults,
+		CameraSummaries:      cameraSummaries,
+	}, nil
 }
 
-func (af *ActivityFetcher) fetchSingleCameraActivityData(ctx context.Context,
+func (af *CameraProxy) fetchSingleCameraActivityData(ctx context.Context,
 	cameraFetchGroup CameraFetchGroup,
 	NumConcurrentFetchesPerCamera int,
 	numTriesPerFetch int,
 	timeoutPerFetch time.Duration,
-	responseChan chan activityFetchResponse) {
+) cameraFetchResult {
 
 	//TODO: Maybe reuse the same created device between different cameras instead of creating a new one each time
 	cameraClient, err := af.newCameraClient(ctx, cameraFetchGroup.ConnectionConfig)
 	if err != nil {
-		responseChan <- activityFetchResponse{err: err}
-		return
+		return cameraFetchResult{
+			cameraID:        cameraFetchGroup.CameraID,
+			connectionError: err,
+		}
 	}
 	defer func() {
 		if err := cameraClient.DestroyDevice(ctx); err != nil {
@@ -239,48 +295,61 @@ func (af *ActivityFetcher) fetchSingleCameraActivityData(ctx context.Context,
 
 	if err := cameraClient.Connect(ctx, cameraFetchGroup.Username, cameraFetchGroup.Password); err != nil {
 		slog.Error("Error on camera connect", "error", err, "camera_id", cameraFetchGroup.CameraID, "camera_p2p_id", cameraFetchGroup.ConnectionConfig.P2pId)
-		//TODO: Handle
-		//TODO: Separate destroy device from disconnect and call destroy. Or else, we will never destroy devices that fail to connect
-		cameraClient.Disconnect(ctx)
-		responseChan <- activityFetchResponse{err: err}
-		return
+		return cameraFetchResult{
+			cameraID:        cameraFetchGroup.CameraID,
+			connectionError: err,
+		}
 	}
 	defer cameraClient.Disconnect(ctx)
 
+	numFetch := 0
+	for _, fetchGroup := range cameraFetchGroup.FetchGroups {
+		numFetch += len(fetchGroup.Dates)
+	}
+
 	rateLimiterSemaphore := make(chan struct{}, NumConcurrentFetchesPerCamera)
 	var wg sync.WaitGroup
-
+	activities := make([]fetchedActivity, 0, numFetch)
+	fetchResponsesMutex := sync.Mutex{}
+	var fetchErrors []error
+	fetchErrorMutex := sync.Mutex{}
 	for _, fetchGroup := range cameraFetchGroup.FetchGroups {
 		for _, date := range fetchGroup.Dates {
 			wg.Add(1)
 			rateLimiterSemaphore <- struct{}{}
-			go func(cameraID uint, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, cameraClient CameraActivityClient) {
+			go func(date civil.Date, detectionType models.DetectionType, crossType models.CrossType, cameraClient CameraActivityClient) {
 				defer wg.Done()
 				defer func() { <-rateLimiterSemaphore }()
 				val, err := fetchWithRetry(ctx, cameraClient, date, detectionType, crossType, numTriesPerFetch, timeoutPerFetch)
 				if err != nil {
-					responseChan <- activityFetchResponse{err: err}
+					fetchErrorMutex.Lock()
+					fetchErrors = append(fetchErrors, err)
+					fetchErrorMutex.Unlock()
 					return
 				}
-				//TODO: Validate the inputs including the array length
-				responseChan <- activityFetchResponse{
-					result: ActivityFetchResult{
-						CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-							CameraId:      cameraID,
-							Date:          date,
-							CrossType:     crossType,
-							DetectionType: detectionType,
-						},
-						HourlyData: val,
+				// TODO: Validate the inputs including the array length
+				fetchResponsesMutex.Lock()
+				activities = append(activities,
+					fetchedActivity{
+						date:          date,
+						detectionType: detectionType,
+						crossType:     crossType,
+						hourlyData:    val,
 					},
-					err: nil,
-				}
+				)
+				fetchResponsesMutex.Unlock()
 
-			}(cameraFetchGroup.CameraID, date, fetchGroup.DetectionType, fetchGroup.CrossType, cameraClient)
+			}(date, fetchGroup.DetectionType, fetchGroup.CrossType, cameraClient)
 		}
 	}
 	wg.Wait()
-	return
+
+	return cameraFetchResult{
+		cameraID:    cameraFetchGroup.CameraID,
+		p2pID:       cameraFetchGroup.ConnectionConfig.P2pId,
+		results:     activities,
+		fetchErrors: fetchErrors,
+	}
 }
 
 func fetchWithRetry(

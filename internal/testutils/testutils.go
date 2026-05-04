@@ -3,6 +3,7 @@ package testutils
 import (
 	"context"
 	"go-listen/internal/auth"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
@@ -34,6 +35,7 @@ func ClearTestStorage(ctx context.Context) error {
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
 		ActivityFetcher:            nil,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
 	})
 	if err != nil {
 		return err

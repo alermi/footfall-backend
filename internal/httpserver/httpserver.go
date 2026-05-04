@@ -6,7 +6,13 @@ import (
 	"net/http"
 )
 
-func NewServer(authService auth.AuthService, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, allowedOrigins []string) http.Handler {
+func NewServer(
+	authService auth.AuthService,
+	tenantManagementService *service.TenantManagementService,
+	tenantServiceFactory *service.TenantServiceFactory,
+	cameraActivityServiceFactory *service.CameraActivityServiceFactory,
+	allowedOrigins []string,
+) http.Handler {
 	corsMiddleware := createCORSMiddleware(allowedOrigins)
 	headerAuthorizationMiddleware := WithHeaderAuthorization(authService)
 	recoverMiddleware := createRecoverMiddleware()
@@ -17,7 +23,7 @@ func NewServer(authService auth.AuthService, tenantManagementService *service.Te
 	mux.HandleFunc("GET "+ROUTE_HEALTH, healthCheckHandler)
 
 	authenticatedMux := http.NewServeMux()
-	addRoutes(authenticatedMux, tenantManagementService, tenantServiceFactory)
+	addRoutes(authenticatedMux, tenantManagementService, tenantServiceFactory, cameraActivityServiceFactory)
 
 	var authenticatedHandler http.Handler = authenticatedMux
 	authenticatedHandler = userInformationMiddleware(authenticatedHandler)

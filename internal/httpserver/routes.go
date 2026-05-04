@@ -2,7 +2,6 @@ package httpserver
 
 import (
 	"encoding/json"
-	"fmt"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"log/slog"
@@ -19,6 +18,7 @@ const (
 	ROUTE_HEALTH                         = "/health"
 	ROUTE_TENANTS_BY_CLERK_ORG           = "/tenants/by-clerk-org"
 	ROUTE_CAMERAS                        = "/cameras"
+	ROUTE_CAMERAS_STATUS                 = "/cameras/status"
 	ROUTE_CAMERA_GROUPINGS               = "/camera-groupings"
 	ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY = "/camera-groupings/daily-activity"
 	ROUTE_TENANTS                        = "/tenants"
@@ -29,7 +29,7 @@ const (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
+func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, cameraActivityServiceFactory *service.CameraActivityServiceFactory) {
 	systemAdminMiddleware := WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(tenantManagementService)
 	tenantIDForClerkOrgCreationMiddleware := WithTenantIDForClerkOrgCreation(tenantManagementService)
@@ -37,6 +37,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	// Tenant specific routes
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+ROUTE_CAMERAS_STATUS, tenantIDMiddleware(getCamerasStatusHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_FETCH_MISSING_CC_ACTIVITY, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
@@ -499,7 +500,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 		}
 
 		//TODO: Decouple storage and secrets storage
-		tenant, err := tenantManagementService.InitializeTenant(r.Context(), tenantReq.Name)
+		tenant, err := tenantManagementService.CreateTenant(r.Context(), tenantReq.Name)
 		if err != nil {
 			slog.Error("Error creating tenant", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create tenant")
@@ -604,6 +605,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			WriteHTTPError(w, http.StatusInternalServerError, "could not find camera")
 			return
 		}
+
 		fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{*camera}, startDate, endDate, []models.DetectionType{fetchReq.DetectionType}, models.AllCrossTypes)
 		if err != nil {
 			slog.Error("Error building uniform activity fetch params", "error", err)
@@ -711,8 +713,47 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 			WriteHTTPError(w, http.StatusInternalServerError, "Failed to create the organization.")
 			return
 		}
+		resp := map[string]string{
+			"message":      "Organization created successfully",
+			"clerk_org_id": clerkOrgID,
+		}
+		body, err := json.Marshal(resp)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "Failed to encode response.")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(fmt.Sprintf(`{"message": "Organization created successfully", "clerk_org_id": "%s"}`, clerkOrgID)))
+		if _, err := w.Write(body); err != nil {
+			slog.Error("Error writing response body", "error", err)
+		}
+	}
+}
+
+func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := GetTenantIDFromRequestContext(r)
+		if err != nil {
+			slog.Warn("getCamerasStatusHandler was called but tenant id could not be fetched", "error", err)
+			WriteHTTPUnauthorizedError(w)
+			return
+		}
+		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		if err != nil {
+			slog.Error("Error building tenant service", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
+			return
+		}
+
+		cameraStatuses := tenantService.GetAllCamerasStatus()
+		body, err := json.Marshal(cameraStatuses)
+		if err != nil {
+			slog.Error("Error while marshaling camera status map", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not parse camera status")
+			return
+		}
+
+		WriteHTTPResponse(w, body, http.StatusOK)
 	}
 }

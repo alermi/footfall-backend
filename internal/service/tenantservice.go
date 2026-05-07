@@ -322,7 +322,7 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	return ts.FillMissingCameraCCActivity(ctx, fetchRequest)
 }
 
-func (ts *TenantService) GetAllCamerasStatus() []camerastatus.CameraStatus {
+func (ts *TenantService) GetAllCamerasStatus() map[uint]camerastatus.CameraStatus {
 	return ts.cameraStatusMap.GetAll()
 }
 

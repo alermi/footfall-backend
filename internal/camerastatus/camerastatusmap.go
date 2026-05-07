@@ -1,6 +1,9 @@
 package camerastatus
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
 	"sync"
 	"time"
 )
@@ -16,6 +19,35 @@ const (
 	StatusUnknown
 	StatusIdle
 )
+
+func (s State) name() (string, error) {
+	switch s {
+	case StatusDisconnected:
+		return "disconnected", nil
+	case StatusConnected:
+		return "connected", nil
+	case StatusFetchError:
+		return "fetch_error", nil
+	case StatusUnknown:
+		return "unknown", nil
+	case StatusIdle:
+		return "idle", nil
+	default:
+		return fmt.Sprintf("State(%d)", int(s)), fmt.Errorf("tried to convert undefined state into string: %d", int(s))
+	}
+}
+func (s State) String() string {
+	name, _ := s.name()
+	return name
+}
+
+func (s State) MarshalJSON() ([]byte, error) {
+	val, err := s.name()
+	if err != nil {
+		return nil, fmt.Errorf("unknown state: %w", err)
+	}
+	return json.Marshal(val)
+}
 
 type CameraStatus struct {
 	CameraID    uint
@@ -72,13 +104,14 @@ func checkIdle(status CameraStatus) CameraStatus {
 	return status
 }
 
-func (c *CameraStatusMap) GetAll() []CameraStatus {
+func (c *CameraStatusMap) GetAll() map[uint]CameraStatus {
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	cameraStatuses := make([]CameraStatus, 0, len(c.statusMap))
-	for _, status := range c.statusMap {
-		status = checkIdle(status)
-		cameraStatuses = append(cameraStatuses, status)
+	cameraStatuses := maps.Clone(c.statusMap)
+	c.mu.RUnlock()
+	for id, status := range cameraStatuses {
+		if newStatus := checkIdle(status); newStatus != status {
+			cameraStatuses[id] = newStatus
+		}
 	}
 	return cameraStatuses
 }

@@ -190,7 +190,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 }
 
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingID uint) error {
-	comp := compensator.NewCompensator(2)
+	comp := compensator.NewCompensator(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -231,6 +231,47 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 		//TODO: Make this take in a context
 		return ts.tenantSecrets.DeleteCameraCredentials(config.P2pId)
 	})
+
+	comp.SetSuccess()
+	return nil
+}
+
+func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error {
+	comp := compensator.NewCompensator(2)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	camera, err := ts.GetCameraById(ctx, cameraID)
+	if err != nil {
+		return fmt.Errorf("error getting camera while removing: %w", err)
+	}
+
+	credentials, err := ts.tenantSecrets.GetCameraCredentials(camera.P2pId)
+	if err != nil {
+		return fmt.Errorf("error getting camera credentials while removing: %w", err)
+	}
+
+	if err := ts.tenantSecrets.DeleteCameraCredentials(camera.P2pId); err != nil {
+		return fmt.Errorf("error while removing camera credentials: %w", err)
+	}
+
+	comp.AddRollback(func(ctx context.Context) error {
+		return ts.tenantSecrets.StoreCameraCredentials(camera.P2pId, credentials.Username, credentials.Password)
+	})
+
+	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		return ts.tenantRepository.DeleteCamera(tx, cameraID)
+	}); err != nil {
+		return fmt.Errorf("error while deleting camera record: %w", err)
+	}
+	comp.AddRollback(func(ctx context.Context) error {
+		return nil // TODO: Will require handling the camera activity cascade delete
+	})
+
+	ts.cameraStatusMap.Remove(cameraID)
 
 	comp.SetSuccess()
 	return nil
@@ -346,14 +387,14 @@ func (ts *TenantService) BuildUniformActivityFetchParams(
 				})
 			}
 		}
-		username, password, err := ts.tenantSecrets.GetCameraCredentials(camera.P2pId)
+		credentials, err := ts.tenantSecrets.GetCameraCredentials(camera.P2pId)
 		if err != nil {
 			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials for camera %d (p2p_id: %s): %w", camera.ID, camera.P2pId, err)
 		}
 		cameraFetchCriterias = append(cameraFetchCriterias, CameraFetchCriteria{
 			CameraID:         camera.ID,
-			Username:         username,
-			Password:         password,
+			Username:         credentials.Username,
+			Password:         credentials.Password,
 			ConnectionConfig: camera.CameraConnectionConfig,
 			FetchCriterias:   fetchCriterias,
 		})

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"go-listen/internal/models"
 
 	"github.com/google/uuid"
 )
@@ -10,7 +11,7 @@ const CameraCredentialsFolderPath = "/cameraCredentials/"
 
 type TenantSecrets interface {
 	StoreCameraCredentials(p2pId, username, password string) error
-	GetCameraCredentials(p2pId string) (string, string, error)
+	GetCameraCredentials(p2pId string) (models.CameraCredentials, error)
 	DeleteCameraCredentials(p2pId string) error
 }
 
@@ -80,20 +81,23 @@ func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId, username, password 
 	return nil
 }
 
-func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
+func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (models.CameraCredentials, error) {
 	if p2pId == "" {
-		return "", "", errors.New("p2pId is required")
+		return models.CameraCredentials{}, errors.New("p2pId is required")
 	}
 	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
 	username, err := s.secretsStorage.getSecret("username", path+p2pId)
 	if err != nil {
-		return "", "", err
+		return models.CameraCredentials{}, err
 	}
 	password, err := s.secretsStorage.getSecret("password", path+p2pId)
 	if err != nil {
-		return "", "", err
+		return models.CameraCredentials{}, err
 	}
-	return username, password, nil
+	return models.CameraCredentials{
+		Username: username,
+		Password: password,
+	}, nil
 }
 
 func (s *TenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {

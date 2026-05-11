@@ -115,11 +115,11 @@ func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
 	}
 }
 
-func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (string, string, error) {
+func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (models.CameraCredentials, error) {
 	if cred, ok := m.credentials[p2pId]; ok {
-		return cred.username, cred.password, nil
+		return models.CameraCredentials{Username: cred.username, Password: cred.password}, nil
 	}
-	return "", "", errors.New("credentials not found")
+	return models.CameraCredentials{}, errors.New("credentials not found")
 }
 func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
 	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}

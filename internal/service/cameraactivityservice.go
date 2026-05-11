@@ -40,7 +40,7 @@ func (f *CameraActivityServiceFactory) ForTenant(tenantID uuid.UUID) (*CameraAct
 }
 
 type tenantSecretsStorage interface {
-	GetCameraCredentials(p2pId string) (string, string, error)
+	GetCameraCredentials(p2pId string) (models.CameraCredentials, error)
 }
 
 type tenantStore interface {

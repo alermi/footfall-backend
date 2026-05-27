@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
+	"go-listen/internal/storage"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -29,6 +30,7 @@ const (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
+// TODO: Move identifiers such as camera id to the url path
 func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, cameraActivityServiceFactory *service.CameraActivityServiceFactory) {
 	systemAdminMiddleware := WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(tenantManagementService)
@@ -38,6 +40,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodDelete+" "+ROUTE_CAMERAS, tenantIDMiddleware(deleteCameraHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPatch+" "+ROUTE_CAMERAS, tenantIDMiddleware(modifyCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERAS_STATUS, tenantIDMiddleware(getCamerasStatusHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
@@ -298,6 +301,7 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 
 		var cameraGroupingReq AddCameraGroupingRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&cameraGroupingReq); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
@@ -352,6 +356,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 
 		var cameraReq AddCameraRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&cameraReq); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
@@ -462,6 +467,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 
 		var request RemoveCameraRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&request); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
@@ -496,6 +502,76 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 	}
 }
 
+func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := GetTenantIDFromRequestContext(r)
+		if err != nil {
+			slog.Warn("modifyCameraHandler was called but tenant id could not be fetched", "error", err)
+			WriteHTTPUnauthorizedError(w)
+			return
+		}
+		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		if err != nil {
+			slog.Error("Error building tenant service", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
+			return
+		}
+
+		type CameraPatchRequest struct {
+			CameraID    uint                                   `json:"camera_id"`
+			Record      *storage.ModifyCameraRepositoryRequest `json:"record"`
+			Credentials *models.CameraCredentials              `json:"credentials"`
+		}
+
+		var cameraPatchReq CameraPatchRequest
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&cameraPatchReq); err != nil {
+			slog.Warn("Error parsing request body", "error", err)
+			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+
+		if cameraPatchReq.Credentials == nil && cameraPatchReq.Record == nil {
+			slog.Warn("Modify camera request contains no credentials or record")
+			WriteHTTPError(w, http.StatusBadRequest, "modify camera request contains no credentials or record")
+			return
+		}
+
+		if cameraPatchReq.Credentials != nil {
+			if cameraPatchReq.Credentials.Username == "" {
+				slog.Warn("Missing username parameter")
+				WriteHTTPError(w, http.StatusBadRequest, "missing username parameter")
+				return
+			}
+			if cameraPatchReq.Credentials.Password == "" {
+				slog.Warn("Missing password parameter")
+				WriteHTTPError(w, http.StatusBadRequest, "missing password parameter")
+				return
+			}
+		}
+
+		if cameraPatchReq.Record != nil {
+			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DdnsIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OemType == nil && cameraPatchReq.Record.Protocol == nil {
+				slog.Warn("Modify camera request contains no record fields to update")
+				WriteHTTPError(w, http.StatusBadRequest, "modify camera request contains no record fields to update")
+				return
+			}
+		}
+		//TODO: Sanitize Inputs
+		modifyRequest := service.ModifyCameraRequest{
+			Credentials: cameraPatchReq.Credentials,
+			Record:      cameraPatchReq.Record,
+		}
+		if err = tenantService.ModifyCamera(r.Context(), cameraPatchReq.CameraID, modifyRequest); err != nil {
+			WriteHTTPError(w, http.StatusInternalServerError, "unable to update")
+			slog.Error("Error modifying camera", "error", err, "camera_id", cameraPatchReq.CameraID)
+			return
+		}
+		WriteHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
+	}
+}
+
 func getAllTenantsHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenants, err := tenantManagementService.GetAllTenants(r.Context())
@@ -526,6 +602,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 
 		var tenantReq TenantRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&tenantReq); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
@@ -569,6 +646,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 
 		var fetchReq FetchMissingCameraCCActivityRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&fetchReq); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
@@ -692,6 +770,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 		}
 		var inviteReq InviteUserRequest
 		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&inviteReq); err != nil {
 			slog.Warn("Error parsing request body", "error", err)
 			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")

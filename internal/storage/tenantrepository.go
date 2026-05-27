@@ -24,6 +24,46 @@ func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) err
 	return tx.Gorm().Create(camera).Error
 }
 
+type ModifyCameraRepositoryRequest struct {
+	Port             *int    `json:"port"`
+	DdnsIDServerAddr *string `json:"ddns_id_server_addr"`
+	P2PType          *string `json:"p2p_type"`
+	OemType          *string `json:"oem_type"`
+	Protocol         *string `json:"protocol"`
+}
+
+func (tr *TenantRepository) ModifyCamera(tx TenantTx, cameraID uint, modifyRequest ModifyCameraRepositoryRequest) error {
+	updates := map[string]interface{}{}
+	if modifyRequest.Port != nil {
+		updates[models.ColCameraPort] = *modifyRequest.Port
+	}
+	if modifyRequest.DdnsIDServerAddr != nil {
+		updates[models.ColCameraDdnsIdServerAddr] = *modifyRequest.DdnsIDServerAddr
+	}
+	if modifyRequest.P2PType != nil {
+		updates[models.ColCameraP2pType] = *modifyRequest.P2PType
+	}
+	if modifyRequest.OemType != nil {
+		updates[models.ColCameraOemType] = *modifyRequest.OemType
+	}
+	if modifyRequest.Protocol != nil {
+		updates[models.ColCameraProtocol] = *modifyRequest.Protocol
+	}
+
+	if len(updates) == 0 {
+		return nil
+	}
+
+	result := tx.Gorm().Model(&models.Camera{}).Where("id = ?", cameraID).Updates(updates)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return errors.New("camera not found")
+	}
+	return nil
+}
+
 func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 	query := tx.Gorm().Delete(&models.Camera{ID: cameraID})
 	if query.Error != nil {

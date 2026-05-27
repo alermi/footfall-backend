@@ -11,6 +11,12 @@ import (
 
 const (
 	ColCameraCameraGroupingId = "camera_grouping_id"
+	ColCameraP2pId            = "p2p_id"
+	ColCameraPort             = "port"
+	ColCameraDdnsIdServerAddr = "ddns_id_server_addr"
+	ColCameraP2pType          = "p2p_type"
+	ColCameraOemType          = "oem_type"
+	ColCameraProtocol         = "protocol"
 )
 
 type CameraCredentials struct {
@@ -29,14 +35,14 @@ type Camera struct {
 }
 
 type CameraConnectionConfig struct {
-	P2pId string `gorm:"not null;unique,WHERE:deleted_at IS NULL" json:"p2p_id"`
+	P2pId string `gorm:"column:p2p_id;not null;index:idx_camera_p2p_id_active,unique,where:deleted_at IS NULL" json:"p2p_id"`
 	//TODO: Consider uint16 port
-	Port int `gorm:"not null" json:"port"`
+	Port int `gorm:"column:port;not null" json:"port"`
 	//TODO: Add detect type?
-	DdnsIdServerAddr string `gorm:"not null" json:"ddns_id_server_addr"`
-	P2pType          string `gorm:"not null" json:"p2p_type"`
-	OemType          string `gorm:"not null" json:"oem_type"`
-	Protocol         string `gorm:"not null" json:"protocol"`
+	DdnsIdServerAddr string `gorm:"column:ddns_id_server_addr;not null" json:"ddns_id_server_addr"`
+	P2pType          string `gorm:"column:p2p_type;not null" json:"p2p_type"`
+	OemType          string `gorm:"column:oem_type;not null" json:"oem_type"`
+	Protocol         string `gorm:"column:protocol;not null" json:"protocol"`
 }
 
 func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {

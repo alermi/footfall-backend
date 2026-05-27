@@ -1,17 +1,19 @@
 package storage
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"go-listen/internal/models"
+	"log/slog"
 
 	"github.com/google/uuid"
 )
 
-const CameraCredentialsFolderPath = "/cameraCredentials/"
-
 type TenantSecrets interface {
-	StoreCameraCredentials(p2pId, username, password string) error
+	StoreCameraCredentials(p2pId string, credentials models.CameraCredentials) error
 	GetCameraCredentials(p2pId string) (models.CameraCredentials, error)
+	UpdateCameraCredentials(p2pId string, credentials models.CameraCredentials) error
 	DeleteCameraCredentials(p2pId string) error
 }
 
@@ -55,28 +57,24 @@ func NewTenantSecretsStorage(secretsStorage *SecretsStorage, tenantId uuid.UUID)
 	}, nil
 }
 
-func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
+func (s *TenantSecretsStorage) StoreCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
 	if p2pId == "" {
 		return errors.New("p2pId is required")
 	}
-	if username == "" {
+	if credentials.Username == "" {
 		return errors.New("username is required")
 	}
-	if password == "" {
+	if credentials.Password == "" {
 		return errors.New("password is required")
 	}
-	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
-	err := s.secretsStorage.createSecretFolder(p2pId, path)
+	path := s.getTenantFolderpath()
+	credentialJSON, err := json.Marshal(credentials)
 	if err != nil {
-		return err
+		return errors.New("failed to convert credentials to json")
 	}
-
 	//TODO: Check what happens if this already exists
-	if err := s.secretsStorage.createSecret("username", username, path+p2pId); err != nil {
-		return err
-	}
-	if err := s.secretsStorage.createSecret("password", password, path+p2pId); err != nil {
-		return err
+	if err = s.secretsStorage.createSecret(p2pId, string(credentialJSON), path); err != nil {
+		return fmt.Errorf("failed to store credentials: %w", err)
 	}
 	return nil
 }
@@ -85,25 +83,56 @@ func (s *TenantSecretsStorage) GetCameraCredentials(p2pId string) (models.Camera
 	if p2pId == "" {
 		return models.CameraCredentials{}, errors.New("p2pId is required")
 	}
-	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
-	username, err := s.secretsStorage.getSecret("username", path+p2pId)
+	path := s.getTenantFolderpath()
+	jsonBlob, err := s.secretsStorage.getSecret(p2pId, path)
 	if err != nil {
-		return models.CameraCredentials{}, err
+		return models.CameraCredentials{}, fmt.Errorf("could not get secrets from infisical: %w", err)
 	}
-	password, err := s.secretsStorage.getSecret("password", path+p2pId)
+
+	var credentials models.CameraCredentials
+	if err := json.Unmarshal([]byte(jsonBlob), &credentials); err != nil {
+		return models.CameraCredentials{}, fmt.Errorf("could not unmarshal camera credentials: %w", err)
+	}
+
+	if credentials.Username == "" {
+		return models.CameraCredentials{}, errors.New("stored credentials have no username")
+	}
+	if credentials.Password == "" {
+		return models.CameraCredentials{}, errors.New("stored credentials have no password")
+	}
+
+	return credentials, nil
+}
+
+func (s *TenantSecretsStorage) UpdateCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
+	if p2pId == "" {
+		return errors.New("p2pId is required")
+	}
+	if credentials.Username == "" {
+		return errors.New("username is required")
+	}
+	if credentials.Password == "" {
+		return errors.New("password is required")
+	}
+	path := s.getTenantFolderpath()
+	credentialJSON, err := json.Marshal(credentials)
 	if err != nil {
-		return models.CameraCredentials{}, err
+		return fmt.Errorf("failed to convert credentials to json: %w", err)
 	}
-	return models.CameraCredentials{
-		Username: username,
-		Password: password,
-	}, nil
+	if err = s.secretsStorage.updateSecret(p2pId, string(credentialJSON), path); err != nil {
+		slog.Error("failed to update credentials", "p2pId", p2pId, "err", err)
+		return errors.New("failed to update credentials")
+	}
+	return nil
 }
 
 func (s *TenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
 	if p2pId == "" {
 		return errors.New("p2pId is required")
 	}
-	path := "/" + s.TenantId.String() + CameraCredentialsFolderPath
-	return s.secretsStorage.DeleteFolderByName(p2pId, path)
+	return s.secretsStorage.deleteSecret(p2pId, s.getTenantFolderpath())
+}
+
+func (s *TenantSecretsStorage) getTenantFolderpath() string {
+	return "/" + s.TenantId.String()
 }

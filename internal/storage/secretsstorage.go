@@ -135,7 +135,36 @@ func (s *SecretsStorage) createSecret(key, value, path string) error {
 	})
 	return err
 }
+func (s *SecretsStorage) updateSecret(key, value, path string) error {
+	if err := validateInfisicalKey(key); err != nil {
+		return err
+	}
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	_, err := s.infisicalClient.Secrets().Update(infisical.UpdateSecretOptions{
+		SecretKey:      key,
+		NewSecretValue: value,
+		Environment:    s.infisicalEnvironment,
+		ProjectID:      s.infisicalProjectId,
+		SecretPath:     path,
+	})
+	return err
+}
 
+func (s *SecretsStorage) deleteSecret(key, path string) error {
+	if err := validateInfisicalKey(key); err != nil {
+		return err
+	}
+	s.infisicalMutex.Lock()
+	defer s.infisicalMutex.Unlock()
+	_, err := s.infisicalClient.Secrets().Delete(infisical.DeleteSecretOptions{
+		SecretKey:   key,
+		Environment: s.infisicalEnvironment,
+		ProjectID:   s.infisicalProjectId,
+		SecretPath:  path,
+	})
+	return err
+}
 func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()

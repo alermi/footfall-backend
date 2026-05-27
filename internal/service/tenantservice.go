@@ -88,6 +88,7 @@ type tenantRepository interface {
 	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
+	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
 	GetCameraById(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
 }
@@ -222,7 +223,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	})
 
 	//TODO: Probably insert or OVERWRITE the credentials if it already exists
-	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials.Username, credentials.Password)
+	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials)
 	if err != nil {
 		slog.Error("Error storing camera credentials", "error", err)
 		return err
@@ -236,6 +237,63 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	return nil
 }
 
+type ModifyCameraRequest struct {
+	Record      *storage.ModifyCameraRepositoryRequest
+	Credentials *models.CameraCredentials
+}
+
+// TODO: Currently this can overwrite valid changes on rollback as a race condition. Fix this in the future.
+func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modifyCameraReq ModifyCameraRequest) error {
+	comp := compensator.NewCompensator(2)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	originalCamera, err := ts.GetCameraById(ctx, cameraID)
+	if err != nil {
+		return fmt.Errorf("error getting camera while modifying: %w", err)
+	}
+
+	if modifyCameraReq.Record != nil {
+		if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+			return ts.tenantRepository.ModifyCamera(tx, cameraID, *modifyCameraReq.Record)
+		}); err != nil {
+			return fmt.Errorf("error while modifying camera record: %w", err)
+		}
+
+		comp.AddRollback(func(rollbackCtx context.Context) error {
+			return ts.tenantStore.WithTenantTx(rollbackCtx, ts.tenantID, func(tx storage.TenantTx) error {
+				return ts.tenantRepository.ModifyCamera(tx, cameraID, storage.ModifyCameraRepositoryRequest{
+					Port:             &originalCamera.Port,
+					DdnsIDServerAddr: &originalCamera.DdnsIdServerAddr,
+					P2PType:          &originalCamera.P2pType,
+					OemType:          &originalCamera.OemType,
+					Protocol:         &originalCamera.Protocol,
+				})
+			})
+		})
+	}
+
+	if modifyCameraReq.Credentials != nil {
+		originalCredentials, err := ts.tenantSecrets.GetCameraCredentials(originalCamera.P2pId)
+		if err != nil {
+			return fmt.Errorf("error getting camera credentials while modifying: %w", err)
+		}
+
+		if err = ts.tenantSecrets.UpdateCameraCredentials(originalCamera.P2pId, *modifyCameraReq.Credentials); err != nil {
+			return fmt.Errorf("error while modifying camera credentials: %w", err)
+		}
+
+		comp.AddRollback(func(rollbackCtx context.Context) error {
+			return ts.tenantSecrets.UpdateCameraCredentials(originalCamera.P2pId, originalCredentials)
+		})
+
+	}
+	comp.SetSuccess()
+	return nil
+}
 func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error {
 	comp := compensator.NewCompensator(2)
 	defer func() {
@@ -259,7 +317,7 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 	}
 
 	comp.AddRollback(func(ctx context.Context) error {
-		return ts.tenantSecrets.StoreCameraCredentials(camera.P2pId, credentials.Username, credentials.Password)
+		return ts.tenantSecrets.StoreCameraCredentials(camera.P2pId, credentials)
 	})
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {

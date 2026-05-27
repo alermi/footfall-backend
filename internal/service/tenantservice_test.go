@@ -23,6 +23,7 @@ type mockTenantRepository struct {
 	GetAllCameraGroupDailyCrossCountsInRangeFunc func(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGroupingFunc                     func(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCameraFunc                             func(tx storage.TenantTx, camera *models.Camera) error
+	ModifyCameraFunc                             func(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCameraFunc                             func(tx storage.TenantTx, cameraID uint) error
 	GetCameraByIdFunc                            func(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
 }
@@ -65,6 +66,12 @@ func (m *mockTenantRepository) InsertCameraGrouping(tx storage.TenantTx, cameraG
 func (m *mockTenantRepository) InsertCamera(tx storage.TenantTx, camera *models.Camera) error {
 	if m.InsertCameraFunc != nil {
 		return m.InsertCameraFunc(tx, camera)
+	}
+	return nil
+}
+func (m *mockTenantRepository) ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error {
+	if m.ModifyCameraFunc != nil {
+		return m.ModifyCameraFunc(tx, cameraID, modifyRequest)
 	}
 	return nil
 }
@@ -241,10 +248,10 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 			expectedStatuses: map[uint]camerastatus.State{6: camerastatus.StatusUnknown},
 		},
 		{
-			testName:         "Multiple Cameras Mixed States",
-			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 7}, {CameraID: 8}, {CameraID: 9}}},
-			initCameras:      []models.Camera{{ID: 7}, {ID: 8}, {ID: 9}},
-			fetchResults:     []cameraproxy.ActivityFetchResult{},
+			testName:     "Multiple Cameras Mixed States",
+			fetchRequest: ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 7}, {CameraID: 8}, {CameraID: 9}}},
+			initCameras:  []models.Camera{{ID: 7}, {ID: 8}, {ID: 9}},
+			fetchResults: []cameraproxy.ActivityFetchResult{},
 			summaries: []cameraproxy.CameraSummary{
 				{CameraID: 7, SuccessfulFetches: 1},
 				{CameraID: 8, ConnectionError: "dial error"},
@@ -257,11 +264,11 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 			},
 		},
 		{
-			testName:         "Fetch For Uninitialized Camera",
-			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
-			initCameras:      []models.Camera{{ID: 1}},
-			fetchResults:     []cameraproxy.ActivityFetchResult{},
-			summaries:        []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
+			testName:     "Fetch For Uninitialized Camera",
+			fetchRequest: ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
+			initCameras:  []models.Camera{{ID: 1}},
+			fetchResults: []cameraproxy.ActivityFetchResult{},
+			summaries:    []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
 			expectedStatuses: map[uint]camerastatus.State{
 				1:  camerastatus.StatusUnknown,
 				99: camerastatus.StatusConnected,

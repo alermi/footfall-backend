@@ -40,7 +40,7 @@ func NewMockActivityRepository() *mockActivityRepository {
 func (m *mockActivityRepository) UpsertCameraDailyCrossCounts(tx storage.TenantTx, data []models.CameraDailyCrossCount) error {
 	for _, newCount := range data {
 		replacedData := false
-		for i, _ := range m.counts {
+		for i := range m.counts {
 			currCount := m.counts[i]
 			if !doCountEntriesClash(newCount, currCount) {
 				continue
@@ -106,23 +106,28 @@ func (m *mockActivityRepository) getTotalNumberOfCountsStored() int {
 }
 
 type mockTenantSecretsStorage struct {
-	credentials map[string]struct{ username, password string }
+	credentials map[string]models.CameraCredentials
 }
 
 func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
 	return &mockTenantSecretsStorage{
-		credentials: map[string]struct{ username, password string }{},
+		credentials: map[string]models.CameraCredentials{},
 	}
 }
 
 func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (models.CameraCredentials, error) {
 	if cred, ok := m.credentials[p2pId]; ok {
-		return models.CameraCredentials{Username: cred.username, Password: cred.password}, nil
+		return models.CameraCredentials{Username: cred.Username, Password: cred.Password}, nil
 	}
 	return models.CameraCredentials{}, errors.New("credentials not found")
 }
-func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pId, username, password string) error {
-	m.credentials[p2pId] = struct{ username, password string }{username: username, password: password}
+func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
+	m.credentials[p2pId] = credentials
+	return nil
+}
+
+func (m *mockTenantSecretsStorage) UpdateCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
+	m.credentials[p2pId] = credentials
 	return nil
 }
 func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
@@ -141,7 +146,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
+	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, models.CameraCredentials{Username: testConfig.Username1, Password: testConfig.Password1})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testCameraId := uint(1)
@@ -236,7 +241,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, testConfig.Username1, testConfig.Password1)
+	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, models.CameraCredentials{Username: testConfig.Username1, Password: testConfig.Password1})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testDetectionType := models.DetectionTypePerson
@@ -390,7 +395,7 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
 	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, "u", "p")
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
@@ -483,7 +488,7 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
 	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, "u", "p")
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
 	testCameraId := uint(1)
 	camera := models.Camera{

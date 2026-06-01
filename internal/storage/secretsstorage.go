@@ -22,7 +22,7 @@ type SecretsStorage struct {
 }
 
 func NewSecretsStorage(ctx context.Context, cfg config.InfisicalConfig) (*SecretsStorage, error) {
-	client, err := connectVault(ctx, cfg.Url, cfg.MachineClientId, cfg.MachineClientSecret)
+	client, err := connectVault(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -34,16 +34,19 @@ func NewSecretsStorage(ctx context.Context, cfg config.InfisicalConfig) (*Secret
 	}, nil
 }
 
-func connectVault(ctx context.Context, siteUrl, clientId, clientSecret string) (infisical.InfisicalClientInterface, error) {
+func connectVault(ctx context.Context, cfg config.InfisicalConfig) (infisical.InfisicalClientInterface, error) {
 	client := infisical.NewInfisicalClient(ctx, infisical.Config{
-		SiteUrl: siteUrl,
+		SiteUrl: cfg.Url,
 	})
 
-	_, err := client.Auth().UniversalAuthLogin(clientId, clientSecret)
-
-	if err != nil {
-		slog.Error("Authentication failed", "error", err)
-		return nil, err
+	if cfg.UseTokenAuth() {
+		client.Auth().SetAccessToken(cfg.AccessToken)
+	} else {
+		_, err := client.Auth().UniversalAuthLogin(cfg.MachineClientId, cfg.MachineClientSecret)
+		if err != nil {
+			slog.Error("Authentication failed", "error", err)
+			return nil, err
+		}
 	}
 
 	return client, nil

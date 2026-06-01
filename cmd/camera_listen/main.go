@@ -13,8 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-
-	"go-listen/internal/constants"
 )
 
 func main() {
@@ -58,13 +56,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	tenantManagementSchemaName := constants.BASE_SCHEMA_NAME
-
 	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,
-		TenantManagementSchemaName: tenantManagementSchemaName,
+		TenantManagementSchemaName: appConfig.TenantManagementSchemaName,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap storage", "error", err)

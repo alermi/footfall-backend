@@ -5,7 +5,6 @@ import (
 	"go-listen/internal/auth"
 	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
-	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
@@ -45,7 +44,7 @@ func main() {
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,
-		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+		TenantManagementSchemaName: appConfig.TenantManagementSchemaName,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap storage", "error", err)

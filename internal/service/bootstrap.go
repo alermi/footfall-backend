@@ -57,7 +57,7 @@ func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (Servi
 }
 
 func InitializeTestTenantManagementSchema(ctx context.Context) error {
-	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
+	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
 	if err != nil {
 		return err
 	}

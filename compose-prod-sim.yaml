@@ -7,10 +7,10 @@ services:
         command: ./camera_listen
         env_file:
             - .env
+        environment:
+            - INFISICAL_URL=http://alte-infisical:8080
+            - GORM_DSN=host=alte-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
         restart: no
-        volumes:
-            - ./cmd:/app/cmd
-            - ./internal:/app/internal
         depends_on:
             alte-postgres:
                 condition: service_started
@@ -41,8 +41,8 @@ services:
         env_file:
             - .env
         environment:
-            - REDIS_URL=redis://host.docker.internal:6379
-            - DB_CONNECTION_URI=postgresql://postgres:password@host.docker.internal:8083/postgres
+            - REDIS_URL=redis://alte-redis:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@alte-postgres-infisical:5432/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:

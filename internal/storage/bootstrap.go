@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"go-listen/internal/config"
-	"go-listen/internal/constants"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -96,22 +95,23 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	}, nil
 }
 
-func BootstrapTestStorageLayer(ctx context.Context) (StorageLayer, error) {
-	testDatabaseConfig, err := config.LoadTestDatabaseConfig()
+func BootstrapStorageLayerFromEnv(ctx context.Context) (StorageLayer, error) {
+	dbConfig, err := config.LoadDatabaseConfig()
 	if err != nil {
 		return StorageLayer{}, err
 	}
-	testInfisicalConfig, err := config.LoadTestInfisicalConfig()
+	infisicalConfig, err := config.LoadInfisicalConfig()
 	if err != nil {
 		return StorageLayer{}, err
 	}
-	appConfig := config.AppConfig{
-		DevMode: true,
+	appConfig, err := config.LoadAppConfig()
+	if err != nil {
+		return StorageLayer{}, err
 	}
 	return BootstrapStorageLayer(ctx, StorageDependencies{
-		DBConfig:                   testDatabaseConfig,
+		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
-		InfisicalConfig:            testInfisicalConfig,
-		TenantManagementSchemaName: constants.TEST_BASE_SCHEMA_NAME,
+		InfisicalConfig:            infisicalConfig,
+		TenantManagementSchemaName: appConfig.TenantManagementSchemaName,
 	})
 }

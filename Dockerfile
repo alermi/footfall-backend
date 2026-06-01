@@ -5,16 +5,17 @@ FROM golang:1.24.0-bookworm AS base
 
 # RUN  apk add build-base
 
-RUN apt-get update
-# TODO: Get rid of unnecessary packages
-RUN apt-get install -y build-essential libjsoncpp-dev checkinstall zlib1g-dev make gcc wget git g++ swig openssl libcurl4-openssl-dev build-essential libpthread-stubs0-dev libc6
+RUN apt-get update && \
+    apt-get install -y build-essential libjsoncpp-dev checkinstall zlib1g-dev make gcc wget git g++ swig openssl libcurl4-openssl-dev libpthread-stubs0-dev libc6 && \
+    rm -rf /var/lib/apt/lists/*
 
 ## Provide OpenSSL 1.1 runtime for vendor SDK libs (bookworm defaults to OpenSSL 3)
 RUN echo "deb http://deb.debian.org/debian bullseye main" > /etc/apt/sources.list.d/bullseye.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends libssl1.1 \
     && rm -f /etc/apt/sources.list.d/bullseye.list \
-    && apt-get update
+    && apt-get update \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /go
 # ENV GO_VERSION=1.23.5
@@ -92,6 +93,14 @@ RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
 RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
 RUN go build -o ./seed ./cmd/db/seed
+
+# ----------------------------
+# Test target (adds bootstrap script)
+# ----------------------------
+FROM with-vendor AS test
+RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
+COPY scripts/ scripts/
+RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 
 # --------------------------------
 # Build using downloaded modules

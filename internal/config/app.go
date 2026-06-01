@@ -5,8 +5,9 @@ import (
 )
 
 type AppConfig struct {
-	AllowedOrigins []string
-	DevMode        bool
+	AllowedOrigins             []string
+	DevMode                    bool
+	TenantManagementSchemaName string
 }
 
 func LoadAppConfig() (AppConfig, error) {
@@ -23,8 +24,11 @@ func LoadAppConfig() (AppConfig, error) {
 	devModeEnv := getEnvOptional("DEV_MODE", "false")
 	devMode := devModeEnv == "true"
 
+	tenantManagementSchemaName := getEnvOptional("TENANT_MANAGEMENT_SCHEMA_NAME", "base")
+
 	return AppConfig{
-		AllowedOrigins: allowedOrigins,
-		DevMode:        devMode,
+		AllowedOrigins:             allowedOrigins,
+		DevMode:                    devMode,
+		TenantManagementSchemaName: tenantManagementSchemaName,
 	}, nil
 }

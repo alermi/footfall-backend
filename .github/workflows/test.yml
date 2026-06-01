@@ -1,0 +1,57 @@
+name: Tests
+
+on:
+    pull_request:
+        branches: [master]
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+
+            - name: Vendor dependencies
+              run: go mod vendor
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v3
+              with:
+                  driver: docker
+
+            - name: Generate .env from secrets
+              run: |
+                  cat <<'EOF' > .env
+                  TEST_USERNAME_1=${{ secrets.TEST_USERNAME_1 }}
+                  TEST_PASSWORD_1=${{ secrets.TEST_PASSWORD_1 }}
+                  TEST_P2P_ID_1=${{ secrets.TEST_P2P_ID_1 }}
+                  TEST_PORT_1=${{ secrets.TEST_PORT_1 }}
+                  TEST_USERNAME_2=${{ secrets.TEST_USERNAME_2 }}
+                  TEST_PASSWORD_2=${{ secrets.TEST_PASSWORD_2 }}
+                  TEST_P2P_ID_2=${{ secrets.TEST_P2P_ID_2 }}
+                  TEST_PORT_2=${{ secrets.TEST_PORT_2 }}
+                  CLERK_ORG_1_ID=${{ secrets.CLERK_ORG_1_ID }}
+                  CLERK_ORG_2_ID=${{ secrets.CLERK_ORG_2_ID }}
+                  ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
+                  AUTH_SECRET=${{ secrets.AUTH_SECRET }}
+                  INFISICAL_BOOTSTRAP_EMAIL=${{ secrets.INFISICAL_BOOTSTRAP_EMAIL }}
+                  INFISICAL_BOOTSTRAP_PASSWORD=${{ secrets.INFISICAL_BOOTSTRAP_PASSWORD }}
+                  ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}
+                  EOF
+
+            - name: Run tests (short + race)
+              run: make test-race
+
+            - name: Cleanup
+              if: always()
+              run: |
+                  make test-down
+                  rm -f .env

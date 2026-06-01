@@ -32,7 +32,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 
-	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
+	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
 	if err != nil {
 		t.Fatalf("Error on bootstrap test storage layer: %v", err)
 	}

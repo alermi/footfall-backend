@@ -20,7 +20,7 @@ import (
 
 func ClearTestStorage(ctx context.Context) error {
 	slog.Info("Clearing test storage...")
-	testStorageLayer, err := storage.BootstrapTestStorageLayer(ctx)
+	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
 	if err != nil {
 		return err
 	}

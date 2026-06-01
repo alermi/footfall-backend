@@ -4,7 +4,6 @@ import (
 	"context"
 	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
-	"go-listen/internal/constants"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
@@ -34,7 +33,7 @@ func main() {
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,
-		TenantManagementSchemaName: constants.BASE_SCHEMA_NAME,
+		TenantManagementSchemaName: appConfig.TenantManagementSchemaName,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap storage", "error", err)
@@ -58,7 +57,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	exists, err := storageLayer.SchemaManager.CheckSchemaExists(constants.BASE_SCHEMA_NAME)
+	exists, err := storageLayer.SchemaManager.CheckSchemaExists(appConfig.TenantManagementSchemaName)
 	if err != nil {
 		slog.Error("Error on check schema exists", "error", err)
 		os.Exit(1)

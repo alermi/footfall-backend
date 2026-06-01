@@ -16,7 +16,9 @@ SERVICE ?=
 	test-long \
 	test \
 	test-race \
+	test-race-long \
 	test-coverage \
+	test-down \
 	debug-test \
 	debug-down \
 	prod-sim \
@@ -64,19 +66,22 @@ compose-down:
 dev:
 	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
 
-test:
+test-down:
+	docker compose -f compose-it.yaml down --remove-orphans
+
+test: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -v -p 1 ./...
 
-test-race:
+test-race: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -timeout=30m -v -p 1 -race ./...
 
-test-long:
+test-long: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 ./...
 
-test-race-long:
+test-race-long: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
 
-test-coverage:
+test-coverage: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
 		"go test -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
@@ -86,7 +91,7 @@ test-coverage:
 
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
-debug-test:
+debug-test: test-down
 	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
 	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m

@@ -3,7 +3,8 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            target: with-vendor
+            target: test
+        entrypoint: ["/app/scripts/infisical-bootstrap.sh"]
         env_file:
             - .env
         restart: no
@@ -13,6 +14,13 @@ services:
             - ./vendor:/app/vendor
         environment:
             - GOFLAGS=-mod=vendor
+            - INFISICAL_URL=http://alte-test-infisical:8080
+            - INFISICAL_BOOTSTRAP_EMAIL=${INFISICAL_BOOTSTRAP_EMAIL}
+            - INFISICAL_BOOTSTRAP_PASSWORD=${INFISICAL_BOOTSTRAP_PASSWORD}
+            - INFISICAL_BOOTSTRAP_ORG=${INFISICAL_BOOTSTRAP_ORG:-ci-org}
+            - GORM_DSN=host=alte-test-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
+            - DEV_MODE=true
+            - TENANT_MANAGEMENT_SCHEMA_NAME=test_base_schema
         depends_on:
             alte-test-postgres:
                 condition: service_started
@@ -29,8 +37,8 @@ services:
         env_file:
             - .env
         environment:
-            - REDIS_URL=redis://host.docker.internal:6399
-            - DB_CONNECTION_URI=postgresql://postgres:password@host.docker.internal:8093/postgres
+            - REDIS_URL=redis://alte-test-redis:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@alte-test-postgres-infisical:5432/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:
@@ -48,22 +56,18 @@ services:
             - "6399:6379"
     alte-test-postgres:
         image: postgres:16-alpine
-        restart: always
+        restart: no
         ports:
             - "8092:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
-        volumes:
-            - ./postgres-test-data:/var/lib/postgresql/data
     alte-test-postgres-infisical:
         image: postgres:16-alpine
-        restart: always
+        restart: no
         ports:
             - "8093:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
             POSTGRES_DB: postgres-test-infisical
-        volumes:
-            - ./postgres-test-infisical-data:/var/lib/postgresql/data

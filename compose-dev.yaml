@@ -4,7 +4,7 @@ services:
             context: .
             dockerfile: Dockerfile
             target: dev
-        command: sh -c "./clear && ./initialize && ./migratebaseschema && ./seed && air"
+        command: sh -c "./clear && ./migrate && ./seed && air"
         env_file:
             - .env
         environment:

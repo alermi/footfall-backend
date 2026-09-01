@@ -9,6 +9,14 @@ import (
 	"gorm.io/gorm"
 )
 
+func AllTenantModels() []any {
+	return []any{
+		&CameraGrouping{},
+		&Camera{},
+		&CameraDailyCrossCount{},
+	}
+}
+
 const (
 	ColCameraCameraGroupingId = "camera_grouping_id"
 	ColCameraP2pId            = "p2p_id"

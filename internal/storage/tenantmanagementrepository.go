@@ -13,11 +13,11 @@ import (
 
 type TenantManagementRepository struct{}
 
-func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, name string) (*models.Tenant, error) {
-	if name == "" {
-		return nil, errors.New("tried creating tenant with empty name")
+func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, tenantID uuid.UUID, tenantName string) (*models.Tenant, error) {
+	if tenantName == "" || tenantID == uuid.Nil {
+		return nil, errors.New("tried creating tenant with invalid values")
 	}
-	tenant := &models.Tenant{Name: name}
+	tenant := &models.Tenant{ID: tenantID, Name: tenantName}
 	if err := tx.Gorm().Create(tenant).Error; err != nil {
 		slog.Error("Error creating tenant", "error", err)
 		return nil, err
@@ -194,9 +194,3 @@ func (t *TenantManagementRepository) GetTenantByID(tx TenantManagementTx, tenant
 	return &tenant, nil
 }
 
-// TODO: Get rid of auto migrate
-func (t *TenantManagementRepository) MigrateTenantManagementSchema(tx TenantManagementTx) error {
-	return tx.Gorm().AutoMigrate(
-		models.Tenant{},
-	)
-}

@@ -14,11 +14,7 @@ import (
 func main() {
 	slog.Info("Clearing database...")
 	//TODO: Make other dangerous code paths to check for this
-	appConfig, err := config.LoadAppConfig()
-	if err != nil {
-		slog.Error("Failed to load app config", "error", err)
-		os.Exit(1)
-	}
+	appConfig := config.LoadAppConfig()
 
 	if !appConfig.DevMode {
 		slog.Warn("Not in dev mode. Exiting...")

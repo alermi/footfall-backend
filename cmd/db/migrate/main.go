@@ -1,3 +1,12 @@
+// Command migrate brings every schema in the database up to date: first the tenant management
+// schema, then one pass per tenant.
+//
+// The order is not incidental, which is why this is one command rather than two. The list of
+// tenants lives in the tenant management schema, so that schema has to exist and be current before
+// the per tenant pass can even read what it needs to migrate.
+//
+// It is safe to re-run. goose records applied versions in each schema, so a run that fails partway
+// through the fleet picks up where it left off rather than repeating work.
 package main
 
 import (
@@ -9,8 +18,6 @@ import (
 	"os"
 )
 
-// TODO: Test running this on production with actual field changes and tenants
-// TODO: Probably don't use auto migrate for this. Use manual migrations.
 func main() {
 	ctx := context.Background()
 	storageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
@@ -36,6 +43,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Creates the schema when it is missing, so this works on an empty database too.
+	if err := serviceLayer.TenantManagementService.MigrateTenantManagementSchema(ctx); err != nil {
+		slog.Error("Error on migrate tenant management schema", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("Tenant management schema migrated successfully")
+
 	allTenants, err := serviceLayer.TenantManagementService.GetAllTenants(ctx)
 	if err != nil {
 		slog.Error("Error on get all tenants", "error", err)
@@ -43,12 +57,11 @@ func main() {
 	}
 
 	for _, tenant := range allTenants {
-		err := serviceLayer.TenantManagementService.MigrateTenantSchema(ctx, tenant.ID)
-		if err != nil {
+		if err := serviceLayer.TenantManagementService.MigrateTenantSchema(ctx, tenant.ID); err != nil {
 			slog.Error("Error on migrate DB for tenant", "tenant_id", tenant.ID.String(), "error", err)
 			os.Exit(1)
 		}
 		slog.Info("Tenant migrated successfully", "tenant_id", tenant.ID.String())
 	}
-	slog.Info("Tenant schemas migrated successfully")
+	slog.Info("All schemas migrated successfully", "tenant_count", len(allTenants))
 }

@@ -118,8 +118,13 @@ func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementSer
 		slog.Error("Error on get all tenant schemas", "error", err)
 		return err
 	}
+	orphanedTenantSchemas, err := tenantManagementService.GetAllOrphanedTenantSchemas()
+	if err != nil {
+		slog.Error("Error on get all orphaned tenant schemas", "error", err)
+		return err
+	}
 
-	for _, schema := range tenantSchemas {
+	for _, schema := range append(tenantSchemas, orphanedTenantSchemas...) {
 		err = schemaManager.DeleteSchema(schema)
 		if err != nil {
 			slog.Error("Error on delete schema", "error", err)

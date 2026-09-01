@@ -2,7 +2,9 @@ package storage
 
 import (
 	"fmt"
+	"go-listen/internal/constants"
 	"log/slog"
+	"strings"
 
 	"errors"
 
@@ -66,16 +68,10 @@ func (s *SchemaManager) CreateSchemaWithExecutor(db SQLExecutor, schemaName stri
 	return nil
 }
 
-// TODO: Delete this. Do not use in production. Remove the connection and the clerk tenant instead so that data won't be fetched
 func (s *SchemaManager) DeleteSchemaWithExecutor(db SQLExecutor, schemaName string) error {
-	exists, err := s.CheckSchemaExistsWithExecutor(db, schemaName)
-	if err != nil {
-		slog.Error("Error checking schema existence", "error", err)
-		return err
-	}
-	if !exists {
-		slog.Info("Schema does not exist, skipping deletion", "schema", schemaName)
-		return errors.New("schema does not exist")
+	if !s.devMode {
+		slog.Warn("Not in dev mode. Exiting...")
+		return errors.New("not in dev mode")
 	}
 	if err := db.Exec(fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, pq.QuoteIdentifier(schemaName))).Error; err != nil {
 		slog.Error("Failed to drop schema", "error", err)
@@ -85,11 +81,29 @@ func (s *SchemaManager) DeleteSchemaWithExecutor(db SQLExecutor, schemaName stri
 }
 
 func (s *SchemaManager) DeleteSchema(schemaName string) error {
-	if !s.devMode {
-		slog.Warn("Not in dev mode. Exiting...")
-		return errors.New("not in dev mode")
-	}
 	return s.DeleteSchemaWithExecutor(s.db, schemaName)
+}
+
+func (s *SchemaManager) OrphanSchema(schemaName string) error {
+	if strings.HasPrefix(schemaName, constants.ORPHANED_TENANT_SCHEMA_PREFIX) {
+		return fmt.Errorf("cannot orphan schema %s as it is already orphaned", schemaName)
+	}
+
+	alteredSchemaName := fmt.Sprintf("%s%s", constants.ORPHANED_TENANT_SCHEMA_PREFIX, schemaName)
+
+	slog.Info("Orphaning schema", "schema", schemaName)
+	err := s.db.Exec(fmt.Sprintf(`ALTER SCHEMA %s RENAME TO %s`, pq.QuoteIdentifier(schemaName), pq.QuoteIdentifier(alteredSchemaName))).Error
+	if err == nil {
+		return nil
+	}
+
+	if isPgErrorCode(err, pgCodeInvalidSchemaName) {
+		return fmt.Errorf("cannot orphan schema %s: schema does not exist: %w", schemaName, err)
+	}
+	if isPgErrorCode(err, pgCodeDuplicateSchema) {
+		return fmt.Errorf("cannot orphan schema %s: %s already exists: %w", schemaName, alteredSchemaName, err)
+	}
+	return fmt.Errorf("failed to orphan schema: %w", err)
 }
 
 func (s *SchemaManager) GetAllSchemas() ([]string, error) {

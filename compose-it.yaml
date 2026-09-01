@@ -14,6 +14,8 @@ services:
             - ./vendor:/app/vendor
         environment:
             - GOFLAGS=-mod=vendor
+            # Stop at the first data race instead of running out the 30m timeout
+            - GORACE=halt_on_error=1
             - INFISICAL_URL=http://alte-test-infisical:8080
             - INFISICAL_BOOTSTRAP_EMAIL=${INFISICAL_BOOTSTRAP_EMAIL}
             - INFISICAL_BOOTSTRAP_PASSWORD=${INFISICAL_BOOTSTRAP_PASSWORD}

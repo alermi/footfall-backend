@@ -22,7 +22,7 @@ SERVICE ?=
 	debug-test \
 	debug-down \
 	prod-sim \
-	init-db \
+	migrate-db \
 	prod
 
 copy-swig:
@@ -69,21 +69,31 @@ dev:
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans
 
+# gotestsum wraps `go test -json` and reprints every failure (name + output) in a
+# "=== Failed" block at the very end, so CI logs don't bury it. No -v needed:
+# verbosity comes from -json, and gotestsum decides what to print.
+# testname = one line per test; use --format pkgname for one line per package.
+GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
+
 test: test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -v -p 1 ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen \
+		$(GOTESTSUM) -- -short -p 1 ./...
 
 test-race: test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen go test -short -timeout=30m -v -p 1 -race ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen \
+		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
 test-long: test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen \
+		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
 test-race-long: test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen go test -timeout=30m -v -p 1 -race ./...
+	docker compose -f compose-it.yaml run --build --rm alte-listen \
+		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
 test-coverage: test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
-		"go test -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
+		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
 # Debug tests with Delve on port 2345
 # Usage: make debug-test PKG=./internal/compensator
@@ -102,11 +112,10 @@ debug-down:
 prod-sim:
 	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up
 
-init-db:
-	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-init compose-build compose-up
-
+# Uses compose-run, not compose-up: "up -d" returns 0 once the container starts, so a failed
+# migration would report success. "run --rm" propagates the container's exit code.
 migrate-db:
-	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-migrate compose-build compose-up
+	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-migrate compose-build compose-run
 
 prod:
 	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=alte-listen compose-build compose-up

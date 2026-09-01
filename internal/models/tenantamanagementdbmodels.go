@@ -5,6 +5,12 @@ import (
 	"gorm.io/gorm"
 )
 
+func AllTenantManagementModels() []any {
+	return []any{
+		&Tenant{},
+	}
+}
+
 const (
 	ColTenantInitialInvitationID = "initial_invitation_id"
 )

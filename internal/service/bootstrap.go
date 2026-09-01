@@ -4,6 +4,7 @@ import (
 	"context"
 	"go-listen/internal/auth"
 	"go-listen/internal/camerastatus"
+	"go-listen/internal/migrator"
 	"go-listen/internal/storage"
 )
 
@@ -27,12 +28,13 @@ type ServiceLayer struct {
 }
 
 func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
+	dbMigrator := &migrator.DBMigrator{}
+
 	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository,
 		deps.TenantManagementStore,
 		deps.SecretsStorage,
 		deps.SchemaManager,
-		deps.TenantRepository,
-		deps.TenantStore,
+		dbMigrator,
 		deps.BaseStore,
 		deps.AuthService,
 	)
@@ -79,5 +81,5 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 		return err
 	}
 
-	return testServiceLayer.TenantManagementService.CreateTenantManagementSchema(ctx)
+	return testServiceLayer.TenantManagementService.MigrateTenantManagementSchema(ctx)
 }

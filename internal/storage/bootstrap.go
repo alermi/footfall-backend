@@ -6,10 +6,6 @@ import (
 	"fmt"
 	"go-listen/internal/config"
 	"time"
-
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/schema"
 )
 
 type StorageDependencies struct {
@@ -35,11 +31,7 @@ func (s *StorageLayer) Close() error {
 }
 
 func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (StorageLayer, error) {
-	db, err := gorm.Open(postgres.Open(deps.DBConfig.DSN), &gorm.Config{
-		NamingStrategy: schema.NamingStrategy{
-			SingularTable: true,
-		},
-	})
+	db, err := OpenPostgres(deps.DBConfig.DSN)
 	if err != nil {
 		return StorageLayer{}, fmt.Errorf("could not create gorm connection: %v", err)
 	}
@@ -104,10 +96,8 @@ func BootstrapStorageLayerFromEnv(ctx context.Context) (StorageLayer, error) {
 	if err != nil {
 		return StorageLayer{}, err
 	}
-	appConfig, err := config.LoadAppConfig()
-	if err != nil {
-		return StorageLayer{}, err
-	}
+	appConfig := config.LoadAppConfig()
+
 	return BootstrapStorageLayer(ctx, StorageDependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,

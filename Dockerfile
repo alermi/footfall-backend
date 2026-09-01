@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.6
 # FROM ubuntu:20.04
 # FROM golang:bullseye
-FROM golang:1.24.0-bookworm AS base
+FROM golang:1.25.7-bookworm AS base
 
 # RUN  apk add build-base
 
@@ -76,8 +76,7 @@ COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./clear ./cmd/db/clear
 RUN go build -o ./seed ./cmd/db/seed
-RUN go build -o ./initialize ./cmd/db/initialize
-RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
+RUN go build -o ./migrate ./cmd/db/migrate
 
 # ----------------------------
 # Build using vendor modules
@@ -91,7 +90,7 @@ COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
-RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
+RUN go build -o ./migrate ./cmd/db/migrate
 RUN go build -o ./seed ./cmd/db/seed
 
 # ----------------------------
@@ -99,6 +98,8 @@ RUN go build -o ./seed ./cmd/db/seed
 # ----------------------------
 FROM with-vendor AS test
 RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
+# -mod=mod: `go install pkg@version` refuses to run under -mod=vendor
+RUN GOFLAGS=-mod=mod go install gotest.tools/gotestsum@v1.13.0
 COPY scripts/ scripts/
 RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 
@@ -113,8 +114,6 @@ COPY internal/ internal/
 COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
-RUN go build -o ./migratealltenants ./cmd/db/migratealltenants
-RUN go build -o ./initialize ./cmd/db/initialize
-RUN go build -o ./migratebaseschema ./cmd/db/migratebaseschema
+RUN go build -o ./migrate ./cmd/db/migrate
 
 

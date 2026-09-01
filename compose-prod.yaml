@@ -32,21 +32,6 @@ services:
             timeout: 10s
             retries: 3
             start_period: 40s
-    db-init:
-        build:
-            context: .
-            dockerfile: Dockerfile
-            target: without-vendor
-        environment:
-            INFISICAL_URL: ${INFISICAL_URL}
-            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
-            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
-            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
-            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
-            GORM_DSN: ${GORM_DSN}
-            TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME}
-        command: sh -c "./initialize && ./migratebaseschema"
-        restart: no
     db-migrate:
         build:
             context: .
@@ -60,5 +45,5 @@ services:
             INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
             GORM_DSN: ${GORM_DSN}
             TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME}
-        command: sh -c "./migratebaseschema && ./migratealltenants"
+        command: ./migrate
         restart: no

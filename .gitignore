@@ -14,3 +14,4 @@ vendor/
 
 coverage.html
 coverage.out
+test-report.xml

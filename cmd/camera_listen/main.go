@@ -19,11 +19,7 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	appConfig, err := config.LoadAppConfig()
-	if err != nil {
-		slog.Error("Failed to load app config", "error", err)
-		os.Exit(1)
-	}
+	appConfig := config.LoadAppConfig()
 
 	authConfig, err := config.LoadAuthConfig()
 	if err != nil {

@@ -16,41 +16,69 @@ import (
 	"github.com/google/uuid"
 )
 
+type dbMigrator interface {
+	MigrateTenantSchema(ctx context.Context, tenantID uuid.UUID) error
+	MigrateTenantManagementSchema(ctx context.Context, schemaName string) error
+}
+
+// secretsFolderStore owns the lifecycle of a tenant's folder in the secrets store. It is the
+// account-wide slice of storage.SecretsStorage, distinct from storage.TenantSecrets, which reads
+// and writes credentials inside a folder that already exists.
+type secretsFolderStore interface {
+	CreateTenantFolder(tenantID uuid.UUID) error
+	DeleteTenantFolder(tenantID uuid.UUID) error
+}
+
+type tenantManagementRepository interface {
+	CreateTenant(tx storage.TenantManagementTx, tenantID uuid.UUID, tenantName string) (*models.Tenant, error)
+	GetAllTenants(tx storage.TenantManagementTx) ([]models.Tenant, error)
+	GetTenantByID(tx storage.TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error)
+	GetTenantByClerkOrgID(tx storage.TenantManagementTx, clerkOrgID string) (*models.Tenant, error)
+	GetClerkOrgIdByTenantID(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	GetClerkOrgIdByTenantIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	CheckIfTenantExists(tx storage.TenantManagementTx, tenantID uuid.UUID) (bool, error)
+	SetClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID, clerkOrgID string) error
+	ClearClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
+	GetInitialInviteIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	SetInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID, invitationID string) error
+}
+
+var _ tenantManagementRepository = (*storage.TenantManagementRepository)(nil)
+
 type TenantManagementService struct {
-	tenantManagementRepository *storage.TenantManagementRepository
+	tenantManagementRepository tenantManagementRepository
 	tenantManagementStore      *storage.TenantManagementStore
-	secretsStorage             *storage.SecretsStorage
+	secretsFolderStore         secretsFolderStore
 	schemaManager              *storage.SchemaManager
-	tenantRepository           *storage.TenantRepository
-	tenantStore                *storage.TenantStore
+	dbMigrator                 dbMigrator
 	baseStore                  *storage.BaseStore
 	authService                auth.AuthService
 }
 
 func NewTenantManagementService(
-	tenantManagementRepository *storage.TenantManagementRepository,
+	tenantManagementRepository tenantManagementRepository,
 	tenantManagementStore *storage.TenantManagementStore,
-	secretsStorage *storage.SecretsStorage,
+	secretsFolderStore secretsFolderStore,
 	schemaManager *storage.SchemaManager,
-	tenantRepository *storage.TenantRepository,
-	tenantStore *storage.TenantStore,
+	dbMigrator dbMigrator,
 	baseStore *storage.BaseStore,
 	authService auth.AuthService,
 ) *TenantManagementService {
 	return &TenantManagementService{
 		tenantManagementRepository: tenantManagementRepository,
 		tenantManagementStore:      tenantManagementStore,
-		secretsStorage:             secretsStorage,
+		secretsFolderStore:         secretsFolderStore,
 		schemaManager:              schemaManager,
-		tenantRepository:           tenantRepository,
-		tenantStore:                tenantStore,
+		dbMigrator:                 dbMigrator,
 		baseStore:                  baseStore,
 		authService:                authService,
 	}
 }
 
-// TODO: Improve rollback by determining the uuid initially, and creating the secrets folder first, then the tenant.
-func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName string) (tenant *models.Tenant, retErr error) {
+func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName string) (*models.Tenant, error) {
+	if tenantName == "" {
+		return nil, fmt.Errorf("tenant name is empty")
+	}
 	comp := compensator.NewCompensator(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -58,125 +86,131 @@ func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName s
 		}
 	}()
 
-	tenant, err := t.createTenantStorage(ctx, tenantName)
+	tenantID := uuid.New()
+	tenantSchemaName, err := t.createTenantSchema(ctx, tenantID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create tenant: %w", err)
+		return nil, fmt.Errorf("failed to create tenant schema: %w", err)
 	}
 	comp.AddRollback(func(rollbackCtx context.Context) error {
-		return t.rollbackTenantCreation(rollbackCtx, tenant)
+		return t.schemaManager.OrphanSchema(tenantSchemaName)
 	})
 
-	err = t.secretsStorage.CreateTenantFolder(tenant.ID)
+	err = t.secretsFolderStore.CreateTenantFolder(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tenant secrets folder: %w", err)
 	}
 	comp.AddRollback(func(rollbackCtx context.Context) error {
 		//TODO: Make this take in a context
-		return t.secretsStorage.DeleteTenantFolder(tenant.ID)
+		return t.secretsFolderStore.DeleteTenantFolder(tenantID)
 	})
+
+	tenant, err := t.createTenantEntry(ctx, tenantID, tenantName)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create tenant entry: %w", err)
+	}
 
 	comp.SetSuccess()
 	return tenant, nil
 }
 
-func (t *TenantManagementService) createTenantStorage(ctx context.Context, tenantName string) (*models.Tenant, error) {
+func (t *TenantManagementService) createTenantSchema(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	comp := compensator.NewCompensator(1)
+	defer func() {
+		if err := comp.ExecuteRollbacks(ctx); err != nil {
+			slog.Error("Error executing rollbacks", "error", err)
+		}
+	}()
+
+	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	if err != nil {
+		return "", err
+	}
+	if err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+		return t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), tenantSchemaName)
+	}); err != nil {
+		return "", err
+	}
+	comp.AddRollback(func(rollbackCtx context.Context) error {
+		return t.schemaManager.OrphanSchema(tenantSchemaName)
+	})
+
+	err = t.dbMigrator.MigrateTenantSchema(ctx, tenantID)
+	if err != nil {
+		return "", err
+	}
+	comp.SetSuccess()
+	return tenantSchemaName, nil
+}
+
+func (t *TenantManagementService) createTenantEntry(ctx context.Context, tenantID uuid.UUID, tenantName string) (*models.Tenant, error) {
 	var tenant *models.Tenant
-	err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
-		err := t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
+	if err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+		return t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
 			var err error
-			tenant, err = t.tenantManagementRepository.CreateTenant(tx, tenantName)
+			tenant, err = t.tenantManagementRepository.CreateTenant(tx, tenantID, tenantName)
 			if err != nil {
 				return err
 			}
 			return nil
 		})
-		if err != nil {
-			return err
-		}
-		tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenant.ID)
-		if err != nil {
-			return err
-		}
-		if err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), tenantSchemaName); err != nil {
-			return err
-		}
-		return t.tenantStore.WithTenantTxOnBaseTx(ctx, tx, tenant.ID, func(tenantTx storage.TenantTx) error {
-			//TODO: Find a better way to handle migrations
-			// This is a temporary solution to ensure the tenant database is initialized.
-			return t.tenantRepository.MigrateTenantSchema(tenantTx)
-		})
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	return tenant, nil
 }
 
-func (t *TenantManagementService) rollbackTenantCreation(ctx context.Context, tenant *models.Tenant) error {
-	slog.Info("Rolling back tenant creation", "id", tenant.ID)
-	cleanupCtx := context.WithoutCancel(ctx)
-	return t.baseStore.WithTx(cleanupCtx, func(tx storage.BaseTx) error {
-		var joinedErr error
-
-		err := t.tenantManagementStore.WithTenantManagementTxOnBaseTx(cleanupCtx, tx, func(tx storage.TenantManagementTx) error {
-			return t.tenantManagementRepository.DeleteTenant(tx, tenant.ID)
-		})
-		if err != nil {
-			joinedErr = errors.Join(joinedErr, err)
-		}
-
-		tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenant.ID)
-		if err != nil {
-			return errors.Join(joinedErr, err)
-		}
-		if err := t.schemaManager.DeleteSchemaWithExecutor(tx.Gorm(), tenantSchemaName); err != nil {
-			joinedErr = errors.Join(joinedErr, err)
-		}
-		return joinedErr
-	})
-}
-
-// TODO: Delete, switch to another tool
 func (t *TenantManagementService) MigrateTenantSchema(ctx context.Context, tenantID uuid.UUID) error {
-	return t.tenantStore.WithTenantTx(ctx, tenantID, func(tx storage.TenantTx) error {
-		return t.tenantRepository.MigrateTenantSchema(tx)
-	})
+	return t.dbMigrator.MigrateTenantSchema(ctx, tenantID)
 }
 
-// TODO: Probably move out of here, into a separate flow
-func (t *TenantManagementService) CreateTenantManagementSchema(ctx context.Context) error {
-	return t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
-		err := t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), t.tenantManagementStore.GetTenantManagementSchemaName())
-		if err != nil {
-			return err
-		}
-		return t.tenantManagementStore.WithTenantManagementTxOnBaseTx(ctx, tx, func(tx storage.TenantManagementTx) error {
-			return t.tenantManagementRepository.MigrateTenantManagementSchema(tx)
-		})
-
-	})
-}
-
-// TODO: Delete, switch to another tool
+// MigrateTenantManagementSchema brings the tenant management schema up to date, creating it first if
+// it is not there yet. A tenant schema is always created as part of tenant creation, so migrating one
+// can assume it exists; nothing plays that role for this schema, so migrating it has to be self
+// sufficient or the order in which the db commands run becomes load bearing.
+//
+// The schema is committed before the migrator runs, because goose opens its own connection and cannot
+// see a schema that exists only inside an uncommitted transaction. A failed migration therefore leaves
+// the schema behind, which is why finding one already there is not an error: re-running this is how
+// you recover.
 func (t *TenantManagementService) MigrateTenantManagementSchema(ctx context.Context) error {
-	return t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		return t.tenantManagementRepository.MigrateTenantManagementSchema(tx)
-	})
+	schemaName := t.tenantManagementStore.GetTenantManagementSchemaName()
+	exists, err := t.schemaManager.CheckSchemaExists(schemaName)
+	if err != nil {
+		return fmt.Errorf("could not check whether the tenant management schema exists: %w", err)
+	}
+	if !exists {
+		if err := t.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
+			return t.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), schemaName)
+		}); err != nil {
+			return fmt.Errorf("could not create the tenant management schema: %w", err)
+		}
+	}
+	return t.dbMigrator.MigrateTenantManagementSchema(ctx, schemaName)
 }
 
 func (t *TenantManagementService) GetAllTenantSchemas() ([]string, error) {
+	return t.getSchemasWithPrefix(constants.TENANT_SCHEMA_PREFIX)
+}
+
+// GetAllOrphanedTenantSchemas returns the tenant schemas that a failed creation renamed out of the
+// way. They are disjoint from GetAllTenantSchemas, which only matches the live tenant_ prefix.
+func (t *TenantManagementService) GetAllOrphanedTenantSchemas() ([]string, error) {
+	return t.getSchemasWithPrefix(constants.ORPHANED_TENANT_SCHEMA_PREFIX + constants.TENANT_SCHEMA_PREFIX)
+}
+
+func (t *TenantManagementService) getSchemasWithPrefix(prefix string) ([]string, error) {
 	schemas, err := t.schemaManager.GetAllSchemas()
 	if err != nil {
 		slog.Error("Error getting all schemas", "error", err)
 		return nil, err
 	}
-	tenantSchemas := make([]string, 0)
+	matchingSchemas := make([]string, 0)
 	for _, schema := range schemas {
-		if strings.HasPrefix(schema, constants.TENANT_SCHEMA_PREFIX) {
-			tenantSchemas = append(tenantSchemas, schema)
+		if strings.HasPrefix(schema, prefix) {
+			matchingSchemas = append(matchingSchemas, schema)
 		}
 	}
-	return tenantSchemas, nil
+	return matchingSchemas, nil
 }
 
 func (t *TenantManagementService) GetAllTenants(ctx context.Context) ([]models.Tenant, error) {

@@ -10,7 +10,7 @@ type AppConfig struct {
 	TenantManagementSchemaName string
 }
 
-func LoadAppConfig() (AppConfig, error) {
+func LoadAppConfig() AppConfig {
 	originsEnv := getEnvOptional("ALLOWED_ORIGINS", "")
 	originsSlice := strings.Split(originsEnv, ",")
 	allowedOrigins := make([]string, 0, len(originsSlice))
@@ -30,5 +30,5 @@ func LoadAppConfig() (AppConfig, error) {
 		AllowedOrigins:             allowedOrigins,
 		DevMode:                    devMode,
 		TenantManagementSchemaName: tenantManagementSchemaName,
-	}, nil
+	}
 }

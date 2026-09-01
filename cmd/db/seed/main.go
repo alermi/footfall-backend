@@ -16,11 +16,7 @@ import (
 // This is only for testing purposes
 func main() {
 	slog.Info("Seeding database...")
-	appConfig, err := config.LoadAppConfig()
-	if err != nil {
-		slog.Error("Failed to load app config", "error", err)
-		os.Exit(1)
-	}
+	appConfig := config.LoadAppConfig()
 
 	if !appConfig.DevMode {
 		slog.Warn("Not in dev mode. Exiting...")

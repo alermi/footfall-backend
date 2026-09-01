@@ -177,11 +177,3 @@ func (tr *TenantRepository) GetAllCameraGroupDailyCrossCountsInRange(tx TenantTx
 	}
 	return foundActivities, nil
 }
-
-func (tr *TenantRepository) MigrateTenantSchema(tx TenantTx) error {
-	return tx.Gorm().AutoMigrate(
-		&models.CameraGrouping{},
-		&models.Camera{},
-		&models.CameraDailyCrossCount{},
-	)
-}

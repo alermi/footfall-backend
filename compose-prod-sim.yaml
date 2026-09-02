@@ -4,6 +4,9 @@ services:
             context: .
             dockerfile: Dockerfile
             target: without-vendor
+        # Mirrors compose-prod.yaml: one image shared with db-migrate, never resolved from a registry.
+        image: go-listen:latest
+        pull_policy: build
         command: ./camera_listen
         env_file:
             - .env
@@ -16,6 +19,8 @@ services:
                 condition: service_started
             alte-infisical:
                 condition: service_healthy
+            db-migrate:
+                condition: service_completed_successfully
         ports:
             - 3001:3001
         healthcheck:
@@ -32,6 +37,27 @@ services:
             timeout: 10s
             retries: 3
             start_period: 40s
+    # Mirrors the production db-migrate service so the whole gate can be rehearsed locally:
+    # postgres + infisical come up, migrations run to completion, and only then does the app start.
+    db-migrate:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: without-vendor
+        image: go-listen:latest
+        pull_policy: build
+        command: ./migrate
+        env_file:
+            - .env
+        environment:
+            - INFISICAL_URL=http://alte-infisical:8080
+            - GORM_DSN=host=alte-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
+        restart: "no"
+        depends_on:
+            alte-postgres:
+                condition: service_healthy
+            alte-infisical:
+                condition: service_healthy
     # TODO: Move postgres to docker as well
     alte-infisical:
         #TODO: Set fixed version here and on deployment environment
@@ -68,6 +94,14 @@ services:
             POSTGRES_USER: postgres
         volumes:
             - ./postgres-data:/var/lib/postgresql/data
+        # db-migrate connects immediately, so "container started" is not enough: on a cold volume
+        # Postgres is still running initdb and refuses connections for several seconds.
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+            start_period: 10s
     alte-postgres-infisical:
         image: postgres:16-alpine
         restart: always

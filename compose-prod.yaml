@@ -4,6 +4,9 @@ services:
             context: .
             dockerfile: Dockerfile
             target: without-vendor
+        # Unnamespaced name: always build from the Dockerfile above, never resolve from a registry.
+        image: go-listen:latest
+        pull_policy: build
         environment:
             INFISICAL_URL: ${INFISICAL_URL}
             INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
@@ -16,6 +19,12 @@ services:
             TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME}
         command: ./camera_listen
         restart: always
+        # The app must not serve until the schema it expects is in place. db-migrate is idempotent
+        # and resumable, so this runs on every deploy and is a no-op once everything is current; a
+        # failed migration leaves the previous version serving rather than shipping a mismatch.
+        depends_on:
+            db-migrate:
+                condition: service_completed_successfully
         ports:
             - 3001:3001
         healthcheck:
@@ -37,6 +46,9 @@ services:
             context: .
             dockerfile: Dockerfile
             target: without-vendor
+        # Unnamespaced name: always build from the Dockerfile above, never resolve from a registry.
+        image: go-listen:latest
+        pull_policy: build
         environment:
             INFISICAL_URL: ${INFISICAL_URL}
             INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}

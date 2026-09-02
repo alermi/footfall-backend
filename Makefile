@@ -52,8 +52,10 @@ export
 compose-build:
 	docker compose -f $(COMPOSE_FILE) build $(SERVICE)
 
+# --no-build: every caller runs compose-build first, and pull_policy: build in compose-prod.yaml
+# would otherwise rebuild what was just built.
 compose-up: 
-	docker compose -f $(COMPOSE_FILE) up -d $(SERVICE)
+	docker compose -f $(COMPOSE_FILE) up -d --no-build $(SERVICE)
 	docker compose -f $(COMPOSE_FILE) logs -f $(SERVICE)
 
 compose-run:

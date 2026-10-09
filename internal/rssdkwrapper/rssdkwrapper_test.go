@@ -17,6 +17,8 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
+
+	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
@@ -58,6 +60,7 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
 
+	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
 	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
 
 	deviceCommunicator := &SDKAdapter{}
@@ -126,6 +129,8 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
+
+	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 

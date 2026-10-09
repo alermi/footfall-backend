@@ -76,9 +76,16 @@ func SendRequestToServer(server *httptest.Server, method, endpoint, body string,
 	return resp, nil
 }
 
+func SkipIfCameraOneConfigMissing(t *testing.T, testConfig config.TestConfig) {
+	t.Helper()
+	if !testConfig.HasCameraOne() {
+		t.Skip("skipping test because camera 1 config is missing")
+	}
+}
+
 func SkipIfCameraTwoConfigMissing(t *testing.T, testConfig config.TestConfig) {
 	t.Helper()
-	if testConfig.P2PId2 == "" || testConfig.Port2 == 0 || testConfig.Username2 == "" || testConfig.Password2 == "" {
+	if !testConfig.HasCameraTwo() {
 		t.Skip("skipping test because camera 2 config is missing")
 	}
 }

@@ -39,9 +39,6 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		return fmt.Errorf("error associating tenant 2 with Clerk organization: %v", err)
 	}
 
-	port1IntValue := testConfig.Port1
-	port2IntValue := testConfig.Port2
-
 	tenant1Service, err := tenantServiceFactory.ForTenant(tenantId1)
 	if err != nil {
 		return fmt.Errorf("error on get tenant 1 service: %v", err)
@@ -59,33 +56,45 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 		return fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
 	}
 
-	err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
-		Username: testConfig.Username1,
-		Password: testConfig.Password1,
-	}, models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId1,
-		Port:             port1IntValue,
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
-		OemType:          "default",
-		Protocol:         "https",
-	}, org1Grouping1.ID)
-	if err != nil {
-		return fmt.Errorf("error on create camera for tenant 1: %v", err)
+	// Cameras are optional dev fixtures. Seed whichever ones the developer has
+	// configured and leave the tenant camera-less otherwise, so bootstrap still
+	// succeeds with zero, one or two cameras available.
+	if testConfig.HasCameraOne() {
+		err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
+			Username: testConfig.Username1,
+			Password: testConfig.Password1,
+		}, models.CameraConnectionConfig{
+			P2pId:            testConfig.P2PId1,
+			Port:             testConfig.Port1,
+			DdnsIdServerAddr: "",
+			P2pType:          "tutk",
+			OemType:          "default",
+			Protocol:         "https",
+		}, org1Grouping1.ID)
+		if err != nil {
+			return fmt.Errorf("error on create camera for tenant 1: %v", err)
+		}
+	} else {
+		slog.Warn("Skipping camera seed for tenant 1: TEST_P2P_ID_1, TEST_USERNAME_1, TEST_PASSWORD_1, TEST_PORT_1 not set")
 	}
-	err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
-		Username: testConfig.Username2,
-		Password: testConfig.Password2,
-	}, models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId2,
-		Port:             port2IntValue,
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
-		OemType:          "default",
-		Protocol:         "https",
-	}, org2Grouping1.ID)
-	if err != nil {
-		return fmt.Errorf("error on create camera for tenant 2: %v", err)
+
+	if testConfig.HasCameraTwo() {
+		err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
+			Username: testConfig.Username2,
+			Password: testConfig.Password2,
+		}, models.CameraConnectionConfig{
+			P2pId:            testConfig.P2PId2,
+			Port:             testConfig.Port2,
+			DdnsIdServerAddr: "",
+			P2pType:          "tutk",
+			OemType:          "default",
+			Protocol:         "https",
+		}, org2Grouping1.ID)
+		if err != nil {
+			return fmt.Errorf("error on create camera for tenant 2: %v", err)
+		}
+	} else {
+		slog.Warn("Skipping camera seed for tenant 2: TEST_P2P_ID_2, TEST_USERNAME_2, TEST_PASSWORD_2, TEST_PORT_2 not set")
 	}
 	return nil
 }

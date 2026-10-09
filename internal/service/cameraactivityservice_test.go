@@ -139,6 +139,9 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
 	}
+	if !testConfig.HasCameraOne() {
+		t.Skip("skipping test because camera 1 config is missing")
+	}
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 15}
@@ -233,6 +236,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	testConfig, err := config.LoadTestConfig()
 	if err != nil {
 		t.Fatalf("Failed to load test config: %v", err)
+	}
+	if !testConfig.HasCameraOne() {
+		t.Skip("skipping test because camera 1 config is missing")
 	}
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}

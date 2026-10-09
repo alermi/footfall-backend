@@ -1,7 +1,5 @@
 package config
 
-import "strconv"
-
 type TestConfig struct {
 	P2PId1      string
 	Username1   string
@@ -16,24 +14,12 @@ type TestConfig struct {
 }
 
 func LoadTestConfig() (TestConfig, error) {
-	// These are used in devutils seeding
-	p2pId1, err := getEnv("TEST_P2P_ID_1")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	username1, err := getEnv("TEST_USERNAME_1")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	password1, err := getEnv("TEST_PASSWORD_1")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	port1Str, err := getEnv("TEST_PORT_1")
-	if err != nil {
-		return TestConfig{}, err
-	}
-	port1, err := strconv.Atoi(port1Str)
+	// Both cameras are optional: a developer may have zero, one or two cameras on
+	// hand, and devutils seeding must still bootstrap without them.
+	p2pId1 := getEnvOptional("TEST_P2P_ID_1", "")
+	username1 := getEnvOptional("TEST_USERNAME_1", "")
+	password1 := getEnvOptional("TEST_PASSWORD_1", "")
+	port1, err := getEnvOptionalInt("TEST_PORT_1", 0)
 	if err != nil {
 		return TestConfig{}, err
 	}
@@ -41,15 +27,13 @@ func LoadTestConfig() (TestConfig, error) {
 	p2pId2 := getEnvOptional("TEST_P2P_ID_2", "")
 	username2 := getEnvOptional("TEST_USERNAME_2", "")
 	password2 := getEnvOptional("TEST_PASSWORD_2", "")
-	port2Str := getEnvOptional("TEST_PORT_2", "")
-	var port2 int
-	if port2Str != "" {
-		port2, err = strconv.Atoi(port2Str)
-		if err != nil {
-			return TestConfig{}, err
-		}
+	port2, err := getEnvOptionalInt("TEST_PORT_2", 0)
+	if err != nil {
+		return TestConfig{}, err
 	}
 
+	// The Clerk organisations are not camera config: seeding cannot associate the
+	// tenants without them, so they stay required.
 	org1ID, err := getEnv("CLERK_ORG_1_ID")
 	if err != nil {
 		return TestConfig{}, err
@@ -71,4 +55,15 @@ func LoadTestConfig() (TestConfig, error) {
 		ClerkOrg1ID: org1ID,
 		ClerkOrg2ID: org2ID,
 	}, nil
+}
+
+// HasCameraOne reports whether camera 1 is fully configured. Seeding and the
+// camera tests both branch on this rather than assuming the hardware is present.
+func (c TestConfig) HasCameraOne() bool {
+	return c.P2PId1 != "" && c.Username1 != "" && c.Password1 != "" && c.Port1 != 0
+}
+
+// HasCameraTwo reports whether camera 2 is fully configured.
+func (c TestConfig) HasCameraTwo() bool {
+	return c.P2PId2 != "" && c.Username2 != "" && c.Password2 != "" && c.Port2 != 0
 }

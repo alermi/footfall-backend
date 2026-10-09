@@ -8,15 +8,15 @@ import (
 
 func getEnv(key string) (string, error) {
 	val, ok := os.LookupEnv(key)
-	if !ok {
-		return "", fmt.Errorf("%s not found", key)
+	if !ok || val == "" {
+		return "", fmt.Errorf("%s is unset or empty", key)
 	}
 	return val, nil
 }
 
 func getEnvOptional(key string, defaultVal string) string {
 	val, ok := os.LookupEnv(key)
-	if !ok {
+	if !ok || val == "" {
 		return defaultVal
 	}
 	return val

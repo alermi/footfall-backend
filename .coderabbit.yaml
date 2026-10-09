@@ -32,6 +32,11 @@ reviews:
               - Do not comment on code formatting, line length, or import ordering (we use gofmt/goimports for this).
               - Focus on logic, bugs, performance, and security over minor stylistic preferences.
 
+        - path: "internal/migrator/**/*.sql"
+          instructions: |
+              Prod rolls back by redeploying the previous commit, and goose never runs Down, so the previous release must keep working on the new schema.
+              Flag destructive changes (dropping or renaming columns or tables, SET NOT NULL, NOT NULL columns without a default, tighter constraints) and ask whether the code stopped using the old shape at least one release earlier.
+
     # Auto-review behavior
     auto_review:
         enabled: true

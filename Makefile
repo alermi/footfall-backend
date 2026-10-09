@@ -22,8 +22,7 @@ SERVICE ?=
 	debug-test \
 	debug-down \
 	prod-sim \
-	migrate-db \
-	prod
+	migrate-db
 
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
@@ -118,6 +117,3 @@ prod-sim:
 # migration would report success. "run --rm" propagates the container's exit code.
 migrate-db:
 	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-migrate compose-build compose-run
-
-prod:
-	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=alte-listen compose-build compose-up

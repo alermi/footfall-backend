@@ -8,20 +8,20 @@ services:
         image: go-listen:latest
         pull_policy: build
         environment:
-            INFISICAL_URL: ${INFISICAL_URL}
-            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
-            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
-            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
-            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
-            GORM_DSN: ${GORM_DSN}
-            CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
-            SYSTEM_ADMIN_ORG_ID: ${SYSTEM_ADMIN_ORG_ID}
-            TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME}
+            INFISICAL_URL: ${INFISICAL_URL:?}
+            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID:?}
+            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET:?}
+            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT:?}
+            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:?}
+            GORM_DSN: ${GORM_DSN:?}
+            CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?}
+            SYSTEM_ADMIN_ORG_ID: ${SYSTEM_ADMIN_ORG_ID:?}
+            TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME:?}
+            ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?}
+            CLERK_INVITE_REDIRECT_URL: ${CLERK_INVITE_REDIRECT_URL:-}
         command: ./camera_listen
         restart: always
-        # The app must not serve until the schema it expects is in place. db-migrate is idempotent
-        # and resumable, so this runs on every deploy and is a no-op once everything is current; a
-        # failed migration leaves the previous version serving rather than shipping a mismatch.
+        # Fail-closed on purpose: a failed migration leaves nothing serving.
         depends_on:
             db-migrate:
                 condition: service_completed_successfully
@@ -50,12 +50,12 @@ services:
         image: go-listen:latest
         pull_policy: build
         environment:
-            INFISICAL_URL: ${INFISICAL_URL}
-            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID}
-            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET}
-            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT}
-            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
-            GORM_DSN: ${GORM_DSN}
-            TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME}
+            INFISICAL_URL: ${INFISICAL_URL:?}
+            INFISICAL_MACHINE_CLIENT_ID: ${INFISICAL_MACHINE_CLIENT_ID:?}
+            INFISICAL_MACHINE_CLIENT_SECRET: ${INFISICAL_MACHINE_CLIENT_SECRET:?}
+            INFISICAL_ENVIRONMENT: ${INFISICAL_ENVIRONMENT:?}
+            INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID:?}
+            GORM_DSN: ${GORM_DSN:?}
+            TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME:?}
         command: ./migrate
         restart: no

@@ -22,6 +22,7 @@ SERVICE ?=
 	debug-test \
 	debug-down \
 	prod-sim \
+	prod-sim-down \
 	migrate-db
 
 copy-swig:
@@ -110,8 +111,17 @@ debug-test: test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
+PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file prod-sim.env -f compose-prod.yaml
+
 prod-sim:
-	$(MAKE) COMPOSE_FILE=compose-prod-sim.yaml SERVICE=alte-listen compose-build compose-up
+	docker compose -f compose-infra.yaml up -d --wait
+	$(PROD_SIM_COMPOSE) build alte-listen
+	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
+	$(PROD_SIM_COMPOSE) logs -f alte-listen
+
+prod-sim-down:
+	$(PROD_SIM_COMPOSE) down
+	docker compose -f compose-infra.yaml down --remove-orphans
 
 # Uses compose-run, not compose-up: "up -d" returns 0 once the container starts, so a failed
 # migration would report success. "run --rm" propagates the container's exit code.

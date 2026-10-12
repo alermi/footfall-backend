@@ -1,6 +1,3 @@
-COMPOSE_FILE ?= compose-dev.yaml
-SERVICE ?=
-
 .PHONY: \
 	copy-swig \
 	build \
@@ -8,11 +5,8 @@ SERVICE ?=
 	all \
 	build-no-cache \
 	all-no-cache \
-	compose-build \
-	compose-up \
-	compose-run \
-	compose-down \
 	dev \
+	dev-down \
 	test-long \
 	test \
 	test-race \
@@ -22,8 +16,7 @@ SERVICE ?=
 	debug-test \
 	debug-down \
 	prod-sim \
-	prod-sim-down \
-	migrate-db
+	prod-sim-down
 
 copy-swig:
 	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
@@ -44,29 +37,13 @@ build-no-cache:
 
 all-no-cache: build-no-cache run
 
-# Generic docker-compose helpers; override COMPOSE_FILE to select compose file
-# Load .env file into shell environment for variable substitution
-include .env
-export
-
-compose-build:
-	docker compose -f $(COMPOSE_FILE) build $(SERVICE)
-
-# --no-build: every caller runs compose-build first, and pull_policy: build in compose-prod.yaml
-# would otherwise rebuild what was just built.
-compose-up: 
-	docker compose -f $(COMPOSE_FILE) up -d --no-build $(SERVICE)
-	docker compose -f $(COMPOSE_FILE) logs -f $(SERVICE)
-
-compose-run:
-	docker compose -f $(COMPOSE_FILE) run --rm $(SERVICE) $(CMD)
-
-compose-down:
-	docker compose -f $(COMPOSE_FILE) down
-
-# High-level shortcuts
 dev:
-	$(MAKE) COMPOSE_FILE=compose-dev.yaml SERVICE=alte-listen compose-build compose-up
+	docker compose -f compose-dev.yaml build alte-listen
+	docker compose -f compose-dev.yaml up -d --no-build alte-listen
+	docker compose -f compose-dev.yaml logs -f alte-listen
+
+dev-down:
+	docker compose -f compose-dev.yaml down
 
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans
@@ -122,8 +99,3 @@ prod-sim:
 prod-sim-down:
 	$(PROD_SIM_COMPOSE) down
 	docker compose -f compose-infra.yaml down --remove-orphans
-
-# Uses compose-run, not compose-up: "up -d" returns 0 once the container starts, so a failed
-# migration would report success. "run --rm" propagates the container's exit code.
-migrate-db:
-	$(MAKE) COMPOSE_FILE=compose-prod.yaml SERVICE=db-migrate compose-build compose-run

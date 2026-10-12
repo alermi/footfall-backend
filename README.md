@@ -21,5 +21,5 @@ The passwords in the local files are throwaway credentials for containers that o
 
 `make prod-sim` starts `compose-infra.yaml`, then runs `compose-prod.yaml` unchanged as its own project, `go-listen-prod-sim`, with values from `.env` and `prod-sim.env`. The app reaches the infra through its published ports via `host.docker.internal`, which Docker Desktop provides. `make prod-sim-down` stops both.
 
-- Dev and prod-sim both publish port 3001, so run one at a time.
+- Dev and prod-sim both publish port 3001, so run one at a time. Stop dev with `make dev-down`.
 - Variables set in your shell override `.env` and `prod-sim.env`, as usual for Compose. Don't set the app's variables globally.

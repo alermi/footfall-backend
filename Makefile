@@ -26,14 +26,14 @@ copy-swig:
 	docker rm -v $(id)
 
 build:
-	docker build . -t camera-listen
+	docker build . --target build -t camera-listen
 run:
 	docker run --env-file=.env --name camera-listen --rm --network host  camera-listen 
 
 all: build copy-swig
 
 build-no-cache:
-	docker build . -t camera-listen --no-cache
+	docker build . --target build -t camera-listen --no-cache
 
 all-no-cache: build-no-cache run
 

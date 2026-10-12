@@ -3,7 +3,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            target: without-vendor
+            target: runtime
         # Unnamespaced name: always build from the Dockerfile above, never resolve from a registry.
         image: go-listen:latest
         pull_policy: build
@@ -45,7 +45,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
-            target: without-vendor
+            target: runtime
         # Unnamespaced name: always build from the Dockerfile above, never resolve from a registry.
         image: go-listen:latest
         pull_policy: build

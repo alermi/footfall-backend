@@ -1,31 +1,9 @@
 # syntax=docker/dockerfile:1.6
-# FROM ubuntu:20.04
-# FROM golang:bullseye
-FROM golang:1.25.7-bookworm AS base
-
-# RUN  apk add build-base
+FROM golang:1.25.14-bookworm AS base
 
 RUN apt-get update && \
-    apt-get install -y build-essential libjsoncpp-dev checkinstall zlib1g-dev make gcc wget git g++ swig openssl libcurl4-openssl-dev libpthread-stubs0-dev libc6 && \
+    apt-get install -y build-essential make gcc wget git g++ swig libcurl4-openssl-dev && \
     rm -rf /var/lib/apt/lists/*
-
-## Provide OpenSSL 1.1 runtime for vendor SDK libs (bookworm defaults to OpenSSL 3)
-RUN echo "deb http://deb.debian.org/debian bullseye main" > /etc/apt/sources.list.d/bullseye.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends libssl1.1 \
-    && rm -f /etc/apt/sources.list.d/bullseye.list \
-    && apt-get update \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /go
-# ENV GO_VERSION=1.23.5
-# RUN wget -P /tmp "https://dl.google.com/go/go${GO_VERSION}.linux-amd64.tar.gz"
-# RUN tar -C /usr/local -xzf "/tmp/go${GO_VERSION}.linux-amd64.tar.gz"
-# RUN rm "/tmp/go${GO_VERSION}.linux-amd64.tar.gz"
-# ENV GOPATH=/go
-# ENV PATH=$GOPATH/bin:/usr/local/go/bin:$PATH
-# RUN mkdir -p "$GOPATH/src" "$GOPATH/bin" && chmod -R 777 "$GOPATH"
-
 
 # Copy the source code. Note the slash at the end, as explained in
 # https://docs.docker.com/reference/dockerfile/#copy
@@ -34,12 +12,7 @@ WORKDIR /app
 # Copy only the SDK first to maximize cache for SWIG step
 COPY external/rssdkadapter/ external/rssdkadapter/
 
-# RUN ln -s /app/cmd/camera_listen/libjson-c.so.5.1.0 /app/cmd/camera_listen/libjsonc.so
 RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
-
-# Compile the jsoncpp.cpp file
-# RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
-# RUN g++ -std=c++11 -fPIC -shared -o /app/cmd/camera_listen/rssdkwrapper/libjsoncpp.so /app/cmd/camera_listen/jsonwrapper/jsoncpp.cpp
 
 RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/external/rssdkadapter/rssdkadapter.i
 ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
@@ -106,7 +79,7 @@ RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 # --------------------------------
 # Build using downloaded modules
 # --------------------------------
-FROM base AS without-vendor
+FROM base AS build
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
@@ -116,4 +89,18 @@ RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
 RUN go build -o ./migrate ./cmd/db/migrate
 
+# ----------------------------
+# Runtime target (binaries + SDK libraries)
+# ----------------------------
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates libcurl4 wget && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /app/external/rssdkadapter/bin/ external/rssdkadapter/bin/
+COPY --from=build /app/camera_listen /app/camera_proxy_worker /app/migrate ./
+ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
+RUN groupadd --gid 10001 app && \
+    useradd --uid 10001 --gid app --no-log-init app
+USER app
 

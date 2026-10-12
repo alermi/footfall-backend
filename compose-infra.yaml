@@ -1,8 +1,7 @@
 services:
     # TODO: Move postgres to docker as well
     alte-infisical:
-        #TODO: Set fixed version here and on deployment environment
-        image: infisical/infisical:latest-postgres
+        image: infisical/infisical:v0.154.6
         restart: always
         ports:
             - "8080:8080"
@@ -24,8 +23,7 @@ services:
             timeout: 10s
             retries: 5
     alte-redis:
-        #TODO: Set fixed version here and on deployment environment
-        image: redis:latest
+        image: redis:7.4.11
         restart: always
         ports:
             - "6379:6379"

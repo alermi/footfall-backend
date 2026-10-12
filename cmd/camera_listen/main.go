@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"go-listen/internal/auth"
 	"go-listen/internal/cameraproxy"
 	"go-listen/internal/camerastatus"
@@ -13,6 +14,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 func main() {
@@ -27,7 +31,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
 	authServiceConfig := auth.AuthServiceConfig{
 		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
 		ClerkSecretKey:            authConfig.ClerkSecretKey,
@@ -109,11 +114,27 @@ func main() {
 		serviceLayer.CameraActivityServiceFactory,
 		appConfig.AllowedOrigins,
 	)
+	srv := &http.Server{
+		Addr:              ":3001",
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	slog.Info("Listening on port 3001")
-	err = http.ListenAndServe(":3001", mux)
-	if err != nil {
-		slog.Error("Error on server listen", "error", err)
-		os.Exit(1)
+	go func() {
+		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("Error on server listen", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	<-ctx.Done()
+	slog.Info("Shutting down server")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("Error on server shutdown", "error", err)
 	}
 }
 

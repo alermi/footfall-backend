@@ -21,6 +21,7 @@ services:
             CLERK_INVITE_REDIRECT_URL: ${CLERK_INVITE_REDIRECT_URL:-}
         command: ./camera_listen
         restart: always
+        stop_grace_period: 10s
         # Fail-closed on purpose: a failed migration leaves nothing serving.
         depends_on:
             db-migrate:

@@ -349,9 +349,9 @@ func (c *mockClientFactory) getTotalFetchCount() int {
 	defer c.createdClientMutex.Unlock()
 	total := 0
 	for _, client := range c.createdClients {
-		client.fetchCountMutex.Lock()
+		client.mu.Lock()
 		total += client.fetchCount
-		client.fetchCountMutex.Unlock()
+		client.mu.Unlock()
 	}
 	return total
 }
@@ -367,24 +367,24 @@ var mockInitialData = []int32{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 
 // mock camera handler that can simulate EOF for a specific date once, then succeed
 type mockClient struct {
-	camera          models.CameraConnectionConfig
-	failOn          civil.Date
-	failed          bool
-	fetchCount      int
-	fetchCountMutex sync.Mutex
+	camera     models.CameraConnectionConfig
+	failOn     civil.Date
+	failed     bool
+	fetchCount int
+	mu         sync.Mutex
 }
 
 func (m *mockClient) GetCameraConnectionConfig() models.CameraConnectionConfig     { return m.camera }
 func (m *mockClient) Connect(ctx context.Context, username, password string) error { return nil }
 func (m *mockClient) Disconnect(ctx context.Context) error                         { return nil }
 func (m *mockClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if date == m.failOn && !m.failed {
 		m.failed = true
 		return nil, io.EOF
 	}
-	m.fetchCountMutex.Lock()
 	m.fetchCount++
-	m.fetchCountMutex.Unlock()
 	return mockReturnedData, nil
 }
 func (m *mockClient) DestroyDevice(ctx context.Context) error {

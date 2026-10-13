@@ -1,10 +1,5 @@
 .PHONY: \
 	copy-swig \
-	build \
-	run \
-	all \
-	build-no-cache \
-	all-no-cache \
 	dev \
 	dev-down \
 	test-long \
@@ -19,23 +14,13 @@
 	prod-sim-down
 
 copy-swig:
-	$(eval id := $(shell docker create --env-file=.env --rm camera-listen))
-	docker cp $(id):/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
-	docker cp $(id):/app/external/rssdkadapter/rssdkadapter_wrap.cxx ./external/rssdkadapter/
-	docker cp $(id):/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
-	docker rm -v $(id)
-
-build:
-	docker build . --target build -t camera-listen
-run:
-	docker run --env-file=.env --name camera-listen --rm --network host  camera-listen 
-
-all: build copy-swig
-
-build-no-cache:
-	docker build . --target build -t camera-listen --no-cache
-
-all-no-cache: build-no-cache run
+	docker build . --target base -t go-listen-swig
+	docker rm -f go-listen-swig
+	docker create --name go-listen-swig go-listen-swig
+	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
+	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter_wrap.cxx ./external/rssdkadapter/
+	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
+	docker rm go-listen-swig
 
 dev:
 	docker compose -f compose-dev.yaml build alte-listen

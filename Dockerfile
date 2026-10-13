@@ -2,7 +2,7 @@
 FROM golang:1.25.14-bookworm AS base
 
 RUN apt-get update && \
-    apt-get install -y build-essential make gcc wget git g++ swig libcurl4-openssl-dev && \
+    apt-get install -y build-essential make gcc wget git g++ swig libcurl4-openssl-dev jq && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy the source code. Note the slash at the end, as explained in
@@ -21,26 +21,24 @@ ENV CGO_ENABLED=1
 ENV GOOS=linux
 
 # ----------------------------
-# Debug target (Delve debugger + vendored modules)
+# Debug target (Delve debugger)
 # ----------------------------
 FROM base AS debug
 WORKDIR /app
 RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
 COPY go.mod go.sum ./
-COPY vendor/ vendor/
+RUN go mod download
 COPY internal/ internal/
 COPY cmd/ cmd/
 
 # ----------------------------
-# Dev target (Air + vendored modules)
+# Dev target (Air)
 # ----------------------------
 FROM base AS dev
 WORKDIR /app
 COPY go.mod go.sum ./
-# Existence of vendor folder makes go build use vendor modules
-COPY vendor/ vendor/
+RUN go mod download
 COPY .air.toml .air.toml
-# Install Air outside vendor mode so it can resolve its own module
 #TODO: Change this to latest after we upgrade the go version to latest
 RUN go install github.com/air-verse/air@v1.62.0
 
@@ -50,31 +48,6 @@ COPY cmd/ cmd/
 RUN go build -o ./clear ./cmd/db/clear
 RUN go build -o ./seed ./cmd/db/seed
 RUN go build -o ./migrate ./cmd/db/migrate
-
-# ----------------------------
-# Build using vendor modules
-# ----------------------------
-FROM base AS with-vendor
-WORKDIR /app
-COPY go.mod go.sum ./
-# Existence of vendor folder makes go build use vendor modules
-COPY vendor/ vendor/
-COPY internal/ internal/
-COPY cmd/ cmd/
-RUN go build -o ./camera_listen ./cmd/camera_listen
-RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
-RUN go build -o ./migrate ./cmd/db/migrate
-RUN go build -o ./seed ./cmd/db/seed
-
-# ----------------------------
-# Test target (adds bootstrap script)
-# ----------------------------
-FROM with-vendor AS test
-RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
-# -mod=mod: `go install pkg@version` refuses to run under -mod=vendor
-RUN GOFLAGS=-mod=mod go install gotest.tools/gotestsum@v1.13.0
-COPY scripts/ scripts/
-RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 
 # --------------------------------
 # Build using downloaded modules
@@ -88,6 +61,20 @@ COPY cmd/ cmd/
 RUN go build -o ./camera_listen ./cmd/camera_listen
 RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
 RUN go build -o ./migrate ./cmd/db/migrate
+
+# ----------------------------
+# Test tools (gotestsum)
+# ----------------------------
+FROM base AS test-tools
+RUN go install gotest.tools/gotestsum@v1.13.0
+
+# ----------------------------
+# Test target (adds bootstrap script)
+# ----------------------------
+FROM build AS test
+COPY --from=test-tools /go/bin/gotestsum /go/bin/gotestsum
+COPY scripts/ scripts/
+RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 
 # ----------------------------
 # Runtime target (binaries + SDK libraries)

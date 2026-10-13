@@ -11,9 +11,7 @@ services:
         volumes:
             - ./cmd:/app/cmd
             - ./internal:/app/internal
-            - ./vendor:/app/vendor
         environment:
-            - GOFLAGS=-mod=vendor
             # Stop at the first data race instead of running out the 30m timeout
             - GORACE=halt_on_error=1
             - INFISICAL_URL=http://alte-test-infisical:8080
@@ -50,6 +48,7 @@ services:
             interval: 5s
             timeout: 10s
             retries: 5
+            start_period: 60s
     alte-test-redis:
         image: redis:7.4.11
         ports:

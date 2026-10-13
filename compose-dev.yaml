@@ -18,7 +18,6 @@ services:
         volumes:
             - ./cmd:/app/cmd
             - ./internal:/app/internal
-            - ./vendor:/app/vendor
         depends_on:
             alte-postgres:
                 condition: service_healthy

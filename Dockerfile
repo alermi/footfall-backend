@@ -21,17 +21,6 @@ ENV CGO_ENABLED=1
 ENV GOOS=linux
 
 # ----------------------------
-# Debug target (Delve debugger)
-# ----------------------------
-FROM base AS debug
-WORKDIR /app
-RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
-COPY go.mod go.sum ./
-RUN go mod download
-COPY internal/ internal/
-COPY cmd/ cmd/
-
-# ----------------------------
 # Dev target (Air)
 # ----------------------------
 FROM base AS dev
@@ -75,6 +64,18 @@ FROM build AS test
 COPY --from=test-tools /go/bin/gotestsum /go/bin/gotestsum
 COPY scripts/ scripts/
 RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
+
+# ----------------------------
+# Debug tools (Delve)
+# ----------------------------
+FROM base AS debug-tools
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
+
+# ----------------------------
+# Debug target (adds Delve)
+# ----------------------------
+FROM test AS debug
+COPY --from=debug-tools /go/bin/dlv /go/bin/dlv
 
 # ----------------------------
 # Runtime target (binaries + SDK libraries)

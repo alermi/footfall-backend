@@ -21,6 +21,7 @@ reviews:
               Check for potential performance degradations on code review. Look for inefficient loops, unoptimized database queries, and unnecessary memory allocations.
               Also check for security vulnerabilities since this is a security-critical app. Specifically look out for SQL injections, exposed sensitive data, potential system crash exploits, and un-sanitized user inputs.
               Ensure that we are handling all credentials safely.
+              If this change makes a statement in AGENTS.md, README.md or .coderabbit.yaml false and the PR doesn't update that file, flag it and quote the statement.
 
         - path: "**/*.go"
           instructions: |

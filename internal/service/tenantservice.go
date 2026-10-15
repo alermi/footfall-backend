@@ -192,7 +192,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 			return fmt.Errorf(`could not insert camera: %w`, err)
 		}
 		if err := ts.tenantRepository.AddCameraToGrouping(tx, camera.ID, groupingID); err != nil {
-			return fmt.Errorf(`could not create camera to camera grouping connetion: %w`, err)
+			return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
 		}
 		return nil
 	})

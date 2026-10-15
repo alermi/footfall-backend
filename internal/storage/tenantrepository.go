@@ -17,6 +17,11 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 	return tx.Gorm().Create(cameraGrouping).Error
 }
 
+func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
+	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
+	return tx.Gorm().Create(&cameraCameraGrouping).Error
+}
+
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
 	if camera == nil {
 		return errors.New("camera cannot be nil")
@@ -147,26 +152,16 @@ func (tr *TenantRepository) GetFinalizedCameraDailyCrossCountsInRange(tx TenantT
 	return foundActivities, nil
 }
 
-func (tr *TenantRepository) GetAllCameraDailyCrossCountsInRange(tx TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
-	foundActivities := []models.CameraDailyCrossCount{}
-	result := tx.Gorm().
-		Preload("Camera").
-		Preload("Camera.CameraGrouping").
-		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
-		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
-		Order(models.ColCameraDailyCrossCountDate).
-		Find(&foundActivities)
-	if result.Error != nil {
-		return nil, result.Error
-	}
-	return foundActivities, nil
-}
-
 func (tr *TenantRepository) GetAllCameraGroupDailyCrossCountsInRange(tx TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+	cameraIDsInGroup := tx.Gorm().
+		Model(&models.CameraCameraGrouping{}).
+		Select(models.ColCameraCameraGroupingCameraId).
+		Where(models.ColCameraCameraGroupingCameraGroupingId+" = ?", groupingID)
+
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().
 		Joins("Camera").
-		Where(`"Camera".`+models.ColCameraCameraGroupingId+` = ?`, groupingID).
+		Where(`"Camera".id IN (?)`, cameraIDsInGroup).
 		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
 		Where(models.ColCameraDailyCrossCountDate+" < ?", endDate).
 		Order(models.ColCameraDailyCrossCountDate).

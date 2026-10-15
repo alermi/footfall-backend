@@ -58,10 +58,11 @@ func tablesInSchema(t *testing.T, db *gorm.DB, schemaName string) []string {
 	return tables
 }
 
-// TestMigrateTenantSchemaAppliesToTenantSchemaOnly is the only test that exercises the real goose
-// wiring end to end. Everywhere else the migrator is mocked, so without this nothing would catch a
-// broken search_path pin in OpenScopedDBToTenant: migrations would silently land in "public", every
-// tenant would share tables, and the whole point of a schema per tenant would be lost.
+// TestMigrateTenantSchemaAppliesToTenantSchemaOnly checks that migrating a tenant adds no tables to
+// "public". A migration that names public explicitly would put one table there for every tenant to
+// share instead of one per tenant, and other tests would at best fail indirectly. A broken
+// search_path pin in OpenScopedDBToSchema is caught here too, but it also leaves the tenant schema
+// empty, which fails other tests anyway.
 func TestMigrateTenantSchemaAppliesToTenantSchemaOnly(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)

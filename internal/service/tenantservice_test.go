@@ -19,13 +19,13 @@ var _ tenantRepository = (*mockTenantRepository)(nil)
 type mockTenantRepository struct {
 	GetAllCameraGroupsFunc                       func(tx storage.TenantTx) ([]models.CameraGrouping, error)
 	GetAllCamerasFunc                            func(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCameraDailyCrossCountsInRangeFunc      func(tx storage.TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	GetAllCameraGroupDailyCrossCountsInRangeFunc func(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGroupingFunc                     func(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCameraFunc                             func(tx storage.TenantTx, camera *models.Camera) error
 	ModifyCameraFunc                             func(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCameraFunc                             func(tx storage.TenantTx, cameraID uint) error
 	GetCameraByIdFunc                            func(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
+	AddCameraToGroupingFunc                      func(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
 }
 
 func (m *mockTenantRepository) GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error) {
@@ -38,13 +38,6 @@ func (m *mockTenantRepository) GetAllCameraGroups(tx storage.TenantTx) ([]models
 func (m *mockTenantRepository) GetAllCameras(tx storage.TenantTx) ([]models.Camera, error) {
 	if m.GetAllCamerasFunc != nil {
 		return m.GetAllCamerasFunc(tx)
-	}
-	return nil, nil
-}
-
-func (m *mockTenantRepository) GetAllCameraDailyCrossCountsInRange(tx storage.TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
-	if m.GetAllCameraDailyCrossCountsInRangeFunc != nil {
-		return m.GetAllCameraDailyCrossCountsInRangeFunc(tx, startDate, endDate)
 	}
 	return nil, nil
 }
@@ -88,6 +81,13 @@ func (m *mockTenantRepository) GetCameraById(tx storage.TenantTx, cameraId uint)
 		return m.GetCameraByIdFunc(tx, cameraId)
 	}
 	return nil, nil
+}
+
+func (m *mockTenantRepository) AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error {
+	if m.AddCameraToGroupingFunc != nil {
+		return m.AddCameraToGroupingFunc(tx, cameraID, cameraGroupingID)
+	}
+	return nil
 }
 
 func TestInitialization(t *testing.T) {

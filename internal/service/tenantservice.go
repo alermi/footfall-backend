@@ -84,13 +84,13 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 type tenantRepository interface {
 	GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
 	GetAllCameras(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCameraDailyCrossCountsInRange(tx storage.TenantTx, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
 	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
 	GetCameraById(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
+	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
 }
 
 type cameraActivityService interface {
@@ -146,20 +146,6 @@ func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, er
 	return cameras, nil
 }
 
-func (ts *TenantService) GetAllCameraDailyCrossCountsInRange(ctx context.Context, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
-	var crossCounts []models.CameraDailyCrossCount
-
-	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
-		var err error
-		crossCounts, err = ts.tenantRepository.GetAllCameraDailyCrossCountsInRange(tx, queryStartDate, queryEndDate)
-		return err
-	}); err != nil {
-		return nil, err
-	}
-
-	return crossCounts, nil
-}
-
 func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Context, groupingID uint, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	var crossCounts []models.CameraDailyCrossCount
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
@@ -199,11 +185,16 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	}()
 	camera := &models.Camera{
 		CameraConnectionConfig: config,
-		CameraGroupingId:       groupingID,
 	}
 
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
-		return ts.tenantRepository.InsertCamera(tx, camera)
+		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
+			return fmt.Errorf(`could not insert camera: %w`, err)
+		}
+		if err := ts.tenantRepository.AddCameraToGrouping(tx, camera.ID, groupingID); err != nil {
+			return fmt.Errorf(`could not create camera to camera grouping connetion: %w`, err)
+		}
+		return nil
 	})
 	if err != nil {
 		slog.Error("Error inserting camera", "error", err)

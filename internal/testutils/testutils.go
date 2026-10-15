@@ -153,7 +153,7 @@ func AssertSchemaHasTables(t *testing.T, baseDB storage.BaseDB, schemaName strin
 		t.Fatalf("Failed to list the tables in %q: %v", schemaName, err)
 	}
 	if len(tables) == 0 {
-		t.Fatalf("Expected AutoMigrate to create tables in %q, found none", schemaName)
+		t.Fatalf("Expected tables in %q, found none", schemaName)
 	}
 	t.Logf("Schema %q contains %d table(s): %v", schemaName, len(tables), tables)
 }

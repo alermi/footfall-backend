@@ -1,0 +1,3 @@
+# gofmt and the Linux containers expect LF, even in Windows checkouts
+*.go text eol=lf
+*.sh text eol=lf

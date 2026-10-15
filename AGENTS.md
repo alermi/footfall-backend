@@ -5,6 +5,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 ## Build and test
 
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
+- `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR to master.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`
 - Run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`.

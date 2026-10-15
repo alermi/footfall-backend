@@ -1,5 +1,6 @@
 .PHONY: \
 	copy-swig \
+	check \
 	dev \
 	dev-down \
 	test-long \
@@ -29,6 +30,9 @@ dev:
 
 dev-down:
 	docker compose -f compose-dev.yaml down
+
+check:
+	docker build --target check --progress=plain --output type=cacheonly .
 
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans

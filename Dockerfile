@@ -52,6 +52,25 @@ RUN go build -o ./camera_proxy_worker ./cmd/camera_proxy_worker
 RUN go build -o ./migrate ./cmd/db/migrate
 
 # ----------------------------
+# Check target (gofmt + go vet)
+# ----------------------------
+FROM base AS check
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal/ internal/
+COPY cmd/ cmd/
+# Files saved on Windows can have CRLF line endings, which gofmt reports as unformatted
+# gofmt -l exits 0 even when it lists files. Assigning its output first keeps its exit status, so parse errors still fail.
+RUN find internal cmd -name '*.go' -exec sed -i 's/\r$//' {} + && \
+    unformatted="$(gofmt -l internal cmd)" && \
+    echo "$unformatted" && \
+    test -z "$unformatted"
+# The cache mount keeps reruns fast; build has none because test relies on build's baked compile cache.
+# Skips external/: vet flags unsafe.Pointer use in the SWIG-generated adapter.
+RUN --mount=type=cache,target=/root/.cache/go-build go vet ./internal/... ./cmd/...
+
+# ----------------------------
 # Test tools (gotestsum)
 # ----------------------------
 FROM base AS test-tools

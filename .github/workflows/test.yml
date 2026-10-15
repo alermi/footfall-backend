@@ -54,3 +54,6 @@ jobs:
 
             - name: Build runtime image
               run: docker build --target runtime .
+
+            - name: Check formatting and vet
+              run: make check

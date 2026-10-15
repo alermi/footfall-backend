@@ -193,4 +193,3 @@ func (t *TenantManagementRepository) GetTenantByID(tx TenantManagementTx, tenant
 	}
 	return &tenant, nil
 }
-

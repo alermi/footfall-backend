@@ -227,7 +227,9 @@ func TestRequestBodyLimit(t *testing.T) {
 	}{
 		{name: "oversized", body: oversizedBody, wantStatus: http.StatusRequestEntityTooLarge},
 		{name: "oversized chunked", body: oversizedBody, chunked: true, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "oversized after the JSON value", body: `{"name": "Padded"}` + strings.Repeat(" ", maxRequestBodyBytes), wantStatus: http.StatusRequestEntityTooLarge},
 		{name: "malformed", body: `{"name": `, wantStatus: http.StatusBadRequest},
+		{name: "trailing data", body: `{"name": "Trailing"} junk`, wantStatus: http.StatusBadRequest},
 		{name: "valid", body: `{"name": "Building 1"}`, wantStatus: http.StatusCreated},
 	}
 	for _, tc := range tests {

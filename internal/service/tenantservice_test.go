@@ -312,3 +312,292 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		})
 	}
 }
+
+// insertTestGroupings gives the groupings fixed IDs, the way insertTestCameras does for cameras, so a
+// test table can name them.
+func insertTestGroupings(t *testing.T, tenantService *TenantService, groupingIDs []uint) {
+	t.Helper()
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		for _, groupingID := range groupingIDs {
+			grouping := models.CameraGrouping{ID: groupingID, Name: fmt.Sprintf("test-grouping-%d", groupingID)}
+			if err := tenantService.tenantRepository.InsertCameraGrouping(tx, &grouping); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Failed to insert the test groupings: %v", err)
+	}
+}
+
+func linkTestCameras(t *testing.T, tenantService *TenantService, groupingIDsByCameraID map[uint][]uint) {
+	t.Helper()
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		for cameraID, groupingIDs := range groupingIDsByCameraID {
+			for _, groupingID := range groupingIDs {
+				if err := tenantService.tenantRepository.AddCameraToGrouping(tx, cameraID, groupingID); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Failed to link the test cameras to their groupings: %v", err)
+	}
+}
+
+func softDeleteTestCameras(t *testing.T, tenantService *TenantService, cameraIDs []uint) {
+	t.Helper()
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		for _, cameraID := range cameraIDs {
+			if err := tenantService.tenantRepository.DeleteCamera(tx, cameraID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Failed to soft-delete the test cameras: %v", err)
+	}
+}
+
+func softDeleteTestGroupings(t *testing.T, tenantService *TenantService, groupingIDs []uint) {
+	t.Helper()
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		for _, groupingID := range groupingIDs {
+			result := tx.Gorm().Delete(&models.CameraGrouping{ID: groupingID})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return fmt.Errorf("grouping %d was not soft-deleted", groupingID)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Failed to soft-delete the test groupings: %v", err)
+	}
+}
+
+// readCamerasAndLinks includes soft-deleted cameras. CreateCamera's compensating rollback only
+// soft-deletes, and a failed CreateCamera has to leave no camera row at all.
+func readCamerasAndLinks(t *testing.T, tenantService *TenantService) ([]models.Camera, []models.CameraCameraGrouping) {
+	t.Helper()
+	var cameras []models.Camera
+	var links []models.CameraCameraGrouping
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		if err := tx.Gorm().Unscoped().Order("id").Find(&cameras).Error; err != nil {
+			return err
+		}
+		return tx.Gorm().Order(models.ColCameraCameraGroupingCameraId + ", " + models.ColCameraCameraGroupingCameraGroupingId).Find(&links).Error
+	}); err != nil {
+		t.Fatalf("Failed to read the cameras and their grouping links: %v", err)
+	}
+	return cameras, links
+}
+
+func TestCreateCameraWithGroupings(t *testing.T) {
+	tests := []struct {
+		testName        string
+		groupingIDs     []uint
+		wantErr         error
+		wantGroupingIDs []uint
+	}{
+		{testName: "nil grouping IDs", groupingIDs: nil},
+		{testName: "empty grouping IDs", groupingIDs: []uint{}},
+		{testName: "two groupings", groupingIDs: []uint{1, 2}, wantGroupingIDs: []uint{1, 2}},
+		{testName: "repeated grouping", groupingIDs: []uint{1, 1}, wantGroupingIDs: []uint{1}},
+		{testName: "repeated grouping, not adjacent", groupingIDs: []uint{2, 1, 2}, wantGroupingIDs: []uint{1, 2}},
+		// Grouping IDs are linked in ascending order. In the "after a valid one" cases the invalid ID is
+		// the higher one, so the valid link is written first and has to be rolled back. 0 sorts first,
+		// so its case fails before any link is written.
+		{testName: "unknown grouping", groupingIDs: []uint{99}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "unknown grouping after a valid one", groupingIDs: []uint{1, 99}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "zero grouping ID", groupingIDs: []uint{0}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "zero grouping ID after a valid one", groupingIDs: []uint{1, 0}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "soft-deleted grouping", groupingIDs: []uint{3}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "soft-deleted grouping after a valid one", groupingIDs: []uint{1, 3}, wantErr: storage.ErrCameraGroupingNotFound},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantService := newTestTenantService(t)
+			insertTestGroupings(t, tenantService, []uint{1, 2, 3})
+			softDeleteTestGroupings(t, tenantService, []uint{3})
+
+			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
+			err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2pId: "test-p2p"}, tc.groupingIDs)
+			cameras, links := readCamerasAndLinks(t, tenantService)
+
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
+				}
+				if len(cameras) != 0 {
+					t.Errorf("Expected the camera insert to be rolled back, found %d camera rows", len(cameras))
+				}
+				if len(links) != 0 {
+					t.Errorf("Expected no grouping links, found %v", links)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("Failed to create the camera: %v", err)
+			}
+			if len(cameras) != 1 {
+				t.Fatalf("Expected one camera row, found %d", len(cameras))
+			}
+			camera := cameras[0]
+			if camera.DeletedAt.Valid {
+				t.Errorf("Expected the camera to be active, but it is soft-deleted")
+			}
+			if camera.CameraGroupingId != nil {
+				t.Errorf("Expected the legacy camera_grouping_id to stay NULL, got %d", *camera.CameraGroupingId)
+			}
+			wantLinks := []models.CameraCameraGrouping{}
+			for _, groupingID := range tc.wantGroupingIDs {
+				wantLinks = append(wantLinks, models.CameraCameraGrouping{CameraID: camera.ID, CameraGroupingID: groupingID})
+			}
+			if !slices.Equal(links, wantLinks) {
+				t.Errorf("Expected grouping links %v, got %v", wantLinks, links)
+			}
+		})
+	}
+}
+
+func TestAddCameraToGrouping(t *testing.T) {
+	tests := []struct {
+		testName   string
+		cameraID   uint
+		groupingID uint
+		wantErr    error
+	}{
+		{testName: "active camera and grouping", cameraID: 1, groupingID: 1},
+		{testName: "unknown camera", cameraID: 99, groupingID: 1, wantErr: storage.ErrCameraNotFound},
+		{testName: "soft-deleted camera", cameraID: 2, groupingID: 1, wantErr: storage.ErrCameraNotFound},
+		{testName: "unknown grouping", cameraID: 1, groupingID: 99, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "soft-deleted grouping", cameraID: 1, groupingID: 2, wantErr: storage.ErrCameraGroupingNotFound},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantService := newTestTenantService(t)
+			insertTestCameras(t, tenantService, []uint{1, 2})
+			insertTestGroupings(t, tenantService, []uint{1, 2})
+			softDeleteTestCameras(t, tenantService, []uint{2})
+			softDeleteTestGroupings(t, tenantService, []uint{2})
+
+			// Commits even when the call fails, so the link check below can't pass just because a
+			// rollback removed a row the call shouldn't have written.
+			var err error
+			if txErr := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+				err = tenantService.tenantRepository.AddCameraToGrouping(tx, tc.cameraID, tc.groupingID)
+				return nil
+			}); txErr != nil {
+				t.Fatalf("Failed to commit the transaction: %v", txErr)
+			}
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
+			}
+
+			_, links := readCamerasAndLinks(t, tenantService)
+			wantLinks := []models.CameraCameraGrouping{}
+			if tc.wantErr == nil {
+				wantLinks = append(wantLinks, models.CameraCameraGrouping{CameraID: tc.cameraID, CameraGroupingID: tc.groupingID})
+			}
+			if !slices.Equal(links, wantLinks) {
+				t.Errorf("Expected grouping links %v, got %v", wantLinks, links)
+			}
+		})
+	}
+}
+
+func TestGetAllCamerasIncludingGroupings(t *testing.T) {
+	tests := []struct {
+		testName           string
+		cameraIDs          []uint
+		groupingIDs        []uint
+		links              map[uint][]uint
+		deletedCameraIDs   []uint
+		deletedGroupingIDs []uint
+		wantCameraIDs      []uint
+		wantGroupingIDs    map[uint][]uint
+	}{
+		{
+			testName: "no cameras",
+		},
+		{
+			testName:      "cameras without groupings",
+			cameraIDs:     []uint{2, 1},
+			wantCameraIDs: []uint{1, 2},
+		},
+		{
+			testName: "cameras with and without groupings",
+			// Inserted out of id order, so the result's order has to come from the query.
+			cameraIDs:       []uint{3, 1, 2},
+			groupingIDs:     []uint{1, 2},
+			links:           map[uint][]uint{1: {1, 2}, 3: {2}},
+			wantCameraIDs:   []uint{1, 2, 3},
+			wantGroupingIDs: map[uint][]uint{1: {1, 2}, 3: {2}},
+		},
+		{
+			testName:         "soft-deleted camera",
+			cameraIDs:        []uint{1, 2},
+			groupingIDs:      []uint{1},
+			links:            map[uint][]uint{1: {1}, 2: {1}},
+			deletedCameraIDs: []uint{2},
+			wantCameraIDs:    []uint{1},
+			wantGroupingIDs:  map[uint][]uint{1: {1}},
+		},
+		{
+			testName:           "soft-deleted grouping",
+			cameraIDs:          []uint{1, 2},
+			groupingIDs:        []uint{1, 2},
+			links:              map[uint][]uint{1: {1, 2}, 2: {2}},
+			deletedGroupingIDs: []uint{2},
+			wantCameraIDs:      []uint{1, 2},
+			wantGroupingIDs:    map[uint][]uint{1: {1}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantService := newTestTenantService(t)
+			insertTestCameras(t, tenantService, tc.cameraIDs)
+			insertTestGroupings(t, tenantService, tc.groupingIDs)
+			// Linked before the soft deletes, because AddCameraToGrouping rejects soft-deleted rows.
+			linkTestCameras(t, tenantService, tc.links)
+			softDeleteTestCameras(t, tenantService, tc.deletedCameraIDs)
+			softDeleteTestGroupings(t, tenantService, tc.deletedGroupingIDs)
+
+			cameras, err := tenantService.GetAllCamerasIncludingGroupings(t.Context())
+			if err != nil {
+				t.Fatalf("Failed to get the cameras: %v", err)
+			}
+
+			gotCameraIDs := make([]uint, 0, len(cameras))
+			for _, camera := range cameras {
+				gotCameraIDs = append(gotCameraIDs, camera.ID)
+			}
+			if !slices.Equal(gotCameraIDs, tc.wantCameraIDs) {
+				t.Fatalf("Expected cameras %v, got %v", tc.wantCameraIDs, gotCameraIDs)
+			}
+
+			for _, camera := range cameras {
+				// GET /cameras would marshal a nil slice as null instead of [].
+				if camera.CameraGroupings == nil {
+					t.Errorf("Camera %d: expected an empty grouping slice, got nil", camera.ID)
+				}
+				gotGroupingIDs := make([]uint, 0, len(camera.CameraGroupings))
+				for _, grouping := range camera.CameraGroupings {
+					gotGroupingIDs = append(gotGroupingIDs, grouping.ID)
+				}
+				// The preload doesn't order a camera's groupings.
+				slices.Sort(gotGroupingIDs)
+				if !slices.Equal(gotGroupingIDs, tc.wantGroupingIDs[camera.ID]) {
+					t.Errorf("Camera %d: expected groupings %v, got %v", camera.ID, tc.wantGroupingIDs[camera.ID], gotGroupingIDs)
+				}
+			}
+		})
+	}
+}

@@ -77,7 +77,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 			P2pType:          "tutk",
 			OemType:          "default",
 			Protocol:         "https",
-		}, org1Grouping1.ID)
+		}, []uint{org1Grouping1.ID})
 		if err != nil {
 			return fmt.Errorf("error on create camera for tenant 1: %v", err)
 		}
@@ -96,7 +96,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 			P2pType:          "tutk",
 			OemType:          "default",
 			Protocol:         "https",
-		}, org2Grouping1.ID)
+		}, []uint{org2Grouping1.ID})
 		if err != nil {
 			return fmt.Errorf("error on create camera for tenant 2: %v", err)
 		}

@@ -10,6 +10,7 @@ import (
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -84,6 +85,7 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 type tenantRepository interface {
 	GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
 	GetAllCameras(tx storage.TenantTx) ([]models.Camera, error)
+	GetAllCamerasWithGroupings(tx storage.TenantTx) ([]models.Camera, error)
 	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
@@ -146,6 +148,20 @@ func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, er
 	return cameras, nil
 }
 
+func (ts *TenantService) GetAllCamerasWithGroupings(ctx context.Context) ([]models.Camera, error) {
+	var cameras []models.Camera
+
+	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		var err error
+		cameras, err = ts.tenantRepository.GetAllCamerasWithGroupings(tx)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+
+	return cameras, nil
+}
+
 func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Context, groupingID uint, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	var crossCounts []models.CameraDailyCrossCount
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
@@ -176,7 +192,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 	return cameraGrouping, nil
 }
 
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingID uint) error {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) error {
 	comp := compensator.NewCompensator(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -187,12 +203,20 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 		CameraConnectionConfig: config,
 	}
 
+	// A repeated ID would violate the join table's primary key, and asking for the same grouping
+	// twice still means one membership.
+	groupingIDs = slices.Clone(groupingIDs)
+	slices.Sort(groupingIDs)
+	groupingIDs = slices.Compact(groupingIDs)
+
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
 			return fmt.Errorf(`could not insert camera: %w`, err)
 		}
-		if err := ts.tenantRepository.AddCameraToGrouping(tx, camera.ID, groupingID); err != nil {
-			return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
+		for _, groupingID := range groupingIDs {
+			if err := ts.tenantRepository.AddCameraToGrouping(tx, camera.ID, groupingID); err != nil {
+				return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
+			}
 		}
 		return nil
 	})

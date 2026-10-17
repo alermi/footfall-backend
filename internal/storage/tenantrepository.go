@@ -2,11 +2,17 @@ package storage
 
 import (
 	"errors"
+	"fmt"
 	"go-listen/internal/models"
 
 	"cloud.google.com/go/civil"
 	"gorm.io/gorm/clause"
 )
+
+var ErrCameraGroupingNotFound = errors.New("camera grouping not found")
+
+// Named in tenant migration 00002_camera_grouping_many_to_many.sql.
+const fkCameraCameraGroupingCameraGrouping = "fk_camera_camera_grouping_camera_grouping"
 
 type TenantRepository struct{}
 
@@ -19,7 +25,11 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
 	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
-	return tx.Gorm().Create(&cameraCameraGrouping).Error
+	err := tx.Gorm().Create(&cameraCameraGrouping).Error
+	if constraint, ok := pgErrorConstraint(err, pgCodeForeignKeyViolation); ok && constraint == fkCameraCameraGroupingCameraGrouping {
+		return fmt.Errorf("%w: id %d: %w", ErrCameraGroupingNotFound, cameraGroupingID, err)
+	}
+	return err
 }
 
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
@@ -91,6 +101,14 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 func (tr *TenantRepository) GetAllCameras(tx TenantTx) ([]models.Camera, error) {
 	var cameras []models.Camera
 	if err := tx.Gorm().Find(&cameras).Error; err != nil {
+		return nil, err
+	}
+	return cameras, nil
+}
+
+func (tr *TenantRepository) GetAllCamerasWithGroupings(tx TenantTx) ([]models.Camera, error) {
+	var cameras []models.Camera
+	if err := tx.Gorm().Preload("CameraGroupings").Order("id").Find(&cameras).Error; err != nil {
 		return nil, err
 	}
 	return cameras, nil

@@ -6,6 +6,9 @@ import (
 	"net/http"
 )
 
+// The limit wraps the whole mux, so a route's own MaxBytesReader can lower it but not raise it.
+const maxRequestBodyBytes = 64 << 10
+
 func NewServer(
 	authService auth.AuthService,
 	tenantManagementService *service.TenantManagementService,
@@ -32,6 +35,7 @@ func NewServer(
 	mux.Handle("/", authenticatedHandler)
 
 	var handler http.Handler = mux
+	handler = http.MaxBytesHandler(handler, maxRequestBodyBytes)
 	handler = corsMiddleware(handler)
 	handler = recoverMiddleware(handler)
 	return handler

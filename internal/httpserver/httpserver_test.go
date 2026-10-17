@@ -7,6 +7,7 @@ import (
 	"go-listen/internal/cameraproxy"
 	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
+	"go-listen/internal/constants"
 	"go-listen/internal/devutils"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
@@ -14,6 +15,7 @@ import (
 	"go-listen/internal/testutils"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -176,3 +178,89 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 }
 
 // //TODO: Add test for fetching from the same camera at the same time
+
+// Keep this below TestHandleFetchMissingDatesConcurrencyDifferentCameras. That test uses the first two
+// tenants GetAllTenants returns, and would pick up the tenant created here.
+func TestRequestBodyLimit(t *testing.T) {
+	ctx := context.Background()
+	authService := auth.NewMockAuthService()
+	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
+		return &auth.UserAuthInformation{IsSystemAdmin: true}, nil
+	}
+
+	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	if err != nil {
+		t.Fatalf("Error on bootstrap test storage layer: %v", err)
+	}
+	defer testStorageLayer.Close()
+
+	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                authService,
+		BaseStore:                  testStorageLayer.BaseStore,
+		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
+		TenantManagementStore:      testStorageLayer.TenantManagementStore,
+		SecretsStorage:             testStorageLayer.SecretsStorage,
+		SchemaManager:              testStorageLayer.SchemaManager,
+		TenantRepository:           testStorageLayer.TenantRepository,
+		TenantStore:                testStorageLayer.TenantStore,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+	})
+	if err != nil {
+		t.Fatalf("Error on bootstrap test service layer: %v", err)
+	}
+
+	tenant, err := testServiceLayer.TenantManagementService.CreateTenant(ctx, "Body limit tenant")
+	if err != nil {
+		t.Fatalf("Error on create tenant: %v", err)
+	}
+
+	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
+	defer server.Close()
+
+	// The name column is unbounded text, so an oversized name that got past the limit would be stored.
+	oversizedBody := `{"name": "` + strings.Repeat("a", maxRequestBodyBytes) + `"}`
+	tests := []struct {
+		name       string
+		body       string
+		chunked    bool
+		wantStatus int
+	}{
+		{name: "oversized", body: oversizedBody, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "oversized chunked", body: oversizedBody, chunked: true, wantStatus: http.StatusRequestEntityTooLarge},
+		{name: "malformed", body: `{"name": `, wantStatus: http.StatusBadRequest},
+		{name: "valid", body: `{"name": "Building 1"}`, wantStatus: http.StatusCreated},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
+			if err != nil {
+				t.Fatalf("Failed to build request: %v", err)
+			}
+			req.Header.Set(constants.TENANT_ID_HEADER, tenant.ID.String())
+			if tc.chunked {
+				// An unknown length makes the client send the body chunked, with no Content-Length to check.
+				req.ContentLength = -1
+			}
+			resp, err := server.Client().Do(req)
+			if err != nil {
+				t.Fatalf("Failed to send request: %v", err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("Expected status %d, got %d", tc.wantStatus, resp.StatusCode)
+			}
+		})
+	}
+
+	tenantService, err := testServiceLayer.TenantServiceFactory.ForTenant(tenant.ID)
+	if err != nil {
+		t.Fatalf("Error on get tenant service: %v", err)
+	}
+	groupings, err := tenantService.GetAllCameraGroups(ctx)
+	if err != nil {
+		t.Fatalf("Error on get camera groupings: %v", err)
+	}
+	if len(groupings) != 1 || groupings[0].Name != "Building 1" {
+		t.Fatalf("Expected only the valid request to create a grouping, found %d groupings", len(groupings))
+	}
+}

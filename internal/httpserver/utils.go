@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 )
@@ -16,6 +17,22 @@ func WriteHTTPUnauthorizedError(w http.ResponseWriter) {
 
 func WriteHTTPForbiddenError(w http.ResponseWriter) {
 	WriteHTTPError(w, http.StatusForbidden, "forbidden")
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		slog.Warn("Error parsing request body", "error", err)
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			WriteHTTPError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
+		WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
 }
 
 func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {

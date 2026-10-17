@@ -300,11 +300,7 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 		}
 
 		var cameraGroupingReq AddCameraGroupingRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&cameraGroupingReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &cameraGroupingReq) {
 			return
 		}
 		if cameraGroupingReq.Name == "" {
@@ -355,11 +351,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 
 		var cameraReq AddCameraRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&cameraReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &cameraReq) {
 			return
 		}
 
@@ -466,11 +458,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 		}
 
 		var request RemoveCameraRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&request); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &request) {
 			return
 		}
 		if request.CameraID == nil {
@@ -524,11 +512,7 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 		}
 
 		var cameraPatchReq CameraPatchRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&cameraPatchReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &cameraPatchReq) {
 			return
 		}
 
@@ -601,11 +585,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 		}
 
 		var tenantReq TenantRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&tenantReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &tenantReq) {
 			return
 		}
 
@@ -645,11 +625,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		}
 
 		var fetchReq FetchMissingCameraCCActivityRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&fetchReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &fetchReq) {
 			return
 		}
 
@@ -769,11 +745,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 			return
 		}
 		var inviteReq InviteUserRequest
-		decoder := json.NewDecoder(r.Body)
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&inviteReq); err != nil {
-			slog.Warn("Error parsing request body", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSONBody(w, r, &inviteReq) {
 			return
 		}
 

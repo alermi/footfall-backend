@@ -475,7 +475,7 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) http.
 			return
 		}
 
-		cameras, err := tenantService.GetAllCamerasWithGroupings(r.Context())
+		cameras, err := tenantService.GetAllCamerasIncludingGroupings(r.Context())
 		if err != nil {
 			slog.Error("Error fetching cameras", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch cameras")

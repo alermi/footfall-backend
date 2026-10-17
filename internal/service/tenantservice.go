@@ -85,7 +85,7 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 type tenantRepository interface {
 	GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
 	GetAllCameras(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCamerasWithGroupings(tx storage.TenantTx) ([]models.Camera, error)
+	GetAllCamerasIncludingGroupings(tx storage.TenantTx) ([]models.Camera, error)
 	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
@@ -148,12 +148,12 @@ func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, er
 	return cameras, nil
 }
 
-func (ts *TenantService) GetAllCamerasWithGroupings(ctx context.Context) ([]models.Camera, error) {
+func (ts *TenantService) GetAllCamerasIncludingGroupings(ctx context.Context) ([]models.Camera, error) {
 	var cameras []models.Camera
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		cameras, err = ts.tenantRepository.GetAllCamerasWithGroupings(tx)
+		cameras, err = ts.tenantRepository.GetAllCamerasIncludingGroupings(tx)
 		return err
 	}); err != nil {
 		return nil, err

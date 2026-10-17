@@ -118,7 +118,7 @@ func (tr *TenantRepository) GetAllCameras(tx TenantTx) ([]models.Camera, error) 
 	return cameras, nil
 }
 
-func (tr *TenantRepository) GetAllCamerasWithGroupings(tx TenantTx) ([]models.Camera, error) {
+func (tr *TenantRepository) GetAllCamerasIncludingGroupings(tx TenantTx) ([]models.Camera, error) {
 	var cameras []models.Camera
 	if err := tx.Gorm().Preload("CameraGroupings").Order("id").Find(&cameras).Error; err != nil {
 		return nil, err

@@ -6,13 +6,14 @@ import (
 	"go-listen/internal/models"
 
 	"cloud.google.com/go/civil"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-var ErrCameraGroupingNotFound = errors.New("camera grouping not found")
-
-// Named in tenant migration 00002_camera_grouping_many_to_many.sql.
-const fkCameraCameraGroupingCameraGrouping = "fk_camera_camera_grouping_camera_grouping"
+var (
+	ErrCameraNotFound         = errors.New("camera not found")
+	ErrCameraGroupingNotFound = errors.New("camera grouping not found")
+)
 
 type TenantRepository struct{}
 
@@ -24,12 +25,23 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 }
 
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
-	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
-	err := tx.Gorm().Create(&cameraCameraGrouping).Error
-	if constraint, ok := pgErrorConstraint(err, pgCodeForeignKeyViolation); ok && constraint == fkCameraCameraGroupingCameraGrouping {
-		return fmt.Errorf("%w: id %d: %w", ErrCameraGroupingNotFound, cameraGroupingID, err)
+	// The join table's foreign keys accept soft-deleted rows, so both sides are checked through
+	// GORM's soft-delete scope first. There's no row lock: a soft delete racing these checks can
+	// still leave a link to a deleted row, and every read already hides those.
+	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+		}
+		return err
 	}
-	return err
+	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+		}
+		return err
+	}
+	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
+	return tx.Gorm().Create(&cameraCameraGrouping).Error
 }
 
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {

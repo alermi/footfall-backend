@@ -482,8 +482,6 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) http.
 			return
 		}
 
-		// The legacy camera_grouping_id column stays out of this response, so dropping it later
-		// doesn't change the contract.
 		type cameraResponse struct {
 			ID uint `json:"id"`
 			models.CameraConnectionConfig

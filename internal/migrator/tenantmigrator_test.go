@@ -5,34 +5,13 @@ import (
 	"errors"
 	"go-listen/internal/config"
 	"go-listen/internal/storage"
+	"go-listen/internal/testutils"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
 )
-
-func newTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	dbConfig, err := config.LoadDatabaseConfig()
-	if err != nil {
-		t.Fatalf("Failed to load the database config: %v", err)
-	}
-	db, err := storage.OpenPostgres(dbConfig.DSN)
-	if err != nil {
-		t.Fatalf("Failed to open a database connection: %v", err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("Failed to get the underlying database connection: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := sqlDB.Close(); err != nil {
-			t.Errorf("Failed to close the database connection: %v", err)
-		}
-	})
-	return db
-}
 
 func tableExistsInSchema(t *testing.T, db *gorm.DB, schemaName string, tableName string) bool {
 	t.Helper()
@@ -65,9 +44,9 @@ func tablesInSchema(t *testing.T, db *gorm.DB, schemaName string) []string {
 // empty, which fails other tests anyway.
 func TestMigrateTenantSchemaAppliesToTenantSchemaOnly(t *testing.T) {
 	ctx := context.Background()
-	db := newTestDB(t)
+	baseDB := testutils.NewTestBaseDB(t)
+	db := baseDB.DB
 
-	baseDB := storage.BaseDB{DB: db}
 	appConfig := config.LoadAppConfig()
 
 	schemaManager, err := storage.NewSchemaManager(baseDB, appConfig.DevMode)

@@ -19,6 +19,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Tenant data is accessed only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`. They point `search_path` at the tenant's schema for that transaction.
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.
 - The API reaches the camera SDK only through `internal/cameraproxy`, which runs `camera_proxy_worker` as a subprocess for each call. Only that worker and tests import `internal/rssdkwrapper`.
+- `internal/testutils` must not import `internal/service`, `internal/migrator` or anything that imports them. Tests in both packages import `testutils`, so that would be an import cycle.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.
 - Migrations are `.sql` files named `NNNNN_snake_case.sql`. Create them with `goose -s create <name> sql`, because without `sql` goose writes a Go migration. Go migrations register in goose's global registry, which every provider shares, so they would also run on the other schema domain.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"go-listen/internal/auth"
-	"go-listen/internal/config"
 	"go-listen/internal/constants"
 	"go-listen/internal/migrator"
 	"go-listen/internal/models"
@@ -104,61 +103,6 @@ func (m *mockSecretsFolderStore) counts() (created int, deleted int) {
 	return m.createdCount, m.deletedCount
 }
 
-// testStorage holds the Postgres-backed pieces the tenant management service needs. It is built
-// directly rather than through storage.BootstrapStorageLayerFromEnv, which also constructs
-// SecretsStorage and would drag Infisical into the very tests the secretsFolderStore seam exists to
-// keep it out of.
-type testStorage struct {
-	baseStore                  *storage.BaseStore
-	tenantManagementStore      *storage.TenantManagementStore
-	tenantManagementRepository *storage.TenantManagementRepository
-	schemaManager              *storage.SchemaManager
-}
-
-func newTestStorage(t *testing.T) testStorage {
-	t.Helper()
-	dbConfig, err := config.LoadDatabaseConfig()
-	if err != nil {
-		t.Fatalf("Failed to load the database config: %v", err)
-	}
-	appConfig := config.LoadAppConfig()
-
-	db, err := storage.OpenPostgres(dbConfig.DSN)
-	if err != nil {
-		t.Fatalf("Failed to open a database connection: %v", err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("Failed to get the underlying database connection: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := sqlDB.Close(); err != nil {
-			t.Errorf("Failed to close the database connection: %v", err)
-		}
-	})
-
-	baseDB := storage.BaseDB{DB: db}
-	baseStore, err := storage.NewBaseStore(baseDB)
-	if err != nil {
-		t.Fatalf("Failed to create the base store: %v", err)
-	}
-	tenantManagementStore, err := storage.NewTenantManagementStore(baseDB, appConfig.TenantManagementSchemaName)
-	if err != nil {
-		t.Fatalf("Failed to create the tenant management store: %v", err)
-	}
-	schemaManager, err := storage.NewSchemaManager(baseDB, appConfig.DevMode)
-	if err != nil {
-		t.Fatalf("Failed to create the schema manager: %v", err)
-	}
-
-	return testStorage{
-		baseStore:                  baseStore,
-		tenantManagementStore:      tenantManagementStore,
-		tenantManagementRepository: &storage.TenantManagementRepository{},
-		schemaManager:              schemaManager,
-	}
-}
-
 // newTestTenantManagementService wires a service over a real Postgres.
 func newTestTenantManagementService(t *testing.T, migrator dbMigrator, folders secretsFolderStore) (*TenantManagementService, testStorage) {
 	t.Helper()
@@ -191,13 +135,6 @@ func newTestTenantManagementService(t *testing.T, migrator dbMigrator, folders s
 	return tenantManagementService, testStore
 }
 
-func deleteSchema(t *testing.T, testStore testStorage, schemaName string) {
-	t.Helper()
-	if err := testStore.schemaManager.DeleteSchema(schemaName); err != nil {
-		t.Errorf("Failed to clean up the schema %q: %v", schemaName, err)
-	}
-}
-
 func deleteTenantRow(t *testing.T, testStore testStorage, tenantID uuid.UUID) {
 	t.Helper()
 	// t.Context() is already cancelled by the time cleanups run.
@@ -205,15 +142,6 @@ func deleteTenantRow(t *testing.T, testStore testStorage, tenantID uuid.UUID) {
 		return testStore.tenantManagementRepository.DeleteTenant(tx, tenantID)
 	}); err != nil {
 		t.Errorf("Failed to clean up the tenant row %v: %v", tenantID, err)
-	}
-}
-
-func createTestSchema(t *testing.T, ctx context.Context, testStore testStorage, schemaName string) {
-	t.Helper()
-	if err := testStore.baseStore.WithTx(ctx, func(tx storage.BaseTx) error {
-		return testStore.schemaManager.CreateSchemaWithExecutor(tx.Gorm(), schemaName)
-	}); err != nil {
-		t.Fatalf("Failed to create the test schema %q: %v", schemaName, err)
 	}
 }
 
@@ -265,15 +193,6 @@ func assertTenantRowNotExists(t *testing.T, ctx context.Context, testStore testS
 	if tenantRowExists(t, ctx, testStore, tenantID) {
 		t.Errorf("Expected tenant row %v not to exist", tenantID)
 	}
-}
-
-func tenantSchemaNames(t *testing.T, tenantID uuid.UUID) (tenantSchemaName string, orphanedSchemaName string) {
-	t.Helper()
-	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
-	if err != nil {
-		t.Fatalf("Failed to derive the tenant schema name: %v", err)
-	}
-	return tenantSchemaName, constants.ORPHANED_TENANT_SCHEMA_PREFIX + tenantSchemaName
 }
 
 func TestCreateTenantRejectsEmptyName(t *testing.T) {

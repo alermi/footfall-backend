@@ -2,7 +2,9 @@ package devutils
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"go-listen/internal/camerastatus"
 	"go-listen/internal/config"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
@@ -10,7 +12,12 @@ import (
 	"log/slog"
 )
 
+var errNotDevMode = errors.New("not in dev mode")
+
 func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) error {
+	if !config.LoadAppConfig().DevMode {
+		return errNotDevMode
+	}
 	slog.Info("Seeding database...")
 
 	testConfig, err := config.LoadTestConfig()
@@ -99,7 +106,42 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	return nil
 }
 
-func RemoveTenantManagementSchema(schemaManager *storage.SchemaManager, tenantManagementStore *storage.TenantManagementStore) error {
+// ClearAllData deletes every tenant's secrets folder and schema, then the tenant management schema.
+// It checks dev mode before anything else: the secrets folders go first, and deleting them has no
+// dev-mode check of its own. Only the schema drops have one.
+func ClearAllData(ctx context.Context, storageLayer storage.StorageLayer) error {
+	if !config.LoadAppConfig().DevMode {
+		return errNotDevMode
+	}
+	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+		AuthService:                nil,
+		BaseStore:                  storageLayer.BaseStore,
+		TenantManagementRepository: storageLayer.TenantManagementRepository,
+		TenantManagementStore:      storageLayer.TenantManagementStore,
+		SecretsStorage:             storageLayer.SecretsStorage,
+		SchemaManager:              storageLayer.SchemaManager,
+		TenantRepository:           storageLayer.TenantRepository,
+		TenantStore:                storageLayer.TenantStore,
+		ActivityFetcher:            nil,
+		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+	})
+	if err != nil {
+		return fmt.Errorf("could not bootstrap the service layer: %w", err)
+	}
+
+	if err := removeAllTenantSecretFolders(storageLayer.SecretsStorage); err != nil {
+		return fmt.Errorf("could not remove the tenant secret folders: %w", err)
+	}
+	if err := removeAllTenantSchemas(serviceLayer.TenantManagementService, storageLayer.SchemaManager); err != nil {
+		return fmt.Errorf("could not remove the tenant schemas: %w", err)
+	}
+	if err := removeTenantManagementSchema(storageLayer.SchemaManager, storageLayer.TenantManagementStore); err != nil {
+		return fmt.Errorf("could not remove the tenant management schema: %w", err)
+	}
+	return nil
+}
+
+func removeTenantManagementSchema(schemaManager *storage.SchemaManager, tenantManagementStore *storage.TenantManagementStore) error {
 	mainSchemaName := tenantManagementStore.GetTenantManagementSchemaName()
 	slog.Info("Removing base schema", "schema", mainSchemaName)
 	schemaExists, err := schemaManager.CheckSchemaExists(mainSchemaName)
@@ -121,7 +163,7 @@ func RemoveTenantManagementSchema(schemaManager *storage.SchemaManager, tenantMa
 }
 
 // TODO: Remove this function
-func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) error {
+func removeAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) error {
 	tenantSchemas, err := tenantManagementService.GetAllTenantSchemas()
 	if err != nil {
 		slog.Error("Error on get all tenant schemas", "error", err)
@@ -145,7 +187,7 @@ func RemoveAllTenantSchemas(tenantManagementService *service.TenantManagementSer
 }
 
 // TODO: Delete
-func RemoveAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) error {
+func removeAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) error {
 	folders, err := secretsStorage.GetAllFoldersInPath("/")
 	if err != nil {
 		slog.Error("Error listing folders", "error", err)

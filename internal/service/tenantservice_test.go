@@ -3,133 +3,101 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go-listen/internal/cameraproxy"
 	"go-listen/internal/camerastatus"
+	"go-listen/internal/migrator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"cloud.google.com/go/civil"
+	"github.com/google/uuid"
 )
 
-var _ tenantRepository = (*mockTenantRepository)(nil)
+var _ storage.TenantSecretsFactory = mockTenantSecretsFactory{}
 
-type mockTenantRepository struct {
-	GetAllCameraGroupsFunc                       func(tx storage.TenantTx) ([]models.CameraGrouping, error)
-	GetAllCamerasFunc                            func(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCameraGroupDailyCrossCountsInRangeFunc func(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
-	InsertCameraGroupingFunc                     func(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
-	InsertCameraFunc                             func(tx storage.TenantTx, camera *models.Camera) error
-	ModifyCameraFunc                             func(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
-	DeleteCameraFunc                             func(tx storage.TenantTx, cameraID uint) error
-	GetCameraByIdFunc                            func(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
-	AddCameraToGroupingFunc                      func(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
+type mockTenantSecretsFactory struct{}
+
+func (mockTenantSecretsFactory) ForTenant(tenantID uuid.UUID) (storage.TenantSecrets, error) {
+	return NewMockTenantSecretsStorage(), nil
 }
 
-func (m *mockTenantRepository) GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error) {
-	if m.GetAllCameraGroupsFunc != nil {
-		return m.GetAllCameraGroupsFunc(tx)
+// newTestTenantService migrates a fresh tenant schema for every call, so cameras one test inserts
+// never show up in another.
+func newTestTenantService(t *testing.T) *TenantService {
+	t.Helper()
+	ctx := t.Context()
+	testStore := newTestStorage(t)
+
+	tenantID := uuid.New()
+	tenantSchemaName, _ := tenantSchemaNames(t, tenantID)
+	createTestSchema(t, ctx, testStore, tenantSchemaName)
+	t.Cleanup(func() { deleteSchema(t, testStore, tenantSchemaName) })
+	if err := (&migrator.DBMigrator{}).MigrateTenantSchema(ctx, tenantID); err != nil {
+		t.Fatalf("Failed to migrate the tenant schema: %v", err)
 	}
-	return nil, nil
+
+	// Mirrors BootstrapServiceLayer's wiring. Only Infisical is swapped out, for in-memory secrets,
+	// because these tests never read a secret.
+	tenantRepository := &storage.TenantRepository{}
+	tenantSecretsFactory := mockTenantSecretsFactory{}
+	cameraActivityServiceFactory := NewCameraActivityServiceFactory(testStore.tenantStore, tenantRepository, tenantSecretsFactory)
+	tenantServiceFactory := NewTenantServiceFactory(tenantRepository, testStore.tenantStore, tenantSecretsFactory, nil, camerastatus.NewCameraStatusMap, cameraActivityServiceFactory)
+	tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+	if err != nil {
+		t.Fatalf("Failed to build the tenant service: %v", err)
+	}
+	return tenantService
 }
 
-func (m *mockTenantRepository) GetAllCameras(tx storage.TenantTx) ([]models.Camera, error) {
-	if m.GetAllCamerasFunc != nil {
-		return m.GetAllCamerasFunc(tx)
+// insertTestCameras adds cameras the way they exist when the server starts: as rows in the
+// database. CreateCamera would also put them in the status map, which is Initialize's job here.
+func insertTestCameras(t *testing.T, tenantService *TenantService, cameraIDs []uint) {
+	t.Helper()
+	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+		for _, cameraID := range cameraIDs {
+			camera := models.Camera{
+				ID: cameraID,
+				// Camera.BeforeCreate rejects an empty p2p_id, and the column is unique.
+				CameraConnectionConfig: models.CameraConnectionConfig{P2pId: fmt.Sprintf("test-p2p-%d", cameraID)},
+			}
+			if err := tenantService.tenantRepository.InsertCamera(tx, &camera); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("Failed to insert the test cameras: %v", err)
 	}
-	return nil, nil
-}
-
-func (m *mockTenantRepository) GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
-	if m.GetAllCameraGroupDailyCrossCountsInRangeFunc != nil {
-		return m.GetAllCameraGroupDailyCrossCountsInRangeFunc(tx, groupingID, startDate, endDate)
-	}
-	return nil, nil
-}
-
-func (m *mockTenantRepository) InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error {
-	if m.InsertCameraGroupingFunc != nil {
-		return m.InsertCameraGroupingFunc(tx, cameraGrouping)
-	}
-	return nil
-}
-
-func (m *mockTenantRepository) InsertCamera(tx storage.TenantTx, camera *models.Camera) error {
-	if m.InsertCameraFunc != nil {
-		return m.InsertCameraFunc(tx, camera)
-	}
-	return nil
-}
-func (m *mockTenantRepository) ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error {
-	if m.ModifyCameraFunc != nil {
-		return m.ModifyCameraFunc(tx, cameraID, modifyRequest)
-	}
-	return nil
-}
-
-func (m *mockTenantRepository) DeleteCamera(tx storage.TenantTx, cameraID uint) error {
-	if m.DeleteCameraFunc != nil {
-		return m.DeleteCameraFunc(tx, cameraID)
-	}
-	return nil
-}
-
-func (m *mockTenantRepository) GetCameraById(tx storage.TenantTx, cameraId uint) (*models.Camera, error) {
-	if m.GetCameraByIdFunc != nil {
-		return m.GetCameraByIdFunc(tx, cameraId)
-	}
-	return nil, nil
-}
-
-func (m *mockTenantRepository) AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error {
-	if m.AddCameraToGroupingFunc != nil {
-		return m.AddCameraToGroupingFunc(tx, cameraID, cameraGroupingID)
-	}
-	return nil
 }
 
 func TestInitialization(t *testing.T) {
 	tests := []struct {
-		testName string
-		cameras  []models.Camera
+		testName  string
+		cameraIDs []uint
 	}{
 		{
 			"single camera",
-			[]models.Camera{
-				{ID: 1},
-			},
+			[]uint{1},
 		},
 		{
 			"no cameras",
-			[]models.Camera{},
+			[]uint{},
 		},
 		{
 			"multiple cameras",
-			[]models.Camera{
-				{ID: 1},
-				{ID: 3},
-				{ID: 5},
-				{ID: 9},
-			},
+			[]uint{1, 3, 5, 9},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
-			cameras := tc.cameras
-			tenantRepository := mockTenantRepository{
-				GetAllCamerasFunc: func(tx storage.TenantTx) ([]models.Camera, error) {
-					return cameras, nil
-				},
-			}
-
-			tenantService := TenantService{
-				cameraStatusMap:  camerastatus.NewCameraStatusMap(),
-				tenantStore:      &mockTenantStore{},
-				tenantRepository: &tenantRepository,
-			}
+			tenantService := newTestTenantService(t)
+			insertTestCameras(t, tenantService, tc.cameraIDs)
 
 			initializeStartTimestamp := time.Now()
 			if err := tenantService.Initialize(t.Context()); err != nil {
@@ -139,7 +107,7 @@ func TestInitialization(t *testing.T) {
 
 			statusMapEnties := tenantService.GetAllCamerasStatus()
 
-			if len(statusMapEnties) != len(cameras) {
+			if len(statusMapEnties) != len(tc.cameraIDs) {
 				t.Errorf("Status map does not contain the same amount of unique entries in the cameras slice")
 			}
 
@@ -151,14 +119,7 @@ func TestInitialization(t *testing.T) {
 				if statusEntry.State != camerastatus.StatusUnknown {
 					t.Errorf("Unexpected camera status after initialization: %d", statusEntry.State)
 				}
-				found := false
-				for _, camera := range cameras {
-					if camera.ID == statusEntry.CameraID {
-						found = true
-						break
-					}
-				}
-				if found == false {
+				if !slices.Contains(tc.cameraIDs, statusEntry.CameraID) {
 					t.Errorf("Could not find status entry's camera id in cameras list")
 				}
 			}
@@ -191,7 +152,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 	tests := []struct {
 		testName         string
 		fetchRequest     ActivityFetchParams
-		initCameras      []models.Camera
+		initCameraIDs    []uint
 		fetchResults     []cameraproxy.ActivityFetchResult
 		summaries        []cameraproxy.CameraSummary
 		mockFetchError   error
@@ -202,7 +163,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Camera Disconnected",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 1}}},
-			initCameras:      []models.Camera{{ID: 1}},
+			initCameraIDs:    []uint{1},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 1, ConnectionError: "timeout"}},
 			expectedStatuses: map[uint]camerastatus.State{1: camerastatus.StatusDisconnected},
@@ -210,7 +171,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Camera Fetch Error",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 2}}},
-			initCameras:      []models.Camera{{ID: 2}},
+			initCameraIDs:    []uint{2},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 2, FetchErrors: []string{"bad data"}, SuccessfulFetches: 0}},
 			expectedStatuses: map[uint]camerastatus.State{2: camerastatus.StatusFetchError},
@@ -218,7 +179,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Camera Success",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 3}}},
-			initCameras:      []models.Camera{{ID: 3}},
+			initCameraIDs:    []uint{3},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 3, SuccessfulFetches: 1}},
 			expectedStatuses: map[uint]camerastatus.State{3: camerastatus.StatusConnected},
@@ -226,7 +187,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Partial Success",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 4}}},
-			initCameras:      []models.Camera{{ID: 4}},
+			initCameraIDs:    []uint{4},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 4, FetchErrors: []string{"timeout on day 1"}, SuccessfulFetches: 2}},
 			expectedStatuses: map[uint]camerastatus.State{4: camerastatus.StatusConnected},
@@ -234,7 +195,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "No Activity To Fetch",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 5}}},
-			initCameras:      []models.Camera{{ID: 5}},
+			initCameraIDs:    []uint{5},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 5, FetchErrors: []string{}, SuccessfulFetches: 0}},
 			expectedStatuses: map[uint]camerastatus.State{5: camerastatus.StatusConnected},
@@ -242,16 +203,16 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Empty Fetch Request",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{}},
-			initCameras:      []models.Camera{{ID: 6}},
+			initCameraIDs:    []uint{6},
 			fetchResults:     []cameraproxy.ActivityFetchResult{},
 			summaries:        []cameraproxy.CameraSummary{},
 			expectedStatuses: map[uint]camerastatus.State{6: camerastatus.StatusUnknown},
 		},
 		{
-			testName:     "Multiple Cameras Mixed States",
-			fetchRequest: ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 7}, {CameraID: 8}, {CameraID: 9}}},
-			initCameras:  []models.Camera{{ID: 7}, {ID: 8}, {ID: 9}},
-			fetchResults: []cameraproxy.ActivityFetchResult{},
+			testName:      "Multiple Cameras Mixed States",
+			fetchRequest:  ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 7}, {CameraID: 8}, {CameraID: 9}}},
+			initCameraIDs: []uint{7, 8, 9},
+			fetchResults:  []cameraproxy.ActivityFetchResult{},
 			summaries: []cameraproxy.CameraSummary{
 				{CameraID: 7, SuccessfulFetches: 1},
 				{CameraID: 8, ConnectionError: "dial error"},
@@ -264,11 +225,11 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 			},
 		},
 		{
-			testName:     "Fetch For Uninitialized Camera",
-			fetchRequest: ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
-			initCameras:  []models.Camera{{ID: 1}},
-			fetchResults: []cameraproxy.ActivityFetchResult{},
-			summaries:    []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
+			testName:      "Fetch For Uninitialized Camera",
+			fetchRequest:  ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
+			initCameraIDs: []uint{1},
+			fetchResults:  []cameraproxy.ActivityFetchResult{},
+			summaries:     []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
 			expectedStatuses: map[uint]camerastatus.State{
 				1:  camerastatus.StatusUnknown,
 				99: camerastatus.StatusConnected,
@@ -277,7 +238,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Fetch Orchestration Error",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 1}}},
-			initCameras:      []models.Camera{{ID: 1}},
+			initCameraIDs:    []uint{1},
 			mockFetchError:   errors.New("proxy down"),
 			expectError:      true,
 			expectedStatuses: map[uint]camerastatus.State{1: camerastatus.StatusUnknown},
@@ -285,7 +246,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 		{
 			testName:         "Store Fetched Activity Error",
 			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 2}}},
-			initCameras:      []models.Camera{{ID: 2}},
+			initCameraIDs:    []uint{2},
 			summaries:        []cameraproxy.CameraSummary{{CameraID: 2, SuccessfulFetches: 1}},
 			mockStoreError:   errors.New("db full"),
 			expectError:      true,
@@ -315,22 +276,17 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 				},
 			}
 
-			tenantRepository := mockTenantRepository{
-				GetAllCamerasFunc: func(tx storage.TenantTx) ([]models.Camera, error) {
-					return tc.initCameras, nil
-				},
+			// Seeding the status map directly keeps this test free of Postgres. TestInitialization
+			// covers how Initialize fills it.
+			cameraStatusMap := camerastatus.NewCameraStatusMap()
+			for _, cameraID := range tc.initCameraIDs {
+				cameraStatusMap.Set(cameraID, camerastatus.StatusUnknown)
 			}
-
 			tenantService := TenantService{
-				cameraStatusMap:       camerastatus.NewCameraStatusMap(),
-				tenantStore:           &mockTenantStore{},
-				tenantRepository:      &tenantRepository,
+				cameraStatusMap:       cameraStatusMap,
 				cameraActivityService: &mockCameraActivityService,
 			}
 
-			if err := tenantService.Initialize(t.Context()); err != nil {
-				t.Fatalf("Failed to init tenant service: %v", err)
-			}
 			err := tenantService.FillMissingCameraCCActivity(t.Context(), tc.fetchRequest)
 			if (err != nil) != tc.expectError {
 				t.Fatalf("Expected error: %v, got error: %v", tc.expectError, err)

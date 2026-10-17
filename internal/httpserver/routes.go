@@ -482,27 +482,7 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) http.
 			return
 		}
 
-		type cameraResponse struct {
-			ID uint `json:"id"`
-			models.CameraConnectionConfig
-			CameraGroupingIDs []uint `json:"camera_grouping_ids"`
-		}
-
-		response := make([]cameraResponse, 0, len(cameras))
-		for _, camera := range cameras {
-			groupingIDs := make([]uint, 0, len(camera.CameraGroupings))
-			for _, grouping := range camera.CameraGroupings {
-				groupingIDs = append(groupingIDs, grouping.ID)
-			}
-			slices.Sort(groupingIDs)
-			response = append(response, cameraResponse{
-				ID:                     camera.ID,
-				CameraConnectionConfig: camera.CameraConnectionConfig,
-				CameraGroupingIDs:      groupingIDs,
-			})
-		}
-
-		body, err := json.Marshal(response)
+		body, err := json.Marshal(cameras)
 		if err != nil {
 			slog.Error("Error encoding JSON response", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")

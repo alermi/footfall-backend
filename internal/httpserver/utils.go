@@ -3,7 +3,6 @@ package httpserver
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,8 +21,9 @@ func WriteHTTPForbiddenError(w http.ResponseWriter) {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := decodeSingleJSONValue(r.Body, dst); err != nil {
-		slog.Warn("Error parsing request body", "error", err)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		slog.Warn("Error reading request body", "error", err)
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			WriteHTTPError(w, http.StatusRequestEntityTooLarge, "request body too large")
@@ -32,24 +32,12 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 		WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
 		return false
 	}
+	if err := json.Unmarshal(body, dst); err != nil {
+		slog.Warn("Error parsing request body", "error", err)
+		WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
 	return true
-}
-
-func decodeSingleJSONValue(body io.Reader, dst any) error {
-	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dst); err != nil {
-		return err
-	}
-	// Reading on to EOF rejects trailing data, and counts all of it against the body size limit.
-	err := decoder.Decode(&struct{}{})
-	if errors.Is(err, io.EOF) {
-		return nil
-	}
-	if err == nil {
-		return errors.New("request body has more than one JSON value")
-	}
-	return fmt.Errorf("reading past the JSON value: %w", err)
 }
 
 func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {

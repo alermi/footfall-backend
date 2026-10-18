@@ -256,6 +256,19 @@ type groupingJSON struct {
 	Name string `json:"name"`
 }
 
+// sortedByID orders the cameras and their groupings by ID, because the response's order isn't part
+// of the contract. It sorts clones, so the test table isn't modified and an empty slice stays
+// distinct from nil for the [] checks.
+func sortedByID(cameras []cameraJSON) []cameraJSON {
+	sorted := slices.Clone(cameras)
+	for i := range sorted {
+		sorted[i].CameraGroupings = slices.Clone(sorted[i].CameraGroupings)
+		slices.SortFunc(sorted[i].CameraGroupings, func(a, b groupingJSON) int { return cmp.Compare(a.ID, b.ID) })
+	}
+	slices.SortFunc(sorted, func(a, b cameraJSON) int { return cmp.Compare(a.ID, b.ID) })
+	return sorted
+}
+
 func TestGetCameras(t *testing.T) {
 	type cameraSetup struct {
 		p2pID       string
@@ -270,6 +283,14 @@ func TestGetCameras(t *testing.T) {
 		{
 			testName: "no cameras",
 			want:     []cameraJSON{},
+		},
+		{
+			testName: "cameras without groupings",
+			cameras:  []cameraSetup{{p2pID: "camera-1"}, {p2pID: "camera-2"}},
+			want: []cameraJSON{
+				{P2pID: "camera-1", CameraGroupings: []groupingJSON{}},
+				{P2pID: "camera-2", CameraGroupings: []groupingJSON{}},
+			},
 		},
 		{
 			testName: "cameras with and without groupings",
@@ -321,10 +342,6 @@ func TestGetCameras(t *testing.T) {
 			if err := json.Unmarshal(body, &got); err != nil {
 				t.Fatalf("Failed to decode the response %s: %v", body, err)
 			}
-			for i := range got {
-				// The preload doesn't order a camera's groupings.
-				slices.SortFunc(got[i].CameraGroupings, func(a, b groupingJSON) int { return cmp.Compare(a.ID, b.ID) })
-			}
 
 			want := make([]cameraJSON, 0, len(tc.want))
 			for _, camera := range tc.want {
@@ -333,7 +350,7 @@ func TestGetCameras(t *testing.T) {
 			}
 			// DeepEqual tells an empty slice from nil, so this also checks that empty lists are [] and
 			// not null.
-			if !reflect.DeepEqual(got, want) {
+			if !reflect.DeepEqual(sortedByID(got), sortedByID(want)) {
 				t.Errorf("Expected cameras %+v, got response %s", want, body)
 			}
 		})

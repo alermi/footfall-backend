@@ -10,64 +10,80 @@ import (
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
 	"log/slog"
+
+	"github.com/google/uuid"
 )
 
 var errNotDevMode = errors.New("not in dev mode")
 
-func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) error {
+// SeededTenant is one tenant SeedTenants created. CameraID is nil when the developer has no camera
+// configured for that tenant.
+type SeededTenant struct {
+	ID         uuid.UUID
+	ClerkOrgID string
+	CameraID   *uint
+}
+
+// SeedTenants returns Tenant 1 and then Tenant 2, so callers can tell them apart without relying on
+// the order the database lists tenants in.
+func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) ([]SeededTenant, error) {
 	if !config.LoadAppConfig().DevMode {
-		return errNotDevMode
+		return nil, errNotDevMode
 	}
 	slog.Info("Seeding database...")
 
 	testConfig, err := config.LoadTestConfig()
 	if err != nil {
-		return fmt.Errorf("failed to load test config: %v", err)
+		return nil, fmt.Errorf("failed to load test config: %v", err)
 	}
 
 	tenant1, err := tenantManagementService.CreateTenant(ctx, "Tenant 1")
 
 	if err != nil {
-		return fmt.Errorf("error creating tenant 1: %v", err)
+		return nil, fmt.Errorf("error creating tenant 1: %v", err)
 	}
 
 	tenant2, err := tenantManagementService.CreateTenant(ctx, "Tenant 2")
 	if err != nil {
-		return fmt.Errorf("error creating tenant 2: %v", err)
+		return nil, fmt.Errorf("error creating tenant 2: %v", err)
 	}
 
 	tenantId1 := tenant1.ID
 	tenantId2 := tenant2.ID
 
 	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId1, testConfig.ClerkOrg1ID); err != nil {
-		return fmt.Errorf("error associating tenant 1 with Clerk organization: %v", err)
+		return nil, fmt.Errorf("error associating tenant 1 with Clerk organization: %v", err)
 	}
 	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId2, testConfig.ClerkOrg2ID); err != nil {
-		return fmt.Errorf("error associating tenant 2 with Clerk organization: %v", err)
+		return nil, fmt.Errorf("error associating tenant 2 with Clerk organization: %v", err)
+	}
+	seeded := []SeededTenant{
+		{ID: tenantId1, ClerkOrgID: testConfig.ClerkOrg1ID},
+		{ID: tenantId2, ClerkOrgID: testConfig.ClerkOrg2ID},
 	}
 
 	tenant1Service, err := tenantServiceFactory.ForTenant(tenantId1)
 	if err != nil {
-		return fmt.Errorf("error on get tenant 1 service: %v", err)
+		return nil, fmt.Errorf("error on get tenant 1 service: %v", err)
 	}
 	tenant2Service, err := tenantServiceFactory.ForTenant(tenantId2)
 	if err != nil {
-		return fmt.Errorf("error on get tenant 2 service: %v", err)
+		return nil, fmt.Errorf("error on get tenant 2 service: %v", err)
 	}
 	org1Grouping1, err := tenant1Service.CreateCameraGrouping(ctx, "Org 1 Building 1")
 	if err != nil {
-		return fmt.Errorf("error on create camera grouping for tenant 1: %v", err)
+		return nil, fmt.Errorf("error on create camera grouping for tenant 1: %v", err)
 	}
 	org2Grouping1, err := tenant2Service.CreateCameraGrouping(ctx, "Org 2 Building 1")
 	if err != nil {
-		return fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
+		return nil, fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
 	}
 
 	// Cameras are optional dev fixtures. Seed whichever ones the developer has
 	// configured and leave the tenant camera-less otherwise, so bootstrap still
 	// succeeds with zero, one or two cameras available.
 	if testConfig.HasCameraOne() {
-		_, err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
+		camera, err := tenant1Service.CreateCamera(ctx, models.CameraCredentials{
 			Username: testConfig.Username1,
 			Password: testConfig.Password1,
 		}, models.CameraConnectionConfig{
@@ -79,14 +95,15 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 			Protocol:         "https",
 		}, []uint{org1Grouping1.ID})
 		if err != nil {
-			return fmt.Errorf("error on create camera for tenant 1: %v", err)
+			return nil, fmt.Errorf("error on create camera for tenant 1: %v", err)
 		}
+		seeded[0].CameraID = &camera.ID
 	} else {
 		slog.Warn("Skipping camera seed for tenant 1: TEST_P2P_ID_1, TEST_USERNAME_1, TEST_PASSWORD_1, TEST_PORT_1 not set")
 	}
 
 	if testConfig.HasCameraTwo() {
-		_, err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
+		camera, err := tenant2Service.CreateCamera(ctx, models.CameraCredentials{
 			Username: testConfig.Username2,
 			Password: testConfig.Password2,
 		}, models.CameraConnectionConfig{
@@ -98,12 +115,13 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 			Protocol:         "https",
 		}, []uint{org2Grouping1.ID})
 		if err != nil {
-			return fmt.Errorf("error on create camera for tenant 2: %v", err)
+			return nil, fmt.Errorf("error on create camera for tenant 2: %v", err)
 		}
+		seeded[1].CameraID = &camera.ID
 	} else {
 		slog.Warn("Skipping camera seed for tenant 2: TEST_P2P_ID_2, TEST_USERNAME_2, TEST_PASSWORD_2, TEST_PORT_2 not set")
 	}
-	return nil
+	return seeded, nil
 }
 
 // ClearAllData deletes every tenant's secrets folder and schema, then the tenant management schema.

@@ -45,9 +45,6 @@ type tenantTestServer struct {
 	storageLayer storage.StorageLayer
 }
 
-// newTenantTestServer creates a tenant on every call, so this file has to sort after
-// httpserver_test.go: TestHandleFetchMissingDatesConcurrencyDifferentCameras uses the first two
-// tenants GetAllTenants returns, and Go runs test files in name order.
 func newTenantTestServer(t *testing.T) tenantTestServer {
 	t.Helper()
 	ctx := t.Context()

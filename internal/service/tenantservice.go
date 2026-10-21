@@ -92,6 +92,7 @@ type tenantRepository interface {
 	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
 	GetCameraById(tx storage.TenantTx, cameraId uint) (*models.Camera, error)
+	GetCameraByIdIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
 }
 
@@ -192,7 +193,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 	return cameraGrouping, nil
 }
 
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) error {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) (*models.Camera, error) {
 	comp := compensator.NewCompensator(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -209,6 +210,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	slices.Sort(groupingIDs)
 	groupingIDs = slices.Compact(groupingIDs)
 
+	var createdCamera *models.Camera
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
 			return fmt.Errorf(`could not insert camera: %w`, err)
@@ -218,11 +220,18 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 				return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
 			}
 		}
+		// Read back because inserting the links doesn't load the groupings, and callers get the
+		// camera the way GetAllCamerasIncludingGroupings lists it.
+		var err error
+		createdCamera, err = ts.tenantRepository.GetCameraByIdIncludingGroupings(tx, camera.ID)
+		if err != nil {
+			return fmt.Errorf(`could not read back the created camera: %w`, err)
+		}
 		return nil
 	})
 	if err != nil {
 		slog.Error("Error inserting camera", "error", err)
-		return err
+		return nil, err
 	}
 
 	comp.AddRollback(func(rollbackCtx context.Context) error {
@@ -241,7 +250,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	err = ts.tenantSecrets.StoreCameraCredentials(config.P2pId, credentials)
 	if err != nil {
 		slog.Error("Error storing camera credentials", "error", err)
-		return err
+		return nil, err
 	}
 	comp.AddRollback(func(rollbackCtx context.Context) error {
 		//TODO: Make this take in a context
@@ -249,7 +258,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	})
 
 	comp.SetSuccess()
-	return nil
+	return createdCamera, nil
 }
 
 type ModifyCameraRequest struct {

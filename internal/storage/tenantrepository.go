@@ -110,6 +110,14 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 	return &camera, nil
 }
 
+func (tr *TenantRepository) GetCameraByIdIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
+	var camera models.Camera
+	if err := tx.Gorm().Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
+		return nil, err
+	}
+	return &camera, nil
+}
+
 func (tr *TenantRepository) GetAllCameras(tx TenantTx) ([]models.Camera, error) {
 	var cameras []models.Camera
 	if err := tx.Gorm().Find(&cameras).Error; err != nil {

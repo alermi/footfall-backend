@@ -328,16 +328,23 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 			return
 		}
 
-		_, err = tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
+		cameraGrouping, err := tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
 		if err != nil {
 			slog.Error("Error inserting camera grouping", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not insert camera grouping")
 			return
 		}
 
-		WriteHTTPResponseMessage(w, "Camera grouping added successfully", http.StatusCreated)
+		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
+		cameraGrouping.Cameras = []models.Camera{}
+		body, err := json.Marshal(cameraGrouping)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
+			return
+		}
+		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
-
 	}
 }
 
@@ -444,7 +451,8 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			return
 		}
 
-		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs); err != nil {
+		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
+		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
 				slog.Warn("Camera grouping not found while creating camera", "error", err)
 				WriteHTTPError(w, http.StatusBadRequest, "camera grouping not found")
@@ -455,7 +463,13 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			return
 		}
 
-		WriteHTTPResponseMessage(w, "Camera added successfully", http.StatusCreated)
+		body, err := json.Marshal(camera)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
+			return
+		}
+		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
 	}
 }

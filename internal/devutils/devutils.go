@@ -67,7 +67,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	// configured and leave the tenant camera-less otherwise, so bootstrap still
 	// succeeds with zero, one or two cameras available.
 	if testConfig.HasCameraOne() {
-		err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
+		_, err = tenant1Service.CreateCamera(ctx, models.CameraCredentials{
 			Username: testConfig.Username1,
 			Password: testConfig.Password1,
 		}, models.CameraConnectionConfig{
@@ -86,7 +86,7 @@ func SeedTenants(ctx context.Context, tenantManagementService *service.TenantMan
 	}
 
 	if testConfig.HasCameraTwo() {
-		err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
+		_, err = tenant2Service.CreateCamera(ctx, models.CameraCredentials{
 			Username: testConfig.Username2,
 			Password: testConfig.Password2,
 		}, models.CameraConnectionConfig{

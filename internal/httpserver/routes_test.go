@@ -14,6 +14,7 @@ import (
 	"go-listen/internal/storage"
 	"go-listen/internal/testutils"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -39,10 +40,9 @@ func (reachableCameraFetcher) FetchActivityData(ctx context.Context, fetchParams
 }
 
 type tenantTestServer struct {
-	server        *httptest.Server
-	tenantID      uuid.UUID
-	storageLayer  storage.StorageLayer
-	tenantService *service.TenantService
+	server       *httptest.Server
+	tenantID     uuid.UUID
+	storageLayer storage.StorageLayer
 }
 
 // newTenantTestServer creates a tenant on every call, so this file has to sort after
@@ -90,45 +90,26 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		return &auth.UserAuthInformation{ClerkOrganizationIDs: []string{clerkOrgID}}, nil
 	}
 
-	tenantService, err := serviceLayer.TenantServiceFactory.ForTenant(tenant.ID)
-	if err != nil {
-		t.Fatalf("Failed to build the tenant service: %v", err)
-	}
-
 	server := httptest.NewServer(NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, serviceLayer.CameraActivityServiceFactory, []string{}))
 	t.Cleanup(server.Close)
 
 	return tenantTestServer{
-		server:        server,
-		tenantID:      tenant.ID,
-		storageLayer:  storageLayer,
-		tenantService: tenantService,
+		server:       server,
+		tenantID:     tenant.ID,
+		storageLayer: storageLayer,
 	}
 }
 
-func cameraIDsByP2pID(t *testing.T, tenantServer tenantTestServer) map[string]uint {
+func sendRequest(t *testing.T, tenantServer tenantTestServer, method string, route string, body string) (int, []byte) {
 	t.Helper()
-	cameras, err := tenantServer.tenantService.GetAllCameras(t.Context())
+	resp, err := testutils.SendRequestToServer(tenantServer.server, method, route, body, tenantServer.tenantID)
 	if err != nil {
-		t.Fatalf("Failed to get the cameras: %v", err)
-	}
-	cameraIDs := make(map[string]uint, len(cameras))
-	for _, camera := range cameras {
-		cameraIDs[camera.P2pId] = camera.ID
-	}
-	return cameraIDs
-}
-
-func sendCamerasRequest(t *testing.T, tenantServer tenantTestServer, method string, body string) (int, []byte) {
-	t.Helper()
-	resp, err := testutils.SendRequestToServer(tenantServer.server, method, ROUTE_CAMERAS, body, tenantServer.tenantID)
-	if err != nil {
-		t.Fatalf("Failed to send %s %s: %v", method, ROUTE_CAMERAS, err)
+		t.Fatalf("Failed to send %s %s: %v", method, route, err)
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		t.Fatalf("Failed to read the %s %s response: %v", method, ROUTE_CAMERAS, err)
+		t.Fatalf("Failed to read the %s %s response: %v", method, route, err)
 	}
 	return resp.StatusCode, respBody
 }
@@ -154,65 +135,8 @@ func addCameraRequestBody(t *testing.T, p2pID string, groupingIDs []uint) string
 	return string(body)
 }
 
-func TestPostCamerasWithGroupings(t *testing.T) {
-	tests := []struct {
-		testName        string
-		groupingIDs     []uint
-		wantStatus      int
-		wantError       string
-		wantGroupingIDs []uint
-	}{
-		{testName: "without camera_grouping_ids", wantStatus: http.StatusCreated},
-		{testName: "two groupings", groupingIDs: []uint{1, 2}, wantStatus: http.StatusCreated, wantGroupingIDs: []uint{1, 2}},
-		{testName: "unknown grouping", groupingIDs: []uint{99}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
-		{testName: "soft-deleted grouping", groupingIDs: []uint{3}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
-		{testName: "soft-deleted grouping after a valid one", groupingIDs: []uint{1, 3}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.testName, func(t *testing.T) {
-			tenantServer := newTenantTestServer(t)
-			store, tenantID := tenantServer.storageLayer.TenantStore, tenantServer.tenantID
-			// Inserted as rows with fixed IDs, because POST /camera-groupings doesn't return the ID it
-			// assigns.
-			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
-			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{3})
-
-			status, body := sendCamerasRequest(t, tenantServer, http.MethodPost, addCameraRequestBody(t, "test-p2p", tc.groupingIDs))
-			if status != tc.wantStatus {
-				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
-			}
-			if tc.wantError != "" && strings.TrimSpace(string(body)) != tc.wantError {
-				t.Errorf("Expected error %q, got %q", tc.wantError, body)
-			}
-
-			cameras, err := tenantServer.tenantService.GetAllCamerasIncludingGroupings(t.Context())
-			if err != nil {
-				t.Fatalf("Failed to get the cameras: %v", err)
-			}
-			if tc.wantStatus != http.StatusCreated {
-				if len(cameras) != 0 {
-					t.Errorf("Expected no camera after a rejected request, found %d", len(cameras))
-				}
-				return
-			}
-			if len(cameras) != 1 {
-				t.Fatalf("Expected one camera, found %d", len(cameras))
-			}
-			gotGroupingIDs := []uint{}
-			for _, grouping := range cameras[0].CameraGroupings {
-				gotGroupingIDs = append(gotGroupingIDs, grouping.ID)
-			}
-			slices.Sort(gotGroupingIDs)
-			if !slices.Equal(gotGroupingIDs, tc.wantGroupingIDs) {
-				t.Errorf("Expected groupings %v, got %v", tc.wantGroupingIDs, gotGroupingIDs)
-			}
-		})
-	}
-}
-
-// cameraJSON and groupingJSON hold the GET /cameras fields the test checks. They don't reuse
-// models.Camera, so renaming one of the model's JSON tags breaks the test instead of the clients.
+// cameraJSON and groupingJSON hold the /cameras fields the tests check. They don't reuse
+// models.Camera, so renaming one of the model's JSON tags breaks the tests instead of the clients.
 type cameraJSON struct {
 	ID              uint           `json:"id"`
 	P2pID           string         `json:"p2p_id"`
@@ -224,8 +148,72 @@ type groupingJSON struct {
 	Name string `json:"name"`
 }
 
+type cameraGroupingJSON struct {
+	ID      uint              `json:"id"`
+	Name    string            `json:"name"`
+	Cameras []json.RawMessage `json:"cameras"`
+}
+
+func createTestGrouping(t *testing.T, tenantServer tenantTestServer, name string) uint {
+	t.Helper()
+	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERA_GROUPINGS, fmt.Sprintf(`{"name": %q}`, name))
+	if status != http.StatusCreated {
+		t.Fatalf("Failed to create grouping %q: status %d: %s", name, status, body)
+	}
+	var grouping cameraGroupingJSON
+	if err := json.Unmarshal(body, &grouping); err != nil {
+		t.Fatalf("Failed to decode the created grouping %s: %v", body, err)
+	}
+	return grouping.ID
+}
+
+func createTestCamera(t *testing.T, tenantServer tenantTestServer, p2pID string, groupingIDs []uint) uint {
+	t.Helper()
+	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, p2pID, groupingIDs))
+	if status != http.StatusCreated {
+		t.Fatalf("Failed to create camera %s: status %d: %s", p2pID, status, body)
+	}
+	var camera cameraJSON
+	if err := json.Unmarshal(body, &camera); err != nil {
+		t.Fatalf("Failed to decode the created camera %s: %v", body, err)
+	}
+	return camera.ID
+}
+
+func listTestCameras(t *testing.T, tenantServer tenantTestServer) ([]cameraJSON, []byte) {
+	t.Helper()
+	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERAS, status, body)
+	}
+	var cameras []cameraJSON
+	if err := json.Unmarshal(body, &cameras); err != nil {
+		t.Fatalf("Failed to decode the cameras %s: %v", body, err)
+	}
+	return cameras, body
+}
+
+// groupingIDsFor returns nil for no names, so the request leaves camera_grouping_ids out.
+func groupingIDsFor(idsByName map[string]uint, names []string) []uint {
+	var groupingIDs []uint
+	for _, name := range names {
+		groupingIDs = append(groupingIDs, idsByName[name])
+	}
+	return groupingIDs
+}
+
+// groupingsJSON returns an empty slice rather than nil for no names, so comparisons check for []
+// and not null.
+func groupingsJSON(idsByName map[string]uint, names []string) []groupingJSON {
+	groupings := make([]groupingJSON, 0, len(names))
+	for _, name := range names {
+		groupings = append(groupings, groupingJSON{ID: idsByName[name], Name: name})
+	}
+	return groupings
+}
+
 // sortedByID orders the cameras and their groupings by ID, because the response's order isn't part
-// of the contract. It sorts clones, so the test table isn't modified and an empty slice stays
+// of the contract. It sorts clones, so the caller's slices aren't modified and an empty slice stays
 // distinct from nil for the [] checks.
 func sortedByID(cameras []cameraJSON) []cameraJSON {
 	sorted := slices.Clone(cameras)
@@ -237,89 +225,170 @@ func sortedByID(cameras []cameraJSON) []cameraJSON {
 	return sorted
 }
 
+func TestPostCameraGroupings(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+
+	var created []cameraGroupingJSON
+	for _, name := range []string{"Building 1", "Building 2"} {
+		status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERA_GROUPINGS, fmt.Sprintf(`{"name": %q}`, name))
+		if status != http.StatusCreated {
+			t.Fatalf("Expected status %d, got %d: %s", http.StatusCreated, status, body)
+		}
+		var grouping cameraGroupingJSON
+		if err := json.Unmarshal(body, &grouping); err != nil {
+			t.Fatalf("Failed to decode the created grouping %s: %v", body, err)
+		}
+		// A new grouping has no cameras, which GET lists as [] rather than null.
+		if grouping.ID == 0 || grouping.Name != name || grouping.Cameras == nil || len(grouping.Cameras) != 0 {
+			t.Errorf("Expected grouping %q with an id and no cameras, got %s", name, body)
+		}
+		created = append(created, grouping)
+	}
+
+	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERA_GROUPINGS, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d, got %d: %s", http.StatusOK, status, body)
+	}
+	var listed []cameraGroupingJSON
+	if err := json.Unmarshal(body, &listed); err != nil {
+		t.Fatalf("Failed to decode the groupings %s: %v", body, err)
+	}
+	// The list's order isn't part of the contract.
+	byID := func(a, b cameraGroupingJSON) int { return cmp.Compare(a.ID, b.ID) }
+	slices.SortFunc(created, byID)
+	slices.SortFunc(listed, byID)
+	if !reflect.DeepEqual(listed, created) {
+		t.Errorf("Expected GET %s to list the groupings as POST returned them, got %s", ROUTE_CAMERA_GROUPINGS, body)
+	}
+}
+
+func TestPostCamerasWithGroupings(t *testing.T) {
+	tests := []struct {
+		testName      string
+		groupings     []string
+		wantStatus    int
+		wantError     string
+		wantGroupings []string
+	}{
+		{testName: "without camera_grouping_ids", wantStatus: http.StatusCreated},
+		{testName: "two groupings", groupings: []string{"Building 1", "Building 2"}, wantStatus: http.StatusCreated, wantGroupings: []string{"Building 1", "Building 2"}},
+		{testName: "unknown grouping", groupings: []string{"Unknown"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
+		{testName: "soft-deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
+		{testName: "soft-deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantServer := newTenantTestServer(t)
+			idsByName := map[string]uint{}
+			for _, name := range []string{"Building 1", "Building 2", "Demolished"} {
+				idsByName[name] = createTestGrouping(t, tenantServer, name)
+			}
+			// There's no endpoint for deleting a grouping yet.
+			testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{idsByName["Demolished"]})
+			// No grouping has an ID above the highest one created, so this one is unknown.
+			idsByName["Unknown"] = slices.Max(slices.Collect(maps.Values(idsByName))) + 1
+
+			status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, "test-p2p", groupingIDsFor(idsByName, tc.groupings)))
+			if status != tc.wantStatus {
+				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
+			}
+			listed, listBody := listTestCameras(t, tenantServer)
+			if tc.wantStatus != http.StatusCreated {
+				if got := strings.TrimSpace(string(body)); got != tc.wantError {
+					t.Errorf("Expected error %q, got %q", tc.wantError, got)
+				}
+				if len(listed) != 0 {
+					t.Errorf("Expected no camera after a rejected request, got %s", listBody)
+				}
+				return
+			}
+
+			var created cameraJSON
+			if err := json.Unmarshal(body, &created); err != nil {
+				t.Fatalf("Failed to decode the created camera %s: %v", body, err)
+			}
+			if created.ID == 0 {
+				t.Errorf("Expected the created camera to have an id, got %s", body)
+			}
+			want := []cameraJSON{{ID: created.ID, P2pID: "test-p2p", CameraGroupings: groupingsJSON(idsByName, tc.wantGroupings)}}
+			if !reflect.DeepEqual(sortedByID([]cameraJSON{created}), sortedByID(want)) {
+				t.Errorf("Expected the created camera %+v, got %s", want, body)
+			}
+			// POST returns the camera in the shape GET lists it, so the two have to match.
+			if !reflect.DeepEqual(sortedByID(listed), sortedByID([]cameraJSON{created})) {
+				t.Errorf("Expected GET %s to list the camera POST returned, %s, got %s", ROUTE_CAMERAS, body, listBody)
+			}
+		})
+	}
+}
+
 func TestGetCameras(t *testing.T) {
 	type cameraSetup struct {
-		p2pID       string
-		groupingIDs []uint
+		p2pID     string
+		groupings []string
 	}
 	tests := []struct {
 		testName      string
 		cameras       []cameraSetup
 		deletedP2pIDs []string
-		want          []cameraJSON
+		want          map[string][]string
 	}{
 		{
 			testName: "no cameras",
-			want:     []cameraJSON{},
+			want:     map[string][]string{},
 		},
 		{
 			testName: "cameras without groupings",
 			cameras:  []cameraSetup{{p2pID: "camera-1"}, {p2pID: "camera-2"}},
-			want: []cameraJSON{
-				{P2pID: "camera-1", CameraGroupings: []groupingJSON{}},
-				{P2pID: "camera-2", CameraGroupings: []groupingJSON{}},
-			},
+			want:     map[string][]string{"camera-1": {}, "camera-2": {}},
 		},
 		{
 			testName: "cameras with and without groupings",
 			cameras: []cameraSetup{
-				{p2pID: "camera-1", groupingIDs: []uint{1, 2}},
+				{p2pID: "camera-1", groupings: []string{"Building 1", "Building 2"}},
 				{p2pID: "camera-2"},
-				{p2pID: "camera-3", groupingIDs: []uint{2}},
+				{p2pID: "camera-3", groupings: []string{"Building 2"}},
 			},
-			want: []cameraJSON{
-				{P2pID: "camera-1", CameraGroupings: []groupingJSON{{ID: 1, Name: "Building 1"}, {ID: 2, Name: "Building 2"}}},
-				{P2pID: "camera-2", CameraGroupings: []groupingJSON{}},
-				{P2pID: "camera-3", CameraGroupings: []groupingJSON{{ID: 2, Name: "Building 2"}}},
-			},
+			want: map[string][]string{"camera-1": {"Building 1", "Building 2"}, "camera-2": {}, "camera-3": {"Building 2"}},
 		},
 		{
 			testName: "deleted camera",
 			cameras: []cameraSetup{
-				{p2pID: "camera-1", groupingIDs: []uint{1}},
-				{p2pID: "camera-2", groupingIDs: []uint{2}},
+				{p2pID: "camera-1", groupings: []string{"Building 1"}},
+				{p2pID: "camera-2", groupings: []string{"Building 2"}},
 			},
 			deletedP2pIDs: []string{"camera-1"},
-			want: []cameraJSON{
-				{P2pID: "camera-2", CameraGroupings: []groupingJSON{{ID: 2, Name: "Building 2"}}},
-			},
+			want:          map[string][]string{"camera-2": {"Building 2"}},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantServer := newTenantTestServer(t)
-			testutils.InsertGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, map[uint]string{1: "Building 1", 2: "Building 2"})
-			for _, camera := range tc.cameras {
-				if status, body := sendCamerasRequest(t, tenantServer, http.MethodPost, addCameraRequestBody(t, camera.p2pID, camera.groupingIDs)); status != http.StatusCreated {
-					t.Fatalf("Failed to create camera %s: status %d: %s", camera.p2pID, status, body)
-				}
+			idsByName := map[string]uint{}
+			for _, name := range []string{"Building 1", "Building 2"} {
+				idsByName[name] = createTestGrouping(t, tenantServer, name)
 			}
-			cameraIDs := cameraIDsByP2pID(t, tenantServer)
+			cameraIDs := map[string]uint{}
+			for _, camera := range tc.cameras {
+				cameraIDs[camera.p2pID] = createTestCamera(t, tenantServer, camera.p2pID, groupingIDsFor(idsByName, camera.groupings))
+			}
 			for _, p2pID := range tc.deletedP2pIDs {
-				if status, body := sendCamerasRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf(`{"camera_id": %d}`, cameraIDs[p2pID])); status != http.StatusOK {
+				if status, body := sendRequest(t, tenantServer, http.MethodDelete, ROUTE_CAMERAS, fmt.Sprintf(`{"camera_id": %d}`, cameraIDs[p2pID])); status != http.StatusOK {
 					t.Fatalf("Failed to delete camera %s: status %d: %s", p2pID, status, body)
 				}
 			}
 
-			status, body := sendCamerasRequest(t, tenantServer, http.MethodGet, "")
-			if status != http.StatusOK {
-				t.Fatalf("Expected status %d, got %d: %s", http.StatusOK, status, body)
-			}
-			var got []cameraJSON
-			if err := json.Unmarshal(body, &got); err != nil {
-				t.Fatalf("Failed to decode the response %s: %v", body, err)
-			}
-
+			got, body := listTestCameras(t, tenantServer)
 			want := make([]cameraJSON, 0, len(tc.want))
-			for _, camera := range tc.want {
-				camera.ID = cameraIDs[camera.P2pID]
-				want = append(want, camera)
+			for p2pID, groupings := range tc.want {
+				want = append(want, cameraJSON{ID: cameraIDs[p2pID], P2pID: p2pID, CameraGroupings: groupingsJSON(idsByName, groupings)})
 			}
 			// DeepEqual tells an empty slice from nil, so this also checks that empty lists are [] and
 			// not null.
 			if !reflect.DeepEqual(sortedByID(got), sortedByID(want)) {
-				t.Errorf("Expected cameras %+v, got response %s", want, body)
+				t.Errorf("Expected cameras %+v, got response %s", sortedByID(want), body)
 			}
 		})
 	}

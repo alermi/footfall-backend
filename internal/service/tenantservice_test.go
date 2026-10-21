@@ -342,7 +342,7 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{3})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-			err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2pId: "test-p2p"}, tc.groupingIDs)
+			camera, err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2pId: "test-p2p"}, tc.groupingIDs)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
 			}
@@ -357,11 +357,17 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 				}
 				return
 			}
-			if len(cameras) != 1 {
-				t.Fatalf("Expected one camera, found %d", len(cameras))
+			if camera == nil {
+				t.Fatal("Expected the created camera, got nil")
+			}
+			if got := cameraGroupingIDs(*camera); !slices.Equal(got, tc.wantGroupingIDs) {
+				t.Errorf("Expected the created camera to be in groupings %v, got %v", tc.wantGroupingIDs, got)
+			}
+			if len(cameras) != 1 || cameras[0].ID != camera.ID {
+				t.Fatalf("Expected the tenant to list only camera %d, got %d cameras", camera.ID, len(cameras))
 			}
 			if got := cameraGroupingIDs(cameras[0]); !slices.Equal(got, tc.wantGroupingIDs) {
-				t.Errorf("Expected groupings %v, got %v", tc.wantGroupingIDs, got)
+				t.Errorf("Expected the listed camera to be in groupings %v, got %v", tc.wantGroupingIDs, got)
 			}
 		})
 	}

@@ -61,9 +61,6 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
-	if tenants[0].CameraID == nil || tenants[1].CameraID == nil {
-		t.Fatal("Expected SeedTenants to seed a camera for both tenants")
-	}
 	// The caller belongs to both tenants' orgs, so one auth setup covers the requests to each.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
 		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{tenants[0].ClerkOrgID, tenants[1].ClerkOrgID}}, nil

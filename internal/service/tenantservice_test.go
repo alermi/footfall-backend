@@ -3,12 +3,12 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"go-listen/internal/cameraproxy"
 	"go-listen/internal/camerastatus"
 	"go-listen/internal/migrator"
 	"go-listen/internal/models"
 	"go-listen/internal/storage"
+	"go-listen/internal/testutils"
 	"maps"
 	"reflect"
 	"slices"
@@ -55,27 +55,6 @@ func newTestTenantService(t *testing.T) *TenantService {
 	return tenantService
 }
 
-// insertTestCameras adds cameras the way they exist when the server starts: as rows in the
-// database. CreateCamera would also put them in the status map, which is Initialize's job here.
-func insertTestCameras(t *testing.T, tenantService *TenantService, cameraIDs []uint) {
-	t.Helper()
-	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
-		for _, cameraID := range cameraIDs {
-			camera := models.Camera{
-				ID: cameraID,
-				// Camera.BeforeCreate rejects an empty p2p_id, and the column is unique.
-				CameraConnectionConfig: models.CameraConnectionConfig{P2pId: fmt.Sprintf("test-p2p-%d", cameraID)},
-			}
-			if err := tenantService.tenantRepository.InsertCamera(tx, &camera); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to insert the test cameras: %v", err)
-	}
-}
-
 func TestInitialization(t *testing.T) {
 	tests := []struct {
 		testName  string
@@ -98,7 +77,9 @@ func TestInitialization(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantService := newTestTenantService(t)
-			insertTestCameras(t, tenantService, tc.cameraIDs)
+			// Cameras exist as rows when the server starts. CreateCamera would also put them in the
+			// status map, which is Initialize's job here.
+			testutils.InsertCameras(t, tenantService.tenantStore, tenantService.tenantID, tc.cameraIDs)
 
 			initializeStartTimestamp := time.Now()
 			if err := tenantService.Initialize(t.Context()); err != nil {
@@ -314,71 +295,6 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 	}
 }
 
-// insertTestGroupings gives the groupings fixed IDs, the way insertTestCameras does for cameras, so a
-// test table can name them.
-func insertTestGroupings(t *testing.T, tenantService *TenantService, groupingIDs []uint) {
-	t.Helper()
-	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			grouping := models.CameraGrouping{ID: groupingID, Name: fmt.Sprintf("test-grouping-%d", groupingID)}
-			if err := tenantService.tenantRepository.InsertCameraGrouping(tx, &grouping); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to insert the test groupings: %v", err)
-	}
-}
-
-func linkTestCameras(t *testing.T, tenantService *TenantService, groupingIDsByCameraID map[uint][]uint) {
-	t.Helper()
-	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
-		for cameraID, groupingIDs := range groupingIDsByCameraID {
-			for _, groupingID := range groupingIDs {
-				if err := tenantService.tenantRepository.AddCameraToGrouping(tx, cameraID, groupingID); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to link the test cameras to their groupings: %v", err)
-	}
-}
-
-func softDeleteTestCameras(t *testing.T, tenantService *TenantService, cameraIDs []uint) {
-	t.Helper()
-	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
-		for _, cameraID := range cameraIDs {
-			if err := tenantService.tenantRepository.DeleteCamera(tx, cameraID); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to soft-delete the test cameras: %v", err)
-	}
-}
-
-func softDeleteTestGroupings(t *testing.T, tenantService *TenantService, groupingIDs []uint) {
-	t.Helper()
-	if err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			result := tx.Gorm().Delete(&models.CameraGrouping{ID: groupingID})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected != 1 {
-				return fmt.Errorf("grouping %d was not soft-deleted", groupingID)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to soft-delete the test groupings: %v", err)
-	}
-}
-
 // cameraGroupingIDs sorts the IDs because the order of a camera's groupings isn't part of the
 // contract.
 func cameraGroupingIDs(camera models.Camera) []uint {
@@ -421,8 +337,9 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantService := newTestTenantService(t)
-			insertTestGroupings(t, tenantService, []uint{1, 2, 3})
-			softDeleteTestGroupings(t, tenantService, []uint{3})
+			store, tenantID := tenantService.tenantStore, tenantService.tenantID
+			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
+			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{3})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
 			err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2pId: "test-p2p"}, tc.groupingIDs)
@@ -467,12 +384,13 @@ func TestAddCameraToGrouping(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantService := newTestTenantService(t)
-			insertTestCameras(t, tenantService, []uint{1, 2})
-			insertTestGroupings(t, tenantService, []uint{1, 2})
-			softDeleteTestCameras(t, tenantService, []uint{2})
-			softDeleteTestGroupings(t, tenantService, []uint{2})
+			store, tenantID := tenantService.tenantStore, tenantService.tenantID
+			testutils.InsertCameras(t, store, tenantID, []uint{1, 2})
+			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2"})
+			testutils.SoftDeleteCameras(t, store, tenantID, []uint{2})
+			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{2})
 
-			err := tenantService.tenantStore.WithTenantTx(t.Context(), tenantService.tenantID, func(tx storage.TenantTx) error {
+			err := store.WithTenantTx(t.Context(), tenantID, func(tx storage.TenantTx) error {
 				return tenantService.tenantRepository.AddCameraToGrouping(tx, tc.cameraID, tc.groupingID)
 			})
 			if !errors.Is(err, tc.wantErr) {
@@ -497,7 +415,7 @@ func TestGetAllCamerasIncludingGroupings(t *testing.T) {
 	tests := []struct {
 		testName           string
 		cameraIDs          []uint
-		groupingIDs        []uint
+		groupings          map[uint]string
 		links              map[uint][]uint
 		deletedCameraIDs   []uint
 		deletedGroupingIDs []uint
@@ -513,16 +431,16 @@ func TestGetAllCamerasIncludingGroupings(t *testing.T) {
 			want:      map[uint][]uint{1: {}, 2: {}},
 		},
 		{
-			testName:    "cameras with and without groupings",
-			cameraIDs:   []uint{1, 2, 3},
-			groupingIDs: []uint{1, 2},
-			links:       map[uint][]uint{1: {1, 2}, 3: {2}},
-			want:        map[uint][]uint{1: {1, 2}, 2: {}, 3: {2}},
+			testName:  "cameras with and without groupings",
+			cameraIDs: []uint{1, 2, 3},
+			groupings: map[uint]string{1: "Building 1", 2: "Building 2"},
+			links:     map[uint][]uint{1: {1, 2}, 3: {2}},
+			want:      map[uint][]uint{1: {1, 2}, 2: {}, 3: {2}},
 		},
 		{
 			testName:         "soft-deleted camera",
 			cameraIDs:        []uint{1, 2},
-			groupingIDs:      []uint{1},
+			groupings:        map[uint]string{1: "Building 1"},
 			links:            map[uint][]uint{1: {1}, 2: {1}},
 			deletedCameraIDs: []uint{2},
 			want:             map[uint][]uint{1: {1}},
@@ -530,7 +448,7 @@ func TestGetAllCamerasIncludingGroupings(t *testing.T) {
 		{
 			testName:           "soft-deleted grouping",
 			cameraIDs:          []uint{1, 2},
-			groupingIDs:        []uint{1, 2},
+			groupings:          map[uint]string{1: "Building 1", 2: "Building 2"},
 			links:              map[uint][]uint{1: {1, 2}, 2: {2}},
 			deletedGroupingIDs: []uint{2},
 			want:               map[uint][]uint{1: {1}, 2: {}},
@@ -540,12 +458,12 @@ func TestGetAllCamerasIncludingGroupings(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantService := newTestTenantService(t)
-			insertTestCameras(t, tenantService, tc.cameraIDs)
-			insertTestGroupings(t, tenantService, tc.groupingIDs)
-			// Linked before the soft deletes, because AddCameraToGrouping rejects soft-deleted rows.
-			linkTestCameras(t, tenantService, tc.links)
-			softDeleteTestCameras(t, tenantService, tc.deletedCameraIDs)
-			softDeleteTestGroupings(t, tenantService, tc.deletedGroupingIDs)
+			store, tenantID := tenantService.tenantStore, tenantService.tenantID
+			testutils.InsertCameras(t, store, tenantID, tc.cameraIDs)
+			testutils.InsertGroupings(t, store, tenantID, tc.groupings)
+			testutils.LinkCameras(t, store, tenantID, tc.links)
+			testutils.SoftDeleteCameras(t, store, tenantID, tc.deletedCameraIDs)
+			testutils.SoftDeleteGroupings(t, store, tenantID, tc.deletedGroupingIDs)
 
 			cameras, err := tenantService.GetAllCamerasIncludingGroupings(t.Context())
 			if err != nil {

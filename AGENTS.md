@@ -27,6 +27,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Column name constants (`Col<Model><Column>` in `internal/models`) belong to one table. Don't reuse another table's constant because the string value matches; it breaks silently when that column is renamed or retired. Add a constant for the table you are querying.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.
 - Tests check the contract, meaning what callers and clients can observe and rely on, so they fail only when that changes. Read effects back through service methods or HTTP responses rather than raw rows, and don't assert the order of a returned list unless the order is part of the contract.
+- Test fixtures that write tenant rows (cameras, groupings, links, soft deletes) live in `internal/testutils/records.go`, so every package's tests share one copy. `storage`'s own tests can't import `testutils`, and setup that needs a service, like creating a tenant, stays with its tests.
 
 ## Keeping this file true
 

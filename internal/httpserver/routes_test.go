@@ -106,41 +106,6 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 	}
 }
 
-// insertTestGroupings gives the groupings fixed IDs so a test table can name them. POST
-// /camera-groupings doesn't return the ID it assigns.
-func insertTestGroupings(t *testing.T, tenantServer tenantTestServer, groupingIDs []uint) {
-	t.Helper()
-	if err := tenantServer.storageLayer.TenantStore.WithTenantTx(t.Context(), tenantServer.tenantID, func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			grouping := models.CameraGrouping{ID: groupingID, Name: fmt.Sprintf("Building %d", groupingID)}
-			if err := tenantServer.storageLayer.TenantRepository.InsertCameraGrouping(tx, &grouping); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to insert the test groupings: %v", err)
-	}
-}
-
-func softDeleteTestGroupings(t *testing.T, tenantServer tenantTestServer, groupingIDs []uint) {
-	t.Helper()
-	if err := tenantServer.storageLayer.TenantStore.WithTenantTx(t.Context(), tenantServer.tenantID, func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			result := tx.Gorm().Delete(&models.CameraGrouping{ID: groupingID})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected != 1 {
-				return fmt.Errorf("grouping %d was not soft-deleted", groupingID)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("Failed to soft-delete the test groupings: %v", err)
-	}
-}
-
 func cameraIDsByP2pID(t *testing.T, tenantServer tenantTestServer) map[string]uint {
 	t.Helper()
 	cameras, err := tenantServer.tenantService.GetAllCameras(t.Context())
@@ -207,8 +172,11 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantServer := newTenantTestServer(t)
-			insertTestGroupings(t, tenantServer, []uint{1, 2, 3})
-			softDeleteTestGroupings(t, tenantServer, []uint{3})
+			store, tenantID := tenantServer.storageLayer.TenantStore, tenantServer.tenantID
+			// Inserted as rows with fixed IDs, because POST /camera-groupings doesn't return the ID it
+			// assigns.
+			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
+			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{3})
 
 			status, body := sendCamerasRequest(t, tenantServer, http.MethodPost, addCameraRequestBody(t, "test-p2p", tc.groupingIDs))
 			if status != tc.wantStatus {
@@ -321,7 +289,7 @@ func TestGetCameras(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantServer := newTenantTestServer(t)
-			insertTestGroupings(t, tenantServer, []uint{1, 2})
+			testutils.InsertGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, map[uint]string{1: "Building 1", 2: "Building 2"})
 			for _, camera := range tc.cameras {
 				if status, body := sendCamerasRequest(t, tenantServer, http.MethodPost, addCameraRequestBody(t, camera.p2pID, camera.groupingIDs)); status != http.StatusCreated {
 					t.Fatalf("Failed to create camera %s: status %d: %s", camera.p2pID, status, body)

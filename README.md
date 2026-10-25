@@ -38,7 +38,7 @@ The RaySharp camera SDK is proprietary, so its libraries and headers aren't in t
   bin/    the SDK's .so files, libjson-c.so.5.1.0, and OpenSSL 1.1's libssl.so.1.1 and libcrypto.so.1.1
   ```
 
-  The SDK needs OpenSSL 1.1, which Debian bookworm no longer ships. The `make` targets don't pass `--build-context`, so they always use the image.
+  The SDK needs OpenSSL 1.1, which Debian bookworm no longer ships. The `make` targets don't pass `--build-context`, so they always use the image. The exception is `make .env.generated.infisical-server`, whose `setup` stage doesn't need the SDK.
 - To publish a new SDK version, put its files in `external/rssdkadapter/` (Git ignores them there, and so do builds from the repo root), build the image with `docker build -f external/rssdkadapter/sdk.Dockerfile -t ghcr.io/alermi/rssdk:<next> external/rssdkadapter`, push it, and update the tag in the Dockerfile.
 
 ## Production rehearsal

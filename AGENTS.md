@@ -5,7 +5,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 ## Build and test
 
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
-- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it; `docker build --build-context rssdk=<dir>` with a local copy of the SDK doesn't (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
+- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it. Two don't: `make .env.generated.infisical-server`, whose `setup` stage has no SDK, and `docker build --build-context rssdk=<dir>` with a local copy of the SDK (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR.
 - The test targets first create `.env.generated.infisical-server`, the test Infisical's keys and admin login, if it's missing. Never edit it by hand; delete it to get new values.

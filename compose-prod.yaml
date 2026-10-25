@@ -18,7 +18,7 @@ services:
             CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?}
             SYSTEM_ADMIN_ORG_ID: ${SYSTEM_ADMIN_ORG_ID:?}
             TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME:?}
-            ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?}
+            ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
             CLERK_INVITE_REDIRECT_URL: ${CLERK_INVITE_REDIRECT_URL:-}
         command: ./camera_listen
         restart: always

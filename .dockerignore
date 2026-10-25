@@ -14,6 +14,9 @@ postgres-infisical-data/
 postgres-test-data/
 postgres-test-infisical-data/
 
+external/rssdkadapter/bin/
+external/rssdkadapter/RS*.h
+
 # Build outputs
 camera_listen
 build/

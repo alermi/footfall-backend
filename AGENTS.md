@@ -5,6 +5,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 ## Build and test
 
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
+- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it; `docker build --build-context rssdk=<dir>` with a local copy of the SDK doesn't (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR to master.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`
@@ -19,6 +20,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Tenant data is accessed only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`. They point `search_path` at the tenant's schema for that transaction.
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.
 - The API reaches the camera SDK only through `internal/cameraproxy`, which runs `camera_proxy_worker` as a subprocess for each call. Only that worker and tests import `internal/rssdkwrapper`.
+- Never commit the SDK's files (`external/rssdkadapter/bin/`, the `RS*.h` headers). They're proprietary, and the repo is meant to be public.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.

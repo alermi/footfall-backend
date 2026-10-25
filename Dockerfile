@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.6
+# The RaySharp SDK is proprietary, so its libraries and headers come from a private image instead of the repo
+FROM ghcr.io/alermi/rssdk:1 AS rssdk
+
 FROM golang:1.25.14-bookworm AS base
 
 RUN apt-get update && \
@@ -11,6 +14,7 @@ WORKDIR /app
 
 # Copy only the SDK first to maximize cache for SWIG step
 COPY external/rssdkadapter/ external/rssdkadapter/
+COPY --from=rssdk / external/rssdkadapter/
 
 RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
 

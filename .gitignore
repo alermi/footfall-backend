@@ -3,6 +3,8 @@ tmp/
 rssdkadapter.go
 rssdkadapter_wrap.cxx
 rssdkadapter_wrap.h
+/external/rssdkadapter/bin/
+/external/rssdkadapter/RS*.h
 settings.json
 launch.json
 postgres-data

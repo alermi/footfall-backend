@@ -7,7 +7,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
 - The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it; `docker build --build-context rssdk=<dir>` with a local copy of the SDK doesn't (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
-- `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR to master.
+- `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR.
 - The test targets first create `.env.generated.infisical-server`, the test Infisical's keys and admin login, if it's missing. Never edit it by hand; delete it to get new values.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`. Compose still needs `.env.generated.infisical-server` for it, so on a fresh clone run `make .env.generated.infisical-server` first.
 - Run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`.

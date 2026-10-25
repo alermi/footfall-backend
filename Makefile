@@ -37,6 +37,7 @@ check:
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans
 
+# The test targets list this before test-down: the Compose on Linux CI checks env files even on down
 .env.generated.infisical-server:
 	docker compose -f compose-setup.yaml run --rm --build alte-setup-infisical-server
 
@@ -46,23 +47,23 @@ test-down:
 # testname = one line per test; use --format pkgname for one line per package.
 GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
 
-test: test-down .env.generated.infisical-server
+test: .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -p 1 ./...
 
-test-race: test-down .env.generated.infisical-server
+test-race: .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
-test-long: test-down .env.generated.infisical-server
+test-long: .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
-test-race-long: test-down .env.generated.infisical-server
+test-race-long: .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
-test-coverage: test-down .env.generated.infisical-server
+test-coverage: .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
 		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
@@ -72,7 +73,7 @@ test-coverage: test-down .env.generated.infisical-server
 
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
-debug-test: test-down .env.generated.infisical-server
+debug-test: .env.generated.infisical-server test-down
 	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
 	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m

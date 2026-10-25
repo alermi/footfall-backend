@@ -2,7 +2,7 @@
 
 ## Where each file runs
 
-Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. The other compose files are local tooling for Windows with Docker Desktop. The exception is the test stack, which CI also runs on Linux.
+Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. The other compose files are local tooling for Windows with Docker Desktop. The exceptions are the test stack and `compose-setup.yaml`, which CI also runs on Linux.
 
 | File | Purpose | Runs on | Started by |
 |---|---|---|---|
@@ -10,12 +10,13 @@ Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. 
 | `compose-infra.yaml` | Local Postgres, Infisical, Redis and Infisical's Postgres. Data is kept in `postgres-data/` and `postgres-infisical-data/`. | Windows, Docker Desktop | `make dev`, `make prod-sim` |
 | `compose-dev.yaml` | The app with hot reload (air). Includes `compose-infra.yaml`. | Windows, Docker Desktop | `make dev` |
 | `compose-it.yaml` | Integration tests against throwaway Postgres and Infisical. | Windows, Docker Desktop. Also CI on Ubuntu (GitHub Actions). | `make test` and the other `test*` targets |
+| `compose-setup.yaml` | Writes `.env.generated.infisical-server`, the test Infisical's keys and admin login, if it's missing. | Windows, Docker Desktop. Also CI on Ubuntu (GitHub Actions). | The `test*` targets |
 | `compose.debug.yaml` | Delve overlay for `compose-it.yaml`. | Windows, Docker Desktop | `make debug-test` |
 | `prod-sim.env` | Local addresses for the variables `compose-prod.yaml` requires, reached through `host.docker.internal`. | Windows, Docker Desktop | `make prod-sim` |
 
 The `Makefile` runs on Windows (GNU Make, from PowerShell or Git Bash) and in CI on Linux, so its recipes can't rely on POSIX-only tools.
 
-The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production. `.env.example` lists every variable `.env` needs and where each value comes from.
+The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production. `.env.example` lists every variable `.env` needs and where each value comes from. The test Infisical's keys and admin login are generated instead, into `.env.generated.infisical-server`. It's untracked and never edited by hand; delete it to get new values.
 
 ## Camera SDK
 

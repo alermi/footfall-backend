@@ -37,29 +37,32 @@ check:
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans
 
+.env.generated.infisical-server:
+	docker compose -f compose-setup.yaml run --rm --build alte-setup-infisical-server
+
 # gotestsum wraps `go test -json` and reprints every failure (name + output) in a
 # "=== Failed" block at the very end, so CI logs don't bury it. No -v needed:
 # verbosity comes from -json, and gotestsum decides what to print.
 # testname = one line per test; use --format pkgname for one line per package.
 GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
 
-test: test-down
+test: test-down .env.generated.infisical-server
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -p 1 ./...
 
-test-race: test-down
+test-race: test-down .env.generated.infisical-server
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
-test-long: test-down
+test-long: test-down .env.generated.infisical-server
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
-test-race-long: test-down
+test-race-long: test-down .env.generated.infisical-server
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
-test-coverage: test-down
+test-coverage: test-down .env.generated.infisical-server
 	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
 		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
@@ -69,7 +72,7 @@ test-coverage: test-down
 
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
-debug-test: test-down
+debug-test: test-down .env.generated.infisical-server
 	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
 	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m

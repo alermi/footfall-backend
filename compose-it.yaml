@@ -7,6 +7,7 @@ services:
         entrypoint: ["/app/scripts/infisical-bootstrap.sh"]
         env_file:
             - .env
+            - .env.generated.infisical-server
         restart: no
         volumes:
             - ./cmd:/app/cmd
@@ -15,8 +16,6 @@ services:
             # Stop at the first data race instead of running out the 30m timeout
             - GORACE=halt_on_error=1
             - INFISICAL_URL=http://alte-test-infisical:8080
-            - INFISICAL_BOOTSTRAP_EMAIL=${INFISICAL_BOOTSTRAP_EMAIL}
-            - INFISICAL_BOOTSTRAP_PASSWORD=${INFISICAL_BOOTSTRAP_PASSWORD}
             - INFISICAL_BOOTSTRAP_ORG=${INFISICAL_BOOTSTRAP_ORG:-ci-org}
             - GORM_DSN=host=alte-test-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
             - DEV_MODE=true
@@ -34,7 +33,7 @@ services:
         ports:
             - "8090:8080"
         env_file:
-            - .env
+            - .env.generated.infisical-server
         environment:
             - REDIS_URL=redis://alte-test-redis:6379
             - DB_CONNECTION_URI=postgresql://postgres:password@alte-test-postgres-infisical:5432/postgres

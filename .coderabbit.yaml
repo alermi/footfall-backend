@@ -38,10 +38,10 @@ reviews:
               Prod rolls back by redeploying the previous commit, and goose never runs Down, so the previous release must keep working on the new schema.
               Flag destructive changes (dropping or renaming columns or tables, SET NOT NULL, NOT NULL columns without a default, tighter constraints) and ask whether the code stopped using the old shape at least one release earlier.
 
-        - path: "{compose-dev.yaml,compose-infra.yaml,compose.debug.yaml,compose-it.yaml,prod-sim.env}"
+        - path: "{compose-dev.yaml,compose-infra.yaml,compose.debug.yaml,compose-it.yaml,compose-setup.yaml,prod-sim.env}"
           instructions: |
               Local tooling (see README.md). Only compose-prod.yaml runs in production, via Coolify on a Linux VPS.
-              compose-dev.yaml, compose-infra.yaml, compose.debug.yaml and prod-sim.env run only on Windows with Docker Desktop: don't flag native-Linux portability such as host.docker.internal or host-gateway. compose-it.yaml also runs in CI on Linux.
+              compose-dev.yaml, compose-infra.yaml, compose.debug.yaml and prod-sim.env run only on Windows with Docker Desktop: don't flag native-Linux portability such as host.docker.internal or host-gateway. compose-it.yaml and compose-setup.yaml also run in CI on Linux.
               Their passwords are throwaway credentials for local or CI containers. Don't suggest changing compose-prod.yaml to suit local runs.
 
         - path: ".env.example"

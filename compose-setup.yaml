@@ -1,0 +1,12 @@
+services:
+    alte-setup-infisical-server:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: setup
+        entrypoint: ["/app/scripts/setup-infisical-server.sh"]
+        restart: no
+        # The folder, not the file: Docker creates a missing bind-mounted file as a directory
+        volumes:
+            - ./:/work
+        working_dir: /work

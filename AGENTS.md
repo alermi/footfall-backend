@@ -18,6 +18,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 
 - Tenant-scoped routes are wrapped in `WithTenantID` (`internal/httpserver/middleware.go`), which checks that the caller can access the tenant through its Clerk org. The exception is `ROUTE_TENANTS_CREATE_ORG`: the tenant has no Clerk org yet, so `WithTenantIDForClerkOrgCreation` instead checks that the user was invited to create one. Either way, handlers get the tenant only from `GetTenantIDFromRequestContext`.
 - Tenant data is accessed only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`. They point `search_path` at the tenant's schema for that transaction.
+- `.env.example` lists every variable `.env` needs, by name only. A new variable goes in it with a blank value. Never commit a value there, not even a local default.
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.
 - The API reaches the camera SDK only through `internal/cameraproxy`, which runs `camera_proxy_worker` as a subprocess for each call. Only that worker and tests import `internal/rssdkwrapper`.
 - Never commit the SDK's files (`external/rssdkadapter/bin/`, the `RS*.h` headers). They're proprietary, and the repo is meant to be public.

@@ -44,6 +44,10 @@ reviews:
               compose-dev.yaml, compose-infra.yaml, compose.debug.yaml and prod-sim.env run only on Windows with Docker Desktop: don't flag native-Linux portability such as host.docker.internal or host-gateway. compose-it.yaml also runs in CI on Linux.
               Their passwords are throwaway credentials for local or CI containers. Don't suggest changing compose-prod.yaml to suit local runs.
 
+        - path: ".env.example"
+          instructions: |
+              A committed template of the variables .env needs, by name only. Flag any filled-in value, including sample keys and local defaults such as INFISICAL_ENVIRONMENT=dev.
+
         - path: "Makefile"
           instructions: |
               Runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and in CI on Linux. Recipes must not depend on POSIX-only tools or shell syntax such as env -u or $$?.

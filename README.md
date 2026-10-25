@@ -15,7 +15,7 @@ Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. 
 
 The `Makefile` runs on Windows (GNU Make, from PowerShell or Git Bash) and in CI on Linux, so its recipes can't rely on POSIX-only tools.
 
-The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production.
+The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production. `.env.example` lists every variable `.env` needs and where each value comes from.
 
 ## Camera SDK
 

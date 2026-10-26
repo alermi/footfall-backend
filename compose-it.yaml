@@ -30,8 +30,9 @@ services:
     # TODO: Move postgres to docker as well
     alte-test-infisical:
         image: infisical/infisical:v0.154.6
+        # Localhost only: the test runner reaches these services by name, and on Linux published ports bypass ufw
         ports:
-            - "8090:8080"
+            - "127.0.0.1:8090:8080"
         env_file:
             - .env.generated.infisical-server
         environment:
@@ -51,12 +52,12 @@ services:
     alte-test-redis:
         image: redis:7.4.11
         ports:
-            - "6399:6379"
+            - "127.0.0.1:6399:6379"
     alte-test-postgres:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8092:5432"
+            - "127.0.0.1:8092:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
@@ -64,7 +65,7 @@ services:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8093:5432"
+            - "127.0.0.1:8093:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres

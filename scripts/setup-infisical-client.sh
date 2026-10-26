@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+# The file holds the app's client secret, so only its owner may read it
+umask 077
 
 . "$(dirname "$0")/infisical-api.sh"
 
@@ -31,7 +33,7 @@ fi
 # Only a fresh instance can be bootstrapped, and without the bootstrap's admin token nothing can create an identity
 if infisical_initialized; then
   echo "ERROR: Infisical is already set up, but nothing in $FILE logs in to it." >&2
-  echo "To start over: run make dev-down, delete postgres-infisical-data/, then run make setup again." >&2
+  echo "To start over, which deletes the dev databases: run docker compose -f compose-infra.yaml down -v --remove-orphans, then make setup again." >&2
   exit 1
 fi
 
@@ -48,6 +50,8 @@ infisical_login "$INFISICAL_MACHINE_CLIENT_ID" "$INFISICAL_MACHINE_CLIENT_SECRET
   echo "INFISICAL_MACHINE_CLIENT_SECRET=$INFISICAL_MACHINE_CLIENT_SECRET"
   echo "INFISICAL_PROJECT_ID=$INFISICAL_PROJECT_ID"
 } > "$FILE.tmp"
+# The container runs as root, so on Linux the file would otherwise belong to root instead of the repo's owner
+chown --reference=. "$FILE.tmp"
 mv "$FILE.tmp" "$FILE"
 
 echo "==> Wrote $FILE"

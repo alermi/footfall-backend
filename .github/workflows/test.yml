@@ -74,3 +74,65 @@ jobs:
 
             - name: Check formatting and vet
               run: make check
+
+    setup:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            # Only prod-sim's runtime image needs the SDK; make setup's image doesn't
+            - name: Log in to GHCR for the SDK image
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ secrets.GHCR_READ_TOKEN }}
+
+            # make setup and the app only check that these are set, and nothing in this job calls Clerk
+            - name: Generate .env with placeholder Clerk values
+              run: |
+                  cat <<'EOF' > .env
+                  CLERK_SECRET_KEY=ci-placeholder
+                  SYSTEM_ADMIN_ORG_ID=ci-placeholder
+                  CLERK_ORG_1_ID=ci-placeholder-1
+                  CLERK_ORG_2_ID=ci-placeholder-2
+                  EOF
+
+            - name: Run make setup
+              run: make setup
+
+            # The runner's user isn't root, so a file the setup container left to root fails here
+            - name: Check the generated files' owner and mode
+              run: |
+                  owner=$(stat -c %u:%g .)
+                  for f in .env.generated.infisical-server .env.generated.infisical-client; do
+                      stat -c '%n %U:%G %a' "$f"
+                      if [ "$(stat -c %u:%g "$f")" != "$owner" ] || [ "$(stat -c %a "$f")" != 600 ]; then
+                          echo "::error::$f should belong to $owner with mode 600"
+                          exit 1
+                      fi
+                  done
+                  sha256sum .env.generated.infisical-server .env.generated.infisical-client > "$RUNNER_TEMP/generated.sha256"
+
+            - name: Run make setup again, which changes nothing
+              run: |
+                  make setup
+                  sha256sum -c "$RUNNER_TEMP/generated.sha256"
+
+            # Without the infra network join, db-migrate can't resolve alte-postgres, so up fails
+            - name: Start prod-sim and check /health
+              timeout-minutes: 10
+              run: |
+                  make prod-sim-up
+                  curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3001/health
+
+            - name: Show the logs
+              if: failure()
+              run: |
+                  docker compose -f compose-infra.yaml logs --no-color || true
+                  docker logs go-listen-prod-sim-db-migrate-1 || true
+                  docker logs go-listen-prod-sim-alte-listen-1 || true

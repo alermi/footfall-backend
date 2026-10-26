@@ -3,8 +3,9 @@ services:
     alte-infisical:
         image: infisical/infisical:v0.154.6
         restart: always
+        # Localhost only: containers reach the infra through Docker networks, and on Linux published ports bypass ufw
         ports:
-            - "8080:8080"
+            - "127.0.0.1:8080:8080"
         env_file:
             - .env.generated.infisical-server
         environment:
@@ -27,17 +28,17 @@ services:
         image: redis:7.4.11
         restart: always
         ports:
-            - "6379:6379"
+            - "127.0.0.1:6379:6379"
     alte-postgres:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8082:5432"
+            - "127.0.0.1:8082:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
         volumes:
-            - ./postgres-data:/var/lib/postgresql/data
+            - postgres-data:/var/lib/postgresql/data
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
             interval: 5s
@@ -48,12 +49,12 @@ services:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8083:5432"
+            - "127.0.0.1:8083:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
         volumes:
-            - ./postgres-infisical-data:/var/lib/postgresql/data
+            - postgres-infisical-data:/var/lib/postgresql/data
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
             interval: 5s
@@ -83,3 +84,8 @@ services:
         depends_on:
             alte-infisical:
                 condition: service_healthy
+# Volumes, not folders in the repo: on Linux a data folder belongs to Postgres's uid, so deleting it would need sudo.
+# On Docker Desktop they're also much faster, since the data stays inside Docker's VM.
+volumes:
+    postgres-data:
+    postgres-infisical-data:

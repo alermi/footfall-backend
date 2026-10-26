@@ -13,6 +13,7 @@
 	debug-test \
 	debug-down \
 	prod-sim \
+	prod-sim-up \
 	prod-sim-down
 
 copy-swig:
@@ -92,13 +93,22 @@ debug-test: .env .env.generated.infisical-server test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-prod.yaml
+# compose.prod-sim.yaml joins the infra's network, which Compose names <folder>_default. Compose also lowercases the
+# folder name and drops other characters, so this only matches for lowercase letters, digits, - and _.
+export INFRA_NETWORK := $(notdir $(CURDIR))_default
 
-prod-sim: .env .env.generated.infisical-client
+PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-prod.yaml -f compose.prod-sim.yaml
+
+prod-sim: prod-sim-up
+	$(PROD_SIM_COMPOSE) logs -f alte-listen
+
+# prod-sim without following the logs, which prod-sim does until you stop it. CI starts prod-sim with this.
+# The network check comes before the slow build, so a folder name that doesn't match fails at once.
+prod-sim-up: .env .env.generated.infisical-client
 	docker compose -f compose-infra.yaml up -d --wait
+	docker network inspect --format "prod-sim joins {{.Name}}" $(INFRA_NETWORK)
 	$(PROD_SIM_COMPOSE) build alte-listen
 	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
-	$(PROD_SIM_COMPOSE) logs -f alte-listen
 
 prod-sim-down:
 	$(PROD_SIM_COMPOSE) down

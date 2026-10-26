@@ -8,7 +8,7 @@
 **/*.un~
 *.log
 
-# Local data volumes
+# Data folders from before the dev databases moved to named volumes
 postgres-data/
 postgres-infisical-data/
 postgres-test-data/

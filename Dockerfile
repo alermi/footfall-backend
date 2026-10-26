@@ -104,6 +104,9 @@ COPY --from=debug-tools /go/bin/dlv /go/bin/dlv
 # Setup target (generates local env files, no SDK)
 # ----------------------------
 FROM debian:bookworm-slim AS setup
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl jq && \
+    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY scripts/ scripts/
 RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh

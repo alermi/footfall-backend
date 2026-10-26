@@ -6,7 +6,7 @@ services:
         ports:
             - "8080:8080"
         env_file:
-            - .env
+            - .env.generated.infisical-server
         environment:
             - REDIS_URL=redis://alte-redis:6379
             - DB_CONNECTION_URI=postgresql://postgres:password@alte-postgres-infisical:5432/postgres
@@ -60,3 +60,26 @@ services:
             timeout: 5s
             retries: 10
             start_period: 10s
+    alte-setup-infisical-client:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: setup
+        # Only make setup runs it, so up (as in prod-sim) leaves it out
+        profiles:
+            - setup
+        entrypoint: ["/app/scripts/setup-infisical-client.sh"]
+        restart: no
+        # Later files win, so stale Infisical values in an older .env can't override the generated ones
+        env_file:
+            - .env
+            - .env.generated.infisical-server
+        environment:
+            - INFISICAL_URL=http://alte-infisical:8080
+        # The folder, not the file: Docker creates a missing bind-mounted file as a directory
+        volumes:
+            - ./:/work
+        working_dir: /work
+        depends_on:
+            alte-infisical:
+                condition: service_healthy

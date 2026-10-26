@@ -5,15 +5,17 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 ## Build and test
 
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
-- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it. Two don't: `make .env.generated.infisical-server`, whose `setup` stage has no SDK, and `docker build --build-context rssdk=<dir>` with a local copy of the SDK (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
+- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it. Three don't: `make setup` and `make .env.generated.infisical-server`, whose `setup` stage has no SDK, and `docker build --build-context rssdk=<dir>` with a local copy of the SDK (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
+- `make setup` sets up the dev Infisical and writes the app's identity there to `.env.generated.infisical-client`. It needs `.env` with the Clerk values, and running it again changes nothing. `make dev` and `make prod-sim` stop until the file exists.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR.
-- The test targets first create `.env.generated.infisical-server`, the test Infisical's keys and admin login, if it's missing. Never edit it by hand; delete it to get new values.
+- `make setup` and the test targets first create `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. Never edit it by hand. Deleting it gets new values, but the dev Infisical can't read its old data with them, so delete `postgres-infisical-data/` with it.
+- Compose checks every service's `env_file` when it loads a compose file, on `run` and `up` and, on some versions, `down`. So a file that a command generates can't be required by a service in a file that command loads. That's why the client setup lives in `compose-infra.yaml`, not `compose-setup.yaml` or `compose-dev.yaml`.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`. Compose still needs `.env.generated.infisical-server` for it, so on a fresh clone run `make .env.generated.infisical-server` first.
 - Run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`.
 - `make test` removes a running `make dev` stack in the same folder, and stacks from different folders collide on host ports. Check `docker ps` first.
 - Camera tests skip unless `.env` has the `TEST_*` camera variables, so a green run doesn't cover camera code.
-- A git worktree has no `.env`, because it's untracked. Copy it from the main checkout. `make dev` and `make prod-sim` also need `postgres-data/` and `postgres-infisical-data/`; copy those only while no stack is running.
+- A git worktree has no `.env`, generated files or data folders, because they're untracked. Copy `.env` from the main checkout, then run `make setup`, which gives the worktree its own dev Infisical.
 
 ## Rules
 

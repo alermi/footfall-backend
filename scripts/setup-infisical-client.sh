@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-# The file holds the app's client secret, so only its owner may read it
+# The file holds the app's client secret, so it's created readable only by its owner. On a Windows bind mount,
+# containers are held to that mode, but the folder's Windows permissions decide who reads it on the host.
 umask 077
 
 . "$(dirname "$0")/infisical-api.sh"

@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-# The file holds Infisical's keys and admin password, so only its owner may read it
+# The file holds Infisical's keys and admin password, so it's created readable only by its owner. On a Windows
+# bind mount, containers are held to that mode, but the folder's Windows permissions decide who reads it on the host.
 umask 077
 
 FILE=.env.generated.infisical-server

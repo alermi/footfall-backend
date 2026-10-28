@@ -93,9 +93,10 @@ debug-test: .env .env.generated.infisical-server test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-# compose.prod-sim.yaml joins the infra's network, which Compose names <folder>_default. Compose also lowercases the
-# folder name and drops other characters, so this only matches for lowercase letters, digits, - and _.
-export INFRA_NETWORK := $(notdir $(CURDIR))_default
+# compose.prod-sim.yaml joins the infra's network, which Compose names <project>_default. The project is
+# COMPOSE_PROJECT_NAME from your environment if set, otherwise the folder name. Compose lowercases a folder name and
+# drops other characters, so the folder only matches when it's named in lowercase letters, digits, - and _.
+export INFRA_NETWORK := $(or $(COMPOSE_PROJECT_NAME),$(notdir $(CURDIR)))_default
 
 PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-prod.yaml -f compose.prod-sim.yaml
 

@@ -30,7 +30,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.
 - The Makefile runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and on Linux and WSL, including CI. So its recipes can't rely on POSIX-only tools or shell syntax such as `env -u` or `$?`.
-- `compose-infra.yaml` and `compose-it.yaml` publish their ports on 127.0.0.1 only. Containers reach those services through Docker networks, as prod-sim does through `compose.prod-sim.yaml`, never through published ports or `host.docker.internal`.
+- `compose-infra.yaml` and `compose-it.yaml` publish their ports on 127.0.0.1 only; the app's port 3002 is the exception. Containers reach those services through Docker networks, as prod-sim does through `compose.prod-sim.yaml`, never through published ports or `host.docker.internal`.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.
 
 ## Keeping this file true

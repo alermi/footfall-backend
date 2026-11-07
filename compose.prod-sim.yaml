@@ -10,5 +10,6 @@ services:
         networks: [infra]
 networks:
     infra:
-        name: ${INFRA_NETWORK:?run prod-sim through make, which sets INFRA_NETWORK}
+        # The name compose-infra.yaml gives its network
+        name: alte-infra
         external: true

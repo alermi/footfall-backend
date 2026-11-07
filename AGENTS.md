@@ -17,7 +17,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - On Windows, run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`. On Linux and WSL, any shell works.
 - `make test` removes a running `make dev` stack in the same folder, and the infra under a running prod-sim. Stacks from different folders collide on host ports. Check `docker ps` first.
 - Camera tests skip unless `.env` has the `TEST_*` camera variables, so a green run doesn't cover camera code.
-- A git worktree has no `.env` or generated files, because they're untracked. Copy `.env` from the main checkout, then run `make setup`. The worktree's Compose project is named after its folder, so it gets its own volumes and its own dev Infisical. Name the folder in lowercase letters, digits, `-` and `_`: the Makefile derives the infra's network name from it the way Compose does, so prod-sim's network check fails otherwise.
+- A git worktree has no `.env` or generated files, because they're untracked. Copy `.env` from the main checkout, then run `make setup`. The worktree's Compose project is named after its folder, so it gets its own volumes and its own dev Infisical. Every checkout's `alte-postgres` and `alte-infisical` also join the network named `alte-infra`, for prod-sim, which is safe because their infra stacks can't run at once. A network left by another checkout only makes Compose warn "exists but was not created for project".
 
 ## Rules
 

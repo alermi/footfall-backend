@@ -93,21 +93,14 @@ debug-test: .env .env.generated.infisical-server test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-# compose.prod-sim.yaml joins the infra's network, which Compose names <project>_default. The project is
-# COMPOSE_PROJECT_NAME from your environment if set, otherwise the folder name. Compose lowercases a folder name and
-# drops other characters, so the folder only matches when it's named in lowercase letters, digits, - and _.
-export INFRA_NETWORK := $(or $(COMPOSE_PROJECT_NAME),$(notdir $(CURDIR)))_default
-
 PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-prod.yaml -f compose.prod-sim.yaml
 
 prod-sim: prod-sim-up
 	$(PROD_SIM_COMPOSE) logs -f alte-listen
 
 # prod-sim without following the logs, which prod-sim does until you stop it. CI starts prod-sim with this.
-# The network check comes before the slow build, so a folder name that doesn't match fails at once.
 prod-sim-up: .env .env.generated.infisical-client
 	docker compose -f compose-infra.yaml up -d --wait
-	docker network inspect --format "prod-sim joins {{.Name}}" $(INFRA_NETWORK)
 	$(PROD_SIM_COMPOSE) build alte-listen
 	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
 

@@ -31,7 +31,8 @@ if [ -e "$FILE" ]; then
   echo "==> $FILE doesn't log in to this Infisical"
 fi
 
-# Only a fresh instance can be bootstrapped, and without the bootstrap's admin token nothing can create an identity
+# Only a fresh instance can be bootstrapped. The admin login could finish a half-done setup, but that means handling
+# every point where setup can stop, and starting over loses nothing, because dev rebuilds its data on every start.
 if infisical_initialized; then
   echo "ERROR: Infisical is already set up, but nothing in $FILE logs in to it." >&2
   echo "To start over, which deletes the dev databases: run docker compose -f compose-infra.yaml down -v --remove-orphans, then make setup again." >&2

@@ -69,8 +69,17 @@ infisical_create_identity() {
     || infisical_fail "adding the identity to the project failed" "$response"
 }
 
-# Succeeds if the client ID and secret log in. It prints nothing, so callers can use it as an if condition.
+# Succeeds if the client ID and secret log in, and sets INFISICAL_MACHINE_TOKEN. It prints nothing, so callers can use
+# it as an if condition.
 infisical_login() {
-  infisical_request POST /api/v1/auth/universal-auth/login "" \
-    "$(jq -n --arg clientId "$1" --arg clientSecret "$2" '{$clientId, $clientSecret}')" >/dev/null 2>&1
+  response=$(infisical_request POST /api/v1/auth/universal-auth/login "" \
+    "$(jq -n --arg clientId "$1" --arg clientSecret "$2" '{$clientId, $clientSecret}')" 2>/dev/null) &&
+    INFISICAL_MACHINE_TOKEN=$(printf '%s' "$response" | jq -er .accessToken)
+}
+
+# Succeeds if INFISICAL_MACHINE_TOKEN can list the folders in a project's environment, the first call dev's ./clear
+# makes there. A login doesn't show this: it succeeds even for an identity with no access to the project. It prints
+# nothing either.
+infisical_can_use_project() {
+  infisical_request GET "/api/v1/folders?workspaceId=$1&environment=$2" "$INFISICAL_MACHINE_TOKEN" >/dev/null 2>&1
 }

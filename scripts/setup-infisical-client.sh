@@ -24,17 +24,18 @@ value_in_file() {
 }
 
 if [ -e "$FILE" ]; then
-  if infisical_login "$(value_in_file INFISICAL_MACHINE_CLIENT_ID)" "$(value_in_file INFISICAL_MACHINE_CLIENT_SECRET)"; then
-    echo "==> $FILE logs in, keeping it"
+  if infisical_login "$(value_in_file INFISICAL_MACHINE_CLIENT_ID)" "$(value_in_file INFISICAL_MACHINE_CLIENT_SECRET)" &&
+    infisical_can_use_project "$(value_in_file INFISICAL_PROJECT_ID)" dev; then
+    echo "==> $FILE logs in and can use its project, keeping it"
     exit 0
   fi
-  echo "==> $FILE doesn't log in to this Infisical"
+  echo "==> $FILE doesn't log in to this Infisical, or can't use its project"
 fi
 
 # Only a fresh instance can be bootstrapped. The admin login could finish a half-done setup, but that means handling
 # every point where setup can stop, and starting over loses nothing, because dev rebuilds its data on every start.
 if infisical_initialized; then
-  echo "ERROR: Infisical is already set up, but nothing in $FILE logs in to it." >&2
+  echo "ERROR: Infisical is already set up, but nothing in $FILE can use it." >&2
   echo "To start over, which deletes the dev databases: run docker compose -f compose-infra.yaml down -v --remove-orphans, then make setup again." >&2
   exit 1
 fi
@@ -44,6 +45,7 @@ infisical_bootstrap "$INFISICAL_BOOTSTRAP_EMAIL" "$INFISICAL_BOOTSTRAP_PASSWORD"
 infisical_create_project dev-project
 infisical_create_identity dev-app
 infisical_login "$INFISICAL_MACHINE_CLIENT_ID" "$INFISICAL_MACHINE_CLIENT_SECRET" || infisical_fail "the new identity can't log in"
+infisical_can_use_project "$INFISICAL_PROJECT_ID" dev || infisical_fail "the new identity can't use the project"
 
 # Written to a temp file and renamed, so an interrupted run can't leave a partial file behind
 {

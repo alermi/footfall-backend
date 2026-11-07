@@ -22,13 +22,13 @@ reviews:
               Also check for security vulnerabilities since this is a security-critical app. Specifically look out for SQL injections, exposed sensitive data, potential system crash exploits, and un-sanitized user inputs.
               Ensure that we are handling all credentials safely.
               If this change makes a statement in AGENTS.md, README.md or .coderabbit.yaml false and the PR doesn't update that file, flag it and quote the statement.
+              Flag unnecessarily complex code, deeply nested conditionals, or over-engineered abstractions, and suggest simpler, more maintainable alternatives.
 
         - path: "**/*.go"
           instructions: |
               # Go-specific guidance:
               - Ensure errors are properly handled and wrapped where appropriate.
               - Warn when code is written in a non-idiomatic Go way, suggesting more idiomatic alternatives.
-              - Flag unnecessarily complex code, deeply nested conditionals, or over-engineered abstractions, and suggest simpler, more maintainable alternatives.
               - Check for potential goroutine leaks, race conditions, and improper use of channels or mutexes.
               - Do not comment on code formatting, line length, or import ordering (we use gofmt/goimports for this).
               - Focus on logic, bugs, performance, and security over minor stylistic preferences.

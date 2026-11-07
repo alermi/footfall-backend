@@ -13,6 +13,7 @@
 	debug-test \
 	debug-down \
 	prod-sim \
+	prod-sim-up \
 	prod-sim-down
 
 copy-swig:
@@ -39,8 +40,10 @@ dev: .env .env.generated.infisical-client
 	docker compose -f compose-dev.yaml up -d --no-build alte-listen
 	docker compose -f compose-dev.yaml logs -f alte-listen
 
+# --remove-orphans: prod-sim shares this Compose project. Its exited db-migrate would outlive the network this down
+# removes, and the next prod-sim start would fail with "network not found".
 dev-down:
-	docker compose -f compose-dev.yaml down
+	docker compose -f compose-dev.yaml down --remove-orphans
 
 check:
 	docker build --target check --progress=plain --output type=cacheonly .
@@ -92,14 +95,18 @@ debug-test: .env .env.generated.infisical-server test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-prod.yaml
+# Both files in one command, so prod-sim runs in the infra's Compose project and reaches its services by name
+PROD_SIM_COMPOSE := docker compose --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-infra.yaml -f compose-prod.yaml
 
-prod-sim: .env .env.generated.infisical-client
+prod-sim: prod-sim-up
+	$(PROD_SIM_COMPOSE) logs -f alte-listen
+
+# prod-sim without following the logs, which prod-sim does until you stop it. CI starts prod-sim with this.
+prod-sim-up: .env .env.generated.infisical-client
 	docker compose -f compose-infra.yaml up -d --wait
 	$(PROD_SIM_COMPOSE) build alte-listen
 	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
-	$(PROD_SIM_COMPOSE) logs -f alte-listen
 
+# Not PROD_SIM_COMPOSE, which needs the generated client file. --remove-orphans is what stops the app here.
 prod-sim-down:
-	$(PROD_SIM_COMPOSE) down
 	docker compose -f compose-infra.yaml down --remove-orphans

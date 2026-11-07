@@ -41,7 +41,8 @@ reviews:
         - path: "{compose-dev.yaml,compose-infra.yaml,compose.debug.yaml,compose-it.yaml,compose-setup.yaml,prod-sim.env}"
           instructions: |
               Local tooling (see README.md). Only compose-prod.yaml runs in production, via Coolify on a Linux VPS.
-              compose-dev.yaml, compose-infra.yaml, compose.debug.yaml and prod-sim.env run only on Windows with Docker Desktop: don't flag native-Linux portability such as host.docker.internal or host-gateway. compose-it.yaml and compose-setup.yaml also run in CI on Linux.
+              These files run on developer machines, which are Windows with Docker Desktop or Linux and WSL with Docker Engine, and all but compose-dev.yaml and compose.debug.yaml also run in CI on Ubuntu. Flag anything that works on only one of those platforms.
+              Flag a published port in compose-infra.yaml or compose-it.yaml that isn't bound to 127.0.0.1 (the app's port 3001 or 3002 is the exception), and any container that reaches the infra through host.docker.internal or a published port instead of a Docker network.
               Their passwords are throwaway credentials for local or CI containers. Don't suggest changing compose-prod.yaml to suit local runs.
 
         - path: ".env.example"
@@ -50,7 +51,7 @@ reviews:
 
         - path: "Makefile"
           instructions: |
-              Runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and in CI on Linux. Recipes must not depend on POSIX-only tools or shell syntax such as env -u or $$?.
+              Runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and on Linux, including CI. Recipes must not depend on POSIX-only tools or shell syntax such as env -u or $$?.
 
     # Auto-review behavior
     auto_review:

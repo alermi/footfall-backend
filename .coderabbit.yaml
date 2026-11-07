@@ -38,7 +38,7 @@ reviews:
               Prod rolls back by redeploying the previous commit, and goose never runs Down, so the previous release must keep working on the new schema.
               Flag destructive changes (dropping or renaming columns or tables, SET NOT NULL, NOT NULL columns without a default, tighter constraints) and ask whether the code stopped using the old shape at least one release earlier.
 
-        - path: "{compose-dev.yaml,compose-infra.yaml,compose.debug.yaml,compose-it.yaml,compose-setup.yaml,compose.prod-sim.yaml,prod-sim.env}"
+        - path: "{compose-dev.yaml,compose-infra.yaml,compose.debug.yaml,compose-it.yaml,compose-setup.yaml,prod-sim.env}"
           instructions: |
               Local tooling (see README.md). Only compose-prod.yaml runs in production, via Coolify on a Linux VPS.
               These files run on developer machines, which are Windows with Docker Desktop or Linux and WSL with Docker Engine, and all but compose-dev.yaml and compose.debug.yaml also run in CI on Ubuntu. Flag anything that works on only one of those platforms.

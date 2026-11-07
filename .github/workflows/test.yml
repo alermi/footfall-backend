@@ -123,16 +123,15 @@ jobs:
                   make setup
                   sha256sum -c "$RUNNER_TEMP/generated.sha256"
 
-            # Without the infra network join, db-migrate can't resolve alte-postgres, so up fails
+            # db-migrate reaches alte-postgres by service name, so up fails unless prod-sim really runs in the infra's project
             - name: Start prod-sim and check /health
               timeout-minutes: 10
               run: |
                   make prod-sim-up
                   curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3001/health
 
+            # By project name, because -f compose-infra.yaml's logs leave out prod-sim's containers
             - name: Show the logs
               if: failure()
               run: |
-                  docker compose -f compose-infra.yaml logs --no-color || true
-                  docker logs go-listen-prod-sim-db-migrate-1 || true
-                  docker logs go-listen-prod-sim-alte-listen-1 || true
+                  docker compose -p "$(basename "$PWD")" logs --no-color || true

@@ -15,9 +15,9 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Compose checks every service's `env_file` when it loads a compose file, on `run` and `up` and, on some versions, `down`. So a file that a command generates can't be required by a service in a file that command loads. That's why the client setup lives in `compose-infra.yaml`, not `compose-setup.yaml` or `compose-dev.yaml`.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`. Compose still needs `.env.generated.infisical-server` for it, so on a fresh clone run `make .env.generated.infisical-server` first.
 - On Windows, run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`. On Linux and WSL, any shell works.
-- `make test` removes a running `make dev` stack in the same folder, and the infra under a running prod-sim. Stacks from different folders collide on host ports. Check `docker ps` first.
+- Dev, prod-sim and the tests share one Compose project, named after the folder. So `make test` removes a running `make dev` or prod-sim stack in the same folder, and starting dev or prod-sim replaces the other's app. A `down` without `--remove-orphans` can leave prod-sim's exited `db-migrate` behind, and the next prod-sim start then fails with `network ... not found`. Dev and the tests also share the built `alte-listen` image's tag, so after `make test`, build before any `up --no-build` of dev, as `make dev` does. Stacks from different folders collide on host ports. Check `docker ps` first.
 - Camera tests skip unless `.env` has the `TEST_*` camera variables, so a green run doesn't cover camera code.
-- A git worktree has no `.env` or generated files, because they're untracked. Copy `.env` from the main checkout, then run `make setup`. The worktree's Compose project is named after its folder, so it gets its own volumes and its own dev Infisical. Every checkout's `alte-postgres` and `alte-infisical` also join the network named `alte-infra`, for prod-sim, which is safe because their infra stacks can't run at once. A network left by another checkout only makes Compose warn "exists but was not created for project".
+- A git worktree has no `.env` or generated files, because they're untracked. Copy `.env` from the main checkout, then run `make setup`. The worktree's Compose project is named after its folder, so it gets its own volumes and its own dev Infisical.
 
 ## Rules
 
@@ -30,7 +30,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.
 - The Makefile runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and on Linux and WSL, including CI. So its recipes can't rely on POSIX-only tools or shell syntax such as `env -u` or `$?`.
-- `compose-infra.yaml` and `compose-it.yaml` publish their ports on 127.0.0.1 only; the app's port 3002 is the exception. Containers reach those services through Docker networks, as prod-sim does through `compose.prod-sim.yaml`, never through published ports or `host.docker.internal`.
+- `compose-infra.yaml` and `compose-it.yaml` publish their ports on 127.0.0.1 only; the app's port 3002 is the exception. Containers reach those services by name on a Docker network, as prod-sim does by running in the infra's Compose project, never through published ports or `host.docker.internal`.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.
 
 ## Keeping this file true

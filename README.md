@@ -47,8 +47,7 @@ Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. 
 | `compose-it.yaml` | Integration tests against throwaway Postgres and Infisical, published on localhost only. | Developer machines. Also CI. | `make test` and the other `test*` targets |
 | `compose-setup.yaml` | Writes `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. | Developer machines. Also CI. | `make setup` and the `test*` targets |
 | `compose.debug.yaml` | Delve overlay for `compose-it.yaml`. | Developer machines | `make debug-test` |
-| `compose.prod-sim.yaml` | prod-sim's overlay for `compose-prod.yaml`. It joins the app and its migration to the infra's network. | Developer machines. Also CI. | `make prod-sim` |
-| `prod-sim.env` | Local addresses and settings for the variables `compose-prod.yaml` requires. The addresses are the infra's service names on its network. | Developer machines. Also CI. | `make prod-sim` |
+| `prod-sim.env` | Local addresses and settings for the variables `compose-prod.yaml` requires. The addresses are the infra's service names, since prod-sim runs in the infra's Compose project. | Developer machines. Also CI. | `make prod-sim` |
 
 The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production. The local Infisical's keys and logins are generated into untracked files instead; [Env files](#env-files) lists them.
 
@@ -76,8 +75,8 @@ The RaySharp camera SDK is proprietary, so its libraries and headers aren't in t
 
 ## Production rehearsal
 
-`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra. `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
+`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
 
-- Run dev and prod-sim one at a time, since both publish port 3001.
-- Stop prod-sim before `make test` or starting over: both remove the infra it runs on.
+- Dev and prod-sim run one at a time: starting either replaces the other's app.
+- `make test` and starting over also remove prod-sim, along with the infra it runs on.
 - Variables set in your shell override the env files, as usual for Compose. Don't set the app's variables globally.

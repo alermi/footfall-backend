@@ -34,7 +34,7 @@ fi
 # Only a fresh instance can be bootstrapped, and without the bootstrap's admin token nothing can create an identity
 if infisical_initialized; then
   echo "ERROR: Infisical is already set up, but nothing in $FILE logs in to it." >&2
-  echo "To start over, which deletes the dev databases: stop prod-sim if it's running (make prod-sim-down), run docker compose -f compose-infra.yaml down -v --remove-orphans, then make setup again." >&2
+  echo "To start over, which deletes the dev databases: run docker compose -f compose-infra.yaml down -v --remove-orphans, then make setup again." >&2
   exit 1
 fi
 

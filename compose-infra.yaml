@@ -6,8 +6,6 @@ services:
         # Localhost only: containers reach the infra through Docker networks, and on Linux published ports bypass ufw
         ports:
             - "127.0.0.1:8080:8080"
-        # default reaches the rest of this stack, and infra lets prod-sim reach this service
-        networks: [default, infra]
         env_file:
             - .env.generated.infisical-server
         environment:
@@ -36,7 +34,6 @@ services:
         restart: always
         ports:
             - "127.0.0.1:8082:5432"
-        networks: [default, infra]
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
@@ -92,10 +89,3 @@ services:
 volumes:
     postgres-data:
     postgres-infisical-data:
-# A fixed name lets prod-sim, which is its own Compose project, join this network without working out this project's
-# name. Checkouts can share it: their infra stacks can't run at once, because every service publishes a fixed host port.
-# It's a second network, not a renamed default: compose-it.yaml shares this Compose project, and Compose would try to
-# replace a default network that has two names.
-networks:
-    infra:
-        name: alte-infra

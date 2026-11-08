@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"go-listen/internal/models"
 	"go-listen/internal/service"
 	"go-listen/internal/storage"
@@ -38,6 +39,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 
 	// Tenant specific routes
 	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+ROUTE_CAMERAS, tenantIDMiddleware(getCamerasHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodDelete+" "+ROUTE_CAMERAS, tenantIDMiddleware(deleteCameraHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPatch+" "+ROUTE_CAMERAS, tenantIDMiddleware(modifyCameraHandler(tenantServiceFactory)))
@@ -326,16 +328,23 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 			return
 		}
 
-		_, err = tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
+		cameraGrouping, err := tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
 		if err != nil {
 			slog.Error("Error inserting camera grouping", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not insert camera grouping")
 			return
 		}
 
-		WriteHTTPResponseMessage(w, "Camera grouping added successfully", http.StatusCreated)
+		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
+		cameraGrouping.Cameras = []models.Camera{}
+		body, err := json.Marshal(cameraGrouping)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
+			return
+		}
+		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
-
 	}
 }
 
@@ -343,15 +352,15 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Parse JSON request body
 		type AddCameraRequest struct {
-			P2PID            string `json:"p2p_id"`
-			Port             int    `json:"port"`
-			CameraGroupingID uint   `json:"camera_grouping_id"`
-			DdnsIDServerAddr string `json:"ddns_id_server_addr"`
-			P2PType          string `json:"p2p_type"`
-			OemType          string `json:"oem_type"`
-			Protocol         string `json:"protocol"`
-			Username         string `json:"username"`
-			Password         string `json:"password"`
+			P2PID             string `json:"p2p_id"`
+			Port              int    `json:"port"`
+			CameraGroupingIDs []uint `json:"camera_grouping_ids"`
+			DdnsIDServerAddr  string `json:"ddns_id_server_addr"`
+			P2PType           string `json:"p2p_type"`
+			OemType           string `json:"oem_type"`
+			Protocol          string `json:"protocol"`
+			Username          string `json:"username"`
+			Password          string `json:"password"`
 		}
 
 		var cameraReq AddCameraRequest
@@ -373,12 +382,6 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		if cameraReq.Port == 0 {
 			slog.Warn("Missing port parameter")
 			WriteHTTPError(w, http.StatusBadRequest, "missing port parameter")
-			return
-		}
-
-		if cameraReq.CameraGroupingID == 0 {
-			slog.Warn("Missing camera_grouping_id parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing camera_grouping_id parameter")
 			return
 		}
 
@@ -448,14 +451,58 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 			return
 		}
 
-		if err = tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingID); err != nil {
+		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
+		if err != nil {
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				slog.Warn("Camera grouping not found while creating camera", "error", err)
+				WriteHTTPError(w, http.StatusBadRequest, "camera grouping not found")
+				return
+			}
 			slog.Error("Error creating camera", "error", err)
 			WriteHTTPError(w, http.StatusInternalServerError, "could not create camera")
 			return
 		}
 
-		WriteHTTPResponseMessage(w, "Camera added successfully", http.StatusCreated)
+		body, err := json.Marshal(camera)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
+			return
+		}
+		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
+	}
+}
+
+func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tenantID, err := GetTenantIDFromRequestContext(r)
+		if err != nil {
+			slog.Warn("getCamerasHandler was called but tenant id could not be fetched", "error", err)
+			WriteHTTPUnauthorizedError(w)
+			return
+		}
+		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		if err != nil {
+			slog.Error("Error building tenant service", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
+			return
+		}
+
+		cameras, err := tenantService.GetAllCamerasIncludingGroupings(r.Context())
+		if err != nil {
+			slog.Error("Error fetching cameras", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch cameras")
+			return
+		}
+
+		body, err := json.Marshal(cameras)
+		if err != nil {
+			slog.Error("Error encoding JSON response", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
+			return
+		}
+		WriteHTTPResponse(w, body, http.StatusOK)
 	}
 }
 

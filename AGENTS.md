@@ -8,6 +8,7 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR to master.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`
+- For one test that needs them, run `make test-down` first, then `docker compose -f compose-it.yaml run --build --rm alte-listen go test -run '^TestName$' ./internal/<pkg>/`. The entrypoint bootstraps Infisical, which only works on a fresh stack, so a second run fails with "Instance has already been set up".
 - Run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`.
 - `make test` removes a running `make dev` stack in the same folder, and stacks from different folders collide on host ports. Check `docker ps` first.
 - Camera tests skip unless `.env` has the `TEST_*` camera variables, so a green run doesn't cover camera code.
@@ -25,6 +26,8 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.
 - Column name constants (`Col<Model><Column>` in `internal/models`) belong to one table. Don't reuse another table's constant because the string value matches; it breaks silently when that column is renamed or retired. Add a constant for the table you are querying.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.
+- Tests check the contract, meaning what callers and clients can observe and rely on, so they fail only when that changes. Read effects back through service methods or HTTP responses rather than raw rows, and don't assert the order of a returned list unless the order is part of the contract.
+- Test fixtures that write tenant rows (cameras, groupings, links, soft deletes) live in `internal/testutils/records.go`, so every package's tests share one copy. `storage`'s own tests can't import `testutils`, and setup that needs a service, like creating a tenant, stays with its tests.
 
 ## Keeping this file true
 

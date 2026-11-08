@@ -16,7 +16,7 @@ func TestClearAllDataRefusesOutsideDevMode(t *testing.T) {
 
 func TestSeedTenantsRefusesOutsideDevMode(t *testing.T) {
 	t.Setenv("DEV_MODE", "false")
-	if err := SeedTenants(t.Context(), nil, nil); !errors.Is(err, errNotDevMode) {
+	if _, err := SeedTenants(t.Context(), nil, nil); !errors.Is(err, errNotDevMode) {
 		t.Errorf("Expected errNotDevMode, got: %v", err)
 	}
 }

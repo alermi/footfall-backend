@@ -2,10 +2,17 @@ package storage
 
 import (
 	"errors"
+	"fmt"
 	"go-listen/internal/models"
 
 	"cloud.google.com/go/civil"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+)
+
+var (
+	ErrCameraNotFound         = errors.New("camera not found")
+	ErrCameraGroupingNotFound = errors.New("camera grouping not found")
 )
 
 type TenantRepository struct{}
@@ -18,6 +25,21 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 }
 
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
+	// The join table's foreign keys accept soft-deleted rows, so both sides are checked through
+	// GORM's soft-delete scope first. There's no row lock: a soft delete racing these checks can
+	// still leave a link to a deleted row, and every read already hides those.
+	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+		}
+		return err
+	}
+	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+		}
+		return err
+	}
 	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
 	return tx.Gorm().Create(&cameraCameraGrouping).Error
 }
@@ -88,9 +110,25 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 	return &camera, nil
 }
 
+func (tr *TenantRepository) GetCameraByIdIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
+	var camera models.Camera
+	if err := tx.Gorm().Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
+		return nil, err
+	}
+	return &camera, nil
+}
+
 func (tr *TenantRepository) GetAllCameras(tx TenantTx) ([]models.Camera, error) {
 	var cameras []models.Camera
 	if err := tx.Gorm().Find(&cameras).Error; err != nil {
+		return nil, err
+	}
+	return cameras, nil
+}
+
+func (tr *TenantRepository) GetAllCamerasIncludingGroupings(tx TenantTx) ([]models.Camera, error) {
+	var cameras []models.Camera
+	if err := tx.Gorm().Preload("CameraGroupings").Order("id").Find(&cameras).Error; err != nil {
 		return nil, err
 	}
 	return cameras, nil

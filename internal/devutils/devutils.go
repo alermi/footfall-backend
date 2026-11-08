@@ -10,95 +10,62 @@ import (
 	"log/slog"
 )
 
-type tenantFixture struct {
-	number      int
-	hasClerkOrg bool
-	clerkOrgID  string
-	hasCamera   bool
-	p2pId       string
-	username    string
-	password    string
-	port        int
-}
-
 func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, seedConfig config.SeedConfig) error {
 	slog.Info("Seeding database...")
 
-	fixtures := []tenantFixture{
-		{
-			number:      1,
-			hasClerkOrg: seedConfig.HasClerkOrgOne(),
-			clerkOrgID:  seedConfig.ClerkOrg1ID,
-			hasCamera:   seedConfig.HasCameraOne(),
-			p2pId:       seedConfig.P2PId1,
-			username:    seedConfig.Username1,
-			password:    seedConfig.Password1,
-			port:        seedConfig.Port1,
-		},
-		{
-			number:      2,
-			hasClerkOrg: seedConfig.HasClerkOrgTwo(),
-			clerkOrgID:  seedConfig.ClerkOrg2ID,
-			hasCamera:   seedConfig.HasCameraTwo(),
-			p2pId:       seedConfig.P2PId2,
-			username:    seedConfig.Username2,
-			password:    seedConfig.Password2,
-			port:        seedConfig.Port2,
-		},
-	}
-	for _, fixture := range fixtures {
-		if err := seedTenant(ctx, tenantManagementService, tenantServiceFactory, fixture); err != nil {
+	for i, tenantSeed := range seedConfig.Tenants {
+		if err := seedTenant(ctx, tenantManagementService, tenantServiceFactory, i+1, tenantSeed); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func seedTenant(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, fixture tenantFixture) error {
-	tenant, err := tenantManagementService.CreateTenant(ctx, fmt.Sprintf("Tenant %d", fixture.number))
+func seedTenant(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, number int, tenantSeed config.TenantSeed) error {
+	tenant, err := tenantManagementService.CreateTenant(ctx, fmt.Sprintf("Tenant %d", number))
 	if err != nil {
-		return fmt.Errorf("error creating tenant %d: %v", fixture.number, err)
+		return fmt.Errorf("error creating tenant %d: %v", number, err)
 	}
 
 	// An unlinked tenant is the state POST /tenants leaves behind, and system admins can
 	// still use it, so a missing organization doesn't stop the rest of the seed.
-	if fixture.hasClerkOrg {
-		if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, fixture.clerkOrgID); err != nil {
-			return fmt.Errorf("error associating tenant %d with Clerk organization: %v", fixture.number, err)
+	if tenantSeed.ClerkOrgID != "" {
+		if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, tenantSeed.ClerkOrgID); err != nil {
+			return fmt.Errorf("error associating tenant %d with Clerk organization: %v", number, err)
 		}
 	} else {
-		slog.Warn(fmt.Sprintf("Leaving tenant %[1]d unlinked: CLERK_ORG_%[1]d_ID not set", fixture.number))
+		slog.Warn(fmt.Sprintf("Leaving tenant %[1]d unlinked: CLERK_ORG_%[1]d_ID not set", number))
 	}
 
 	tenantService, err := tenantServiceFactory.ForTenant(tenant.ID)
 	if err != nil {
-		return fmt.Errorf("error on get tenant %d service: %v", fixture.number, err)
+		return fmt.Errorf("error on get tenant %d service: %v", number, err)
 	}
-	grouping, err := tenantService.CreateCameraGrouping(ctx, fmt.Sprintf("Org %d Building 1", fixture.number))
+	grouping, err := tenantService.CreateCameraGrouping(ctx, fmt.Sprintf("Org %d Building 1", number))
 	if err != nil {
-		return fmt.Errorf("error on create camera grouping for tenant %d: %v", fixture.number, err)
+		return fmt.Errorf("error on create camera grouping for tenant %d: %v", number, err)
 	}
 
 	// Cameras are optional dev fixtures. Seed whichever ones the developer has
 	// configured and leave the tenant camera-less otherwise, so bootstrap still
 	// succeeds with zero, one or two cameras available.
-	if !fixture.hasCamera {
-		slog.Warn(fmt.Sprintf("Skipping camera seed for tenant %[1]d: TEST_P2P_ID_%[1]d, TEST_USERNAME_%[1]d, TEST_PASSWORD_%[1]d, TEST_PORT_%[1]d not set", fixture.number))
+	if !tenantSeed.Camera.IsConfigured() {
+		slog.Warn(fmt.Sprintf("Skipping camera seed for tenant %[1]d: TEST_P2P_ID_%[1]d, TEST_USERNAME_%[1]d, TEST_PASSWORD_%[1]d, TEST_PORT_%[1]d not set", number))
 		return nil
 	}
 	err = tenantService.CreateCamera(ctx, models.CameraCredentials{
-		Username: fixture.username,
-		Password: fixture.password,
+		Username: tenantSeed.Camera.Username,
+		Password: tenantSeed.Camera.Password,
 	}, models.CameraConnectionConfig{
-		P2pId:            fixture.p2pId,
-		Port:             fixture.port,
+		P2pId:            tenantSeed.Camera.P2PId,
+		Port:             tenantSeed.Camera.Port,
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 		OemType:          "default",
 		Protocol:         "https",
 	}, grouping.ID)
 	if err != nil {
-		return fmt.Errorf("error on create camera for tenant %d: %v", fixture.number, err)
+		return fmt.Errorf("error on create camera for tenant %d: %v", number, err)
 	}
 	return nil
 }

@@ -21,12 +21,8 @@ import (
 )
 
 func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
-	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+	fixture1 := testutils.RequireCamera(t, 1)
+	fixture2 := testutils.RequireCamera(t, 2)
 
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
@@ -59,9 +55,11 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// The mock auth service never reaches Clerk, so these only have to be distinct:
 	// idx_clerk_org_id allows one tenant per organization.
-	testConfig.ClerkOrg1ID = "org_test_1"
-	testConfig.ClerkOrg2ID = "org_test_2"
-	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testConfig.SeedConfig); err != nil {
+	seedConfig := config.SeedConfig{Tenants: []config.TenantSeed{
+		{ClerkOrgID: "org_test_1", Camera: fixture1},
+		{ClerkOrgID: "org_test_2", Camera: fixture2},
+	}}
+	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig); err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 

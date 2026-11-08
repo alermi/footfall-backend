@@ -58,7 +58,7 @@ Start over the same way when the keys no longer match the data. That happens aft
 
 ## Where each file runs
 
-Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. The other compose files are local tooling for developer machines, meaning Windows with Docker Desktop, or Linux and WSL with Docker Engine. CI on Ubuntu (GitHub Actions) also runs the ones the table marks.
+Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. The other compose files are local tooling for developer machines, meaning the setups listed under [Supported](#supported). CI on Ubuntu (GitHub Actions) also runs the ones the table marks.
 
 | File | Purpose | Runs on | Started by |
 |---|---|---|---|

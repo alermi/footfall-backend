@@ -3,29 +3,23 @@ package main
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/config"
-	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
 )
 
 func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
+	fixture := testutils.RequireCamera(t, 1)
 
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	cameraConnectionConfig := models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId1,
-		Port:             testConfig.Port1,
+		P2pId:            fixture.P2PId,
+		Port:             fixture.Port,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -43,7 +37,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		}
 		t.Log("Camera destroyed")
 	}()
-	if err := cameraClient.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
+	if err := cameraClient.Connect(ctx, fixture.Username, fixture.Password); err != nil {
 		t.Fatalf("Error connecting camera: %v", err)
 	}
 	t.Log("Camera connected")
@@ -57,28 +51,23 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 }
 
 func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
-	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+	fixture1 := testutils.RequireCamera(t, 1)
+	fixture2 := testutils.RequireCamera(t, 2)
 
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId1,
-		Port:             testConfig.Port1,
+		P2pId:            fixture1.P2PId,
+		Port:             fixture1.Port,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
 	camera2 := models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId2,
-		Port:             testConfig.Port2,
+		P2pId:            fixture2.P2PId,
+		Port:             fixture2.Port,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -107,7 +96,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 1")
-		if err := cameraClient1.Connect(ctx, testConfig.Username1, testConfig.Password1); err != nil {
+		if err := cameraClient1.Connect(ctx, fixture1.Username, fixture1.Password); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return
@@ -138,7 +127,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 			done <- returnErr
 		}()
 		t.Log("Connecting camera 2")
-		if err := cameraClient2.Connect(ctx, testConfig.Username2, testConfig.Password2); err != nil {
+		if err := cameraClient2.Connect(ctx, fixture2.Username, fixture2.Password); err != nil {
 			t.Logf("error connecting camera: %v", err)
 			returnErr = fmt.Errorf("error connecting camera: %v", err)
 			return

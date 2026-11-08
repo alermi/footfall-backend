@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/config"
-	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
 )
@@ -160,28 +159,23 @@ func TestInterleavedScenarios(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping TestInterleavedScenarios in short mode")
 	}
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
-	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+	fixture1 := testutils.RequireCamera(t, 1)
+	fixture2 := testutils.RequireCamera(t, 2)
 
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId1,
-		Port:             testConfig.Port1,
+		P2pId:            fixture1.P2PId,
+		Port:             fixture1.Port,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
 		P2pType:          "tutk",
 	}
 	camera2 := models.CameraConnectionConfig{
-		P2pId:            testConfig.P2PId2,
-		Port:             testConfig.Port2,
+		P2pId:            fixture2.P2PId,
+		Port:             fixture2.Port,
 		OemType:          "default",
 		Protocol:         "https",
 		DdnsIdServerAddr: "",
@@ -191,10 +185,10 @@ func TestInterleavedScenarios(t *testing.T) {
 	scenarios := produceInterleavedProgressToNextStateArrays()
 	for i, currScenario := range scenarios {
 		t.Run(fmt.Sprintf("scenario-%d: %v", i+1, currScenario), func(t *testing.T) {
-			lifecycle1 := NewCameraLifecycle(camera1, testConfig.Username1, testConfig.Password1, deviceCommunicator, ctx, t)
+			lifecycle1 := NewCameraLifecycle(camera1, fixture1.Username, fixture1.Password, deviceCommunicator, ctx, t)
 			defer lifecycle1.CleanUp()
 
-			lifecycle2 := NewCameraLifecycle(camera2, testConfig.Username2, testConfig.Password2, deviceCommunicator, ctx, t)
+			lifecycle2 := NewCameraLifecycle(camera2, fixture2.Username, fixture2.Password, deviceCommunicator, ctx, t)
 			defer lifecycle2.CleanUp()
 
 			for j := range currScenario {

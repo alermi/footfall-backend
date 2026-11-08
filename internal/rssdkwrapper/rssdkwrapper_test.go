@@ -5,20 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/config"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
 )
 
 func TestSingleCameraEndToEnd(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
+	fixture := testutils.RequireCamera(t, 1)
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
@@ -35,7 +29,7 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, fixture.P2PId, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 
@@ -55,13 +49,8 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 }
 
 func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
-	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+	fixture1 := testutils.RequireCamera(t, 1)
+	fixture2 := testutils.RequireCamera(t, 2)
 
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
@@ -94,10 +83,10 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, fixture1.P2PId, fixture1.Port, fixture1.Username, fixture1.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 1: %v", err)
 	}
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, testConfig.P2PId2, testConfig.Port2, testConfig.Username2, testConfig.Password2, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, fixture2.P2PId, fixture2.Port, fixture2.Username, fixture2.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 2: %v", err)
 	}
 
@@ -125,12 +114,7 @@ func TestSingleCameraSingleDeviceMultipleConcurrentLogins(t *testing.T) {
 }
 
 func TestSingleDeviceMultipleLogouts(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
+	fixture := testutils.RequireCamera(t, 1)
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
@@ -148,7 +132,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, testConfig.P2PId1, testConfig.Port1, testConfig.Username1, testConfig.Password1, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, fixture.P2PId, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 

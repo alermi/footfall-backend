@@ -2,7 +2,14 @@ name: Tests
 
 on:
     pull_request:
+        paths-ignore:
+            - "**.md"
+            - ".coderabbit.yaml"
+    push:
         branches: [master]
+        paths-ignore:
+            - "**.md"
+            - ".coderabbit.yaml"
 
 jobs:
     test:
@@ -13,6 +20,13 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v4
+
+            - name: Log in to GHCR for the SDK image
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ secrets.GHCR_READ_TOKEN }}
 
             - name: Generate .env from secrets
               run: |
@@ -25,12 +39,6 @@ jobs:
                   TEST_PASSWORD_2=${{ secrets.TEST_PASSWORD_2 }}
                   TEST_P2P_ID_2=${{ secrets.TEST_P2P_ID_2 }}
                   TEST_PORT_2=${{ secrets.TEST_PORT_2 }}
-                  CLERK_ORG_1_ID=${{ secrets.CLERK_ORG_1_ID }}
-                  CLERK_ORG_2_ID=${{ secrets.CLERK_ORG_2_ID }}
-                  ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
-                  AUTH_SECRET=${{ secrets.AUTH_SECRET }}
-                  INFISICAL_BOOTSTRAP_EMAIL=${{ secrets.INFISICAL_BOOTSTRAP_EMAIL }}
-                  INFISICAL_BOOTSTRAP_PASSWORD=${{ secrets.INFISICAL_BOOTSTRAP_PASSWORD }}
                   ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}
                   EOF
 
@@ -41,7 +49,7 @@ jobs:
               if: always()
               run: |
                   make test-down
-                  rm -f .env
+                  rm -f .env .env.generated.infisical-server
 
     build-image:
         runs-on: ubuntu-latest
@@ -52,8 +60,74 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v4
 
+            - name: Log in to GHCR for the SDK image
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ secrets.GHCR_READ_TOKEN }}
+
             - name: Build runtime image
               run: docker build --target runtime .
 
             - name: Check formatting and vet
               run: make check
+
+    setup:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            # Only prod-sim's runtime image needs the SDK; make setup's image doesn't
+            - name: Log in to GHCR for the SDK image
+              uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.repository_owner }}
+                  password: ${{ secrets.GHCR_READ_TOKEN }}
+
+            # make setup and the app only check that these are set, and nothing in this job calls Clerk
+            - name: Generate .env with placeholder Clerk values
+              run: |
+                  cat <<'EOF' > .env
+                  CLERK_SECRET_KEY=ci-placeholder
+                  SYSTEM_ADMIN_ORG_ID=ci-placeholder
+                  EOF
+
+            - name: Run make setup
+              run: make setup
+
+            # The runner's user isn't root, so a file the setup container left to root fails here
+            - name: Check the generated files' owner and mode
+              run: |
+                  owner=$(stat -c %u:%g .)
+                  for f in .env.generated.infisical-server .env.generated.infisical-client; do
+                      stat -c '%n %U:%G %a' "$f"
+                      if [ "$(stat -c %u:%g "$f")" != "$owner" ] || [ "$(stat -c %a "$f")" != 600 ]; then
+                          echo "::error::$f should belong to $owner with mode 600"
+                          exit 1
+                      fi
+                  done
+                  sha256sum .env.generated.infisical-server .env.generated.infisical-client > "$RUNNER_TEMP/generated.sha256"
+
+            - name: Run make setup again, which changes nothing
+              run: |
+                  make setup
+                  sha256sum -c "$RUNNER_TEMP/generated.sha256"
+
+            # db-migrate reaches postgres by service name, so up fails unless prod-sim really runs in the infra's project
+            - name: Start prod-sim and check /health
+              timeout-minutes: 10
+              run: |
+                  make prod-sim-up
+                  curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3001/health
+
+            # By project name, because -f compose-infra.yaml's logs leave out prod-sim's containers
+            - name: Show the logs
+              if: failure()
+              run: |
+                  docker compose -p "$(basename "$PWD")" logs --no-color || true

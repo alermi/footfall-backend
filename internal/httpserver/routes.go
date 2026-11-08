@@ -2,9 +2,9 @@ package httpserver
 
 import (
 	"encoding/json"
-	"go-listen/internal/models"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -721,7 +721,7 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
 		Service string `json:"service"`
 	}{
 		Status:  "healthy",
-		Service: "alte-listen",
+		Service: "footfall-backend",
 	}
 	body, err := json.Marshal(bodyStruct)
 	if err != nil {

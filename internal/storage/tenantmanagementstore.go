@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
-	"go-listen/internal/constants"
+	"github.com/alermi/footfall-backend/internal/constants"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

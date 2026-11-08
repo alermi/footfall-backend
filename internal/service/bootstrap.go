@@ -2,10 +2,10 @@ package service
 
 import (
 	"context"
-	"go-listen/internal/auth"
-	"go-listen/internal/camerastatus"
-	"go-listen/internal/migrator"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/migrator"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 type ServiceDependencies struct {

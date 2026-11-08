@@ -1,5 +1,5 @@
 services:
-    alte-listen:
+    footfall-backend:
         build:
             context: .
             dockerfile: Dockerfile
@@ -7,6 +7,7 @@ services:
         entrypoint: ["/app/scripts/infisical-bootstrap.sh"]
         env_file:
             - .env
+            - .env.generated.infisical-server
         restart: no
         volumes:
             - ./cmd:/app/cmd
@@ -14,58 +15,57 @@ services:
         environment:
             # Stop at the first data race instead of running out the 30m timeout
             - GORACE=halt_on_error=1
-            - INFISICAL_URL=http://alte-test-infisical:8080
-            - INFISICAL_BOOTSTRAP_EMAIL=${INFISICAL_BOOTSTRAP_EMAIL}
-            - INFISICAL_BOOTSTRAP_PASSWORD=${INFISICAL_BOOTSTRAP_PASSWORD}
+            - INFISICAL_URL=http://test-infisical:8080
             - INFISICAL_BOOTSTRAP_ORG=${INFISICAL_BOOTSTRAP_ORG:-ci-org}
-            - GORM_DSN=host=alte-test-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
+            - GORM_DSN=host=test-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
             - DEV_MODE=true
             - TENANT_MANAGEMENT_SCHEMA_NAME=test_base_schema
         depends_on:
-            alte-test-postgres:
+            test-postgres:
                 condition: service_started
-            alte-test-infisical:
+            test-infisical:
                 condition: service_healthy
         ports:
             - 3002:3001
     # TODO: Move postgres to docker as well
-    alte-test-infisical:
+    test-infisical:
         image: infisical/infisical:v0.154.6
+        # Localhost only: the test runner reaches these services by name, and on Linux published ports bypass ufw
         ports:
-            - "8090:8080"
+            - "127.0.0.1:8090:8080"
         env_file:
-            - .env
+            - .env.generated.infisical-server
         environment:
-            - REDIS_URL=redis://alte-test-redis:6379
-            - DB_CONNECTION_URI=postgresql://postgres:password@alte-test-postgres-infisical:5432/postgres
+            - REDIS_URL=redis://test-redis:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@test-postgres-infisical:5432/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:
-            - alte-test-redis
-            - alte-test-postgres-infisical
+            - test-redis
+            - test-postgres-infisical
         healthcheck:
             test: ["CMD", "curl", "-f", "http://localhost:8080"]
             interval: 5s
             timeout: 10s
             retries: 5
             start_period: 60s
-    alte-test-redis:
+    test-redis:
         image: redis:7.4.11
         ports:
-            - "6399:6379"
-    alte-test-postgres:
+            - "127.0.0.1:6399:6379"
+    test-postgres:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8092:5432"
+            - "127.0.0.1:8092:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
-    alte-test-postgres-infisical:
+    test-postgres-infisical:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8093:5432"
+            - "127.0.0.1:8093:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres

@@ -1,17 +1,20 @@
 include:
     - compose-infra.yaml
 services:
-    alte-listen:
+    footfall-backend:
         build:
             context: .
             dockerfile: Dockerfile
             target: dev
         command: sh -c "./clear && ./migrate && ./seed && air"
+        # Later files win, so stale Infisical values in an older .env can't override the generated ones
         env_file:
             - .env
+            - .env.generated.infisical-client
         environment:
-            - GORM_DSN=host=alte-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
-            - INFISICAL_URL=http://alte-infisical:8080/
+            - GORM_DSN=host=postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
+            - INFISICAL_URL=http://infisical:8080/
+            - INFISICAL_ENVIRONMENT=dev
             - DEV_MODE=true
             - TENANT_MANAGEMENT_SCHEMA_NAME=base
         restart: always
@@ -19,9 +22,9 @@ services:
             - ./cmd:/app/cmd
             - ./internal:/app/internal
         depends_on:
-            alte-postgres:
+            postgres:
                 condition: service_healthy
-            alte-infisical:
+            infisical:
                 condition: service_healthy
         ports:
             - 3001:3001

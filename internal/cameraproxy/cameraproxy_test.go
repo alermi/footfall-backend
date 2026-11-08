@@ -1,7 +1,7 @@
 package cameraproxy
 
 import (
-	"go-listen/internal/models"
+	"github.com/alermi/footfall-backend/internal/models"
 	"strings"
 	"testing"
 )

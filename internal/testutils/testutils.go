@@ -3,14 +3,14 @@ package testutils
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/auth"
-	"go-listen/internal/camerastatus"
-	"go-listen/internal/config"
-	"go-listen/internal/constants"
-	"go-listen/internal/devutils"
-	"go-listen/internal/models"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/devutils"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -76,18 +76,16 @@ func SendRequestToServer(server *httptest.Server, method, endpoint, body string,
 	return resp, nil
 }
 
-func SkipIfCameraOneConfigMissing(t *testing.T, testConfig config.TestConfig) {
+func RequireCamera(t *testing.T, number int) config.CameraFixture {
 	t.Helper()
-	if !testConfig.HasCameraOne() {
-		t.Skip("skipping test because camera 1 config is missing")
+	fixture, err := config.LoadCameraFixture(number)
+	if err != nil {
+		t.Fatalf("Failed to load camera %d config: %v", number, err)
 	}
-}
-
-func SkipIfCameraTwoConfigMissing(t *testing.T, testConfig config.TestConfig) {
-	t.Helper()
-	if !testConfig.HasCameraTwo() {
-		t.Skip("skipping test because camera 2 config is missing")
+	if !fixture.IsConfigured() {
+		t.Skipf("skipping test because camera %d config is missing", number)
 	}
+	return fixture
 }
 
 func CreateScratchTenantSchema(ctx context.Context, tenantID uuid.UUID, baseDB storage.BaseDB) (string, error) {

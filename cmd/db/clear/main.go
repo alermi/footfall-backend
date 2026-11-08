@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"go-listen/internal/camerastatus"
-	"go-listen/internal/config"
-	"go-listen/internal/devutils"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/devutils"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"os"
 )

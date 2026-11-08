@@ -1,21 +1,22 @@
 services:
     # TODO: Move postgres to docker as well
-    alte-infisical:
+    infisical:
         image: infisical/infisical:v0.154.6
         restart: always
+        # Localhost only: containers reach the infra through Docker networks, and on Linux published ports bypass ufw
         ports:
-            - "8080:8080"
+            - "127.0.0.1:8080:8080"
         env_file:
-            - .env
+            - .env.generated.infisical-server
         environment:
-            - REDIS_URL=redis://alte-redis:6379
-            - DB_CONNECTION_URI=postgresql://postgres:password@alte-postgres-infisical:5432/postgres
+            - REDIS_URL=redis://redis:6379
+            - DB_CONNECTION_URI=postgresql://postgres:password@postgres-infisical:5432/postgres
             - TELEMETRY_ENABLED=false
             # - SITE_URL=host.docker.internal:80
         depends_on:
-            alte-redis:
+            redis:
                 condition: service_started
-            alte-postgres-infisical:
+            postgres-infisical:
                 condition: service_healthy
         healthcheck:
             test: ["CMD", "curl", "-f", "http://localhost:8080"]
@@ -23,40 +24,68 @@ services:
             timeout: 10s
             retries: 5
             start_period: 60s
-    alte-redis:
+    redis:
         image: redis:7.4.11
         restart: always
         ports:
-            - "6379:6379"
-    alte-postgres:
+            - "127.0.0.1:6379:6379"
+    postgres:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8082:5432"
+            - "127.0.0.1:8082:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
         volumes:
-            - ./postgres-data:/var/lib/postgresql/data
+            - postgres-data:/var/lib/postgresql/data
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
             interval: 5s
             timeout: 5s
             retries: 10
             start_period: 10s
-    alte-postgres-infisical:
+    postgres-infisical:
         image: postgres:16-alpine
         restart: always
         ports:
-            - "8083:5432"
+            - "127.0.0.1:8083:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
         volumes:
-            - ./postgres-infisical-data:/var/lib/postgresql/data
+            - postgres-infisical-data:/var/lib/postgresql/data
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
             interval: 5s
             timeout: 5s
             retries: 10
             start_period: 10s
+    setup-infisical-client:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: setup
+        # Only make setup runs it, so up (as in prod-sim) leaves it out
+        profiles:
+            - setup
+        entrypoint: ["/app/scripts/setup-infisical-client.sh"]
+        restart: no
+        # Later files win, so stale Infisical values in an older .env can't override the generated ones
+        env_file:
+            - .env
+            - .env.generated.infisical-server
+        environment:
+            - INFISICAL_URL=http://infisical:8080
+        # The folder, not the file: Docker creates a missing bind-mounted file as a directory
+        volumes:
+            - ./:/work
+        working_dir: /work
+        depends_on:
+            infisical:
+                condition: service_healthy
+# Volumes, not folders in the repo: on Linux a data folder belongs to Postgres's uid, so deleting it would need sudo.
+# On Docker Desktop they're also much faster, since the data stays inside Docker's VM.
+volumes:
+    postgres-data:
+    postgres-infisical-data:

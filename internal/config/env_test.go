@@ -6,7 +6,7 @@ import (
 )
 
 func TestEnvHelpersTreatEmptyAsUnset(t *testing.T) {
-	const key = "GO_LISTEN_TEST_ENV"
+	const key = "FOOTFALL_TEST_ENV"
 
 	tests := []struct {
 		testName     string

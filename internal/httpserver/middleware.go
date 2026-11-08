@@ -3,8 +3,8 @@ package httpserver
 import (
 	"context"
 	"errors"
-	"go-listen/internal/constants"
-	"go-listen/internal/service"
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/service"
 	"log/slog"
 	"runtime/debug"
 

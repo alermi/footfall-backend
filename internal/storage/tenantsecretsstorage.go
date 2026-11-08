@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/models"
+	"github.com/alermi/footfall-backend/internal/models"
 	"log/slog"
 
 	"github.com/google/uuid"

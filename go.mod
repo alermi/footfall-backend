@@ -1,4 +1,4 @@
-module go-listen
+module github.com/alermi/footfall-backend
 
 go 1.25.7
 

@@ -3,8 +3,8 @@ package migrator
 import (
 	"context"
 	"errors"
-	"go-listen/internal/config"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"testing"
 
 	"github.com/google/uuid"

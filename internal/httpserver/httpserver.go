@@ -1,8 +1,8 @@
 package httpserver
 
 import (
-	"go-listen/internal/auth"
-	"go-listen/internal/service"
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/service"
 	"net/http"
 )
 

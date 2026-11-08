@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 // schemaPlaceholder stands in for the schema's own name. Postgres renders that name inside index

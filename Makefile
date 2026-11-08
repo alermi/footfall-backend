@@ -17,13 +17,13 @@
 	prod-sim-down
 
 copy-swig:
-	docker build . --target base -t go-listen-swig
-	docker rm -f go-listen-swig
-	docker create --name go-listen-swig go-listen-swig
-	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
-	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter_wrap.cxx ./external/rssdkadapter/
-	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
-	docker rm go-listen-swig
+	docker build . --target base -t footfall-backend-swig
+	docker rm -f footfall-backend-swig
+	docker create --name footfall-backend-swig footfall-backend-swig
+	docker cp footfall-backend-swig:/app/external/rssdkadapter/rssdkadapter.go ./external/rssdkadapter/
+	docker cp footfall-backend-swig:/app/external/rssdkadapter/rssdkadapter_wrap.cxx ./external/rssdkadapter/
+	docker cp footfall-backend-swig:/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
+	docker rm footfall-backend-swig
 
 # A target that needs one of these files fails at once with what to do, instead of with a Compose error
 .env:
@@ -33,12 +33,12 @@ copy-swig:
 	$(error .env.generated.infisical-client is missing: run make setup first)
 
 setup: .env .env.generated.infisical-server
-	docker compose -f compose-infra.yaml run --rm --build alte-setup-infisical-client
+	docker compose -f compose-infra.yaml run --rm --build setup-infisical-client
 
 dev: .env .env.generated.infisical-client
-	docker compose -f compose-dev.yaml build alte-listen
-	docker compose -f compose-dev.yaml up -d --no-build alte-listen
-	docker compose -f compose-dev.yaml logs -f alte-listen
+	docker compose -f compose-dev.yaml build footfall-backend
+	docker compose -f compose-dev.yaml up -d --no-build footfall-backend
+	docker compose -f compose-dev.yaml logs -f footfall-backend
 
 # --remove-orphans: prod-sim shares this Compose project. Its exited db-migrate would outlive the network this down
 # removes, and the next prod-sim start would fail with "network not found".
@@ -53,7 +53,7 @@ test-down:
 
 # The test targets list this before test-down: the Compose on Linux CI checks env files even on down
 .env.generated.infisical-server:
-	docker compose -f compose-setup.yaml run --rm --build alte-setup-infisical-server
+	docker compose -f compose-setup.yaml run --rm --build setup-infisical-server
 
 # gotestsum wraps `go test -json` and reprints every failure (name + output) in a
 # "=== Failed" block at the very end, so CI logs don't bury it. No -v needed:
@@ -62,23 +62,23 @@ test-down:
 GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
 
 test: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen \
+	docker compose -f compose-it.yaml run --build --rm footfall-backend \
 		$(GOTESTSUM) -- -short -p 1 ./...
 
 test-race: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen \
+	docker compose -f compose-it.yaml run --build --rm footfall-backend \
 		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
 test-long: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen \
+	docker compose -f compose-it.yaml run --build --rm footfall-backend \
 		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
 test-race-long: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen \
+	docker compose -f compose-it.yaml run --build --rm footfall-backend \
 		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
 test-coverage: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
+	docker compose -f compose-it.yaml run --build --rm footfall-backend sh -c \
 		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
 # Debug tests with Delve on port 2345
@@ -88,8 +88,8 @@ test-coverage: .env .env.generated.infisical-server test-down
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
 debug-test: .env .env.generated.infisical-server test-down
-	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
-	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
+	$(DEBUG_COMPOSE) up --build test-postgres test-infisical -d
+	$(DEBUG_COMPOSE) run --build --rm --service-ports footfall-backend \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m
 
 debug-down:
@@ -99,13 +99,13 @@ debug-down:
 PROD_SIM_COMPOSE := docker compose --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-infra.yaml -f compose-prod.yaml
 
 prod-sim: prod-sim-up
-	$(PROD_SIM_COMPOSE) logs -f alte-listen
+	$(PROD_SIM_COMPOSE) logs -f footfall-backend
 
 # prod-sim without following the logs, which prod-sim does until you stop it. CI starts prod-sim with this.
 prod-sim-up: .env .env.generated.infisical-client
 	docker compose -f compose-infra.yaml up -d --wait
-	$(PROD_SIM_COMPOSE) build alte-listen
-	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
+	$(PROD_SIM_COMPOSE) build footfall-backend
+	$(PROD_SIM_COMPOSE) up -d --no-build footfall-backend
 
 # Not PROD_SIM_COMPOSE, which needs the generated client file. --remove-orphans is what stops the app here.
 prod-sim-down:

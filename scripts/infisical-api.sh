@@ -69,17 +69,35 @@ infisical_create_identity() {
     || infisical_fail "adding the identity to the project failed" "$response"
 }
 
-# Succeeds if the client ID and secret log in, and sets INFISICAL_MACHINE_TOKEN. It prints nothing, so callers can use
-# it as an if condition.
+# For a call whose refusal is an answer, such as a login or an access check. $1 is curl's output with the HTTP status
+# last, as -w '\n%{http_code}' adds it. Succeeds on a 2xx, and returns 1 on any other 4xx but 429: Infisical said no.
+# Anything else, such as a 5xx, a 429 or no answer, says nothing either way, so it fails instead of passing for a no.
+infisical_said_yes() {
+  status=$(printf '%s' "$1" | tail -n 1)
+  case $status in
+    2??) return 0 ;;
+    429) ;;
+    4??) return 1 ;;
+  esac
+  infisical_fail "Infisical couldn't answer (HTTP $status), which is no sign the identity is wrong. Try again." \
+    "$(printf '%s' "$1" | sed '$d')"
+}
+
+# Succeeds if the client ID and secret log in, and sets INFISICAL_MACHINE_TOKEN. It prints nothing if they don't, so
+# callers can use it as an if condition.
 infisical_login() {
-  response=$(infisical_request POST /api/v1/auth/universal-auth/login "" \
-    "$(jq -n --arg clientId "$1" --arg clientSecret "$2" '{$clientId, $clientSecret}')" 2>/dev/null) &&
-    INFISICAL_MACHINE_TOKEN=$(printf '%s' "$response" | jq -er .accessToken)
+  response=$(curl -sS -w '\n%{http_code}' -H "Content-Type: application/json" \
+    -d "$(jq -n --arg clientId "$1" --arg clientSecret "$2" '{$clientId, $clientSecret}')" \
+    "$INFISICAL_API/api/v1/auth/universal-auth/login") || true
+  infisical_said_yes "$response" &&
+    INFISICAL_MACHINE_TOKEN=$(printf '%s' "$response" | sed '$d' | jq -er .accessToken)
 }
 
 # Succeeds if INFISICAL_MACHINE_TOKEN can list the folders in a project's environment, the first call dev's ./clear
 # makes there. A login doesn't show this: it succeeds even for an identity with no access to the project. It prints
-# nothing either.
+# nothing if it can't.
 infisical_can_use_project() {
-  infisical_request GET "/api/v1/folders?workspaceId=$1&environment=$2" "$INFISICAL_MACHINE_TOKEN" >/dev/null 2>&1
+  response=$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer $INFISICAL_MACHINE_TOKEN" \
+    "$INFISICAL_API/api/v1/folders?workspaceId=$1&environment=$2") || true
+  infisical_said_yes "$response"
 }

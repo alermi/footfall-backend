@@ -1,6 +1,6 @@
 # The Infisical API calls that set up a local Infisical, checked against v0.154.6.
-# Sourced by setup-infisical-client.sh. Needs curl and jq, INFISICAL_API set to the base URL without a
-# trailing slash, and set -e in the caller: a failed call prints the response and exits.
+# Sourced by setup-infisical-client.sh and infisical-bootstrap.sh. Needs curl and jq, INFISICAL_API set to the base
+# URL without a trailing slash, and set -e in the caller: a failed call prints the response and exits.
 
 infisical_fail() {
   echo "ERROR: $1" >&2

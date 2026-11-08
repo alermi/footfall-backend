@@ -63,13 +63,20 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 
-	tenants, err := testServiceLayer.TenantManagementService.GetAllTenants(ctx)
-	if err != nil {
-		t.Fatalf("Error on get all tenants: %v", err)
+	// GetAllTenants has no defined order, so look each tenant up by its organization
+	// to keep it paired with its camera and the date range requested for it below.
+	tenants := make([]*models.Tenant, len(seedConfig.Tenants))
+	clerkOrgIDs := make([]string, len(seedConfig.Tenants))
+	for i, tenantSeed := range seedConfig.Tenants {
+		tenants[i], err = testServiceLayer.TenantManagementService.GetTenantByClerkOrgID(ctx, tenantSeed.ClerkOrgID)
+		if err != nil {
+			t.Fatalf("Error on get seeded tenant %d: %v", i+1, err)
+		}
+		clerkOrgIDs[i] = tenantSeed.ClerkOrgID
 	}
 	// One mock user sends the requests for both tenants, so it belongs to both organizations.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
+		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: clerkOrgIDs}, nil
 	}
 	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
 	defer server.Close()

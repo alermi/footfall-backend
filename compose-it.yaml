@@ -7,6 +7,7 @@ services:
         entrypoint: ["/app/scripts/infisical-bootstrap.sh"]
         env_file:
             - .env
+            - .env.generated.infisical-server
         restart: no
         volumes:
             - ./cmd:/app/cmd
@@ -15,8 +16,6 @@ services:
             # Stop at the first data race instead of running out the 30m timeout
             - GORACE=halt_on_error=1
             - INFISICAL_URL=http://alte-test-infisical:8080
-            - INFISICAL_BOOTSTRAP_EMAIL=${INFISICAL_BOOTSTRAP_EMAIL}
-            - INFISICAL_BOOTSTRAP_PASSWORD=${INFISICAL_BOOTSTRAP_PASSWORD}
             - INFISICAL_BOOTSTRAP_ORG=${INFISICAL_BOOTSTRAP_ORG:-ci-org}
             - GORM_DSN=host=alte-test-postgres user=postgres password=password dbname=postgres port=5432 sslmode=disable TimeZone=Europe/Istanbul
             - DEV_MODE=true
@@ -31,10 +30,11 @@ services:
     # TODO: Move postgres to docker as well
     alte-test-infisical:
         image: infisical/infisical:v0.154.6
+        # Localhost only: the test runner reaches these services by name, and on Linux published ports bypass ufw
         ports:
-            - "8090:8080"
+            - "127.0.0.1:8090:8080"
         env_file:
-            - .env
+            - .env.generated.infisical-server
         environment:
             - REDIS_URL=redis://alte-test-redis:6379
             - DB_CONNECTION_URI=postgresql://postgres:password@alte-test-postgres-infisical:5432/postgres
@@ -52,12 +52,12 @@ services:
     alte-test-redis:
         image: redis:7.4.11
         ports:
-            - "6399:6379"
+            - "127.0.0.1:6399:6379"
     alte-test-postgres:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8092:5432"
+            - "127.0.0.1:8092:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres
@@ -65,7 +65,7 @@ services:
         image: postgres:16-alpine
         restart: no
         ports:
-            - "8093:5432"
+            - "127.0.0.1:8093:5432"
         environment:
             POSTGRES_PASSWORD: password
             POSTGRES_USER: postgres

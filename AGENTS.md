@@ -5,24 +5,32 @@ go-listen is a multi-tenant Go API for managing cameras and their activity data.
 ## Build and test
 
 - Everything builds and runs in Docker. The camera SDK (`external/rssdkadapter`, SWIG and cgo, Linux only) makes `go build` and `go test` fail on the Windows host.
-- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it; `docker build --build-context rssdk=<dir>` with a local copy of the SDK doesn't (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
+- The SDK's libraries and headers aren't in the repo. The Dockerfile copies them from the private image `ghcr.io/alermi/rssdk`, which `external/rssdkadapter/sdk.Dockerfile` builds. So the `make` targets and plain `docker build` need `docker login ghcr.io` with a token that can read it. Three don't: `make setup` and `make .env.generated.infisical-server`, whose `setup` stage has no SDK, and `docker build --build-context rssdk=<dir>` with a local copy of the SDK (see README.md). CI logs in with the `GHCR_READ_TOKEN` secret, and the Coolify server has its own login.
+- To publish a new SDK version, put its files in `external/rssdkadapter/` (Git ignores them there, and so do builds from the repo root), build the image with `docker build -f external/rssdkadapter/sdk.Dockerfile -t ghcr.io/alermi/rssdk:<next> external/rssdkadapter`, push it, and update the tag in the Dockerfile.
+- `make setup` sets up the dev Infisical and writes the app's identity there to `.env.generated.infisical-client`. It needs `.env` with the Clerk values, and running it again changes nothing. `make dev` and `make prod-sim` stop until the file exists.
 - `make check` runs gofmt and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
-- `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR to master.
-- For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`
-- Run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`.
-- `make test` removes a running `make dev` stack in the same folder, and stacks from different folders collide on host ports. Check `docker ps` first.
+- `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR.
+- `make setup` and the test targets first create `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. Never edit it by hand. Deleting it gets new values, but the dev Infisical can't read its old data with them, so start the dev Infisical over first, with the command in README.md. Do it before deleting the file: `compose-infra.yaml` needs it, and some Compose versions check env files on `down`.
+- Files that containers write into the repo show their real owner only on Linux, and an owner problem shows only to a non-root user: Docker Desktop shows every file as yours, and root can write anything. CI's `setup` job checks the generated files as the runner's non-root user.
+- Compose checks every service's `env_file` when it loads a compose file, on `run` and `up` and, on some versions, `down`. So a file that a command generates can't be required by a service in a file that command loads. That's why the client setup lives in `compose-infra.yaml`, not `compose-setup.yaml` or `compose-dev.yaml`.
+- For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go alte-listen test -run '^TestName$' ./internal/<pkg>/`. Compose still needs `.env.generated.infisical-server` for it, so on a fresh clone run `make .env.generated.infisical-server` first.
+- On Windows, run `make` from PowerShell. Git Bash rewrites the container paths in the recipes; if you must use it, prefix `MSYS_NO_PATHCONV=1`. On Linux and WSL, any shell works.
+- Dev, prod-sim and the tests share one Compose project, named after the folder. So `make test` removes a running `make dev` or prod-sim stack in the same folder, and starting dev or prod-sim replaces the other's app. A `down` without `--remove-orphans` can leave prod-sim's exited `db-migrate` behind, and the next prod-sim start then fails with `network ... not found`. Dev and the tests also share the built `alte-listen` image's tag, so after `make test`, build before any `up --no-build` of dev, as `make dev` does. Stacks from different folders collide on host ports. Check `docker ps` first.
 - Camera tests skip unless `.env` has the `TEST_*` camera variables, so a green run doesn't cover camera code.
-- A git worktree has no `.env`, because it's untracked. Copy it from the main checkout. `make dev` and `make prod-sim` also need `postgres-data/` and `postgres-infisical-data/`; copy those only while no stack is running.
+- A git worktree has no `.env` or generated files, because they're untracked. Copy `.env` from the main checkout, then run `make setup`. The worktree's Compose project is named after its folder, so it gets its own volumes and its own dev Infisical.
 
 ## Rules
 
 - Tenant-scoped routes are wrapped in `WithTenantID` (`internal/httpserver/middleware.go`), which checks that the caller can access the tenant through its Clerk org. The exception is `ROUTE_TENANTS_CREATE_ORG`: the tenant has no Clerk org yet, so `WithTenantIDForClerkOrgCreation` instead checks that the user was invited to create one. Either way, handlers get the tenant only from `GetTenantIDFromRequestContext`.
 - Tenant data is accessed only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`. They point `search_path` at the tenant's schema for that transaction.
+- `.env.example` lists every variable `.env` needs, by name only. A new variable goes in it with a blank value. Never commit a value there, not even a local default.
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.
 - The API reaches the camera SDK only through `internal/cameraproxy`, which runs `camera_proxy_worker` as a subprocess for each call. Only that worker and tests import `internal/rssdkwrapper`.
 - Never commit the SDK's files (`external/rssdkadapter/bin/`, the `RS*.h` headers). They're proprietary, and the repo is meant to be public.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.
 - The Infisical and Redis image versions in `compose-infra.yaml` and `compose-it.yaml` match prod's Coolify services. Change both files and Coolify together.
+- The Makefile runs on Windows (GNU Make 3.81, from PowerShell or Git Bash) and on Linux and WSL, including CI. So its recipes can't rely on POSIX-only tools or shell syntax such as `env -u` or `$?`.
+- `compose-infra.yaml` and `compose-it.yaml` publish their ports on 127.0.0.1 only; the app's port 3002 is the exception. Containers reach those services by name on a Docker network, as prod-sim does by running in the infra's Compose project, never through published ports or `host.docker.internal`.
 - Comments explain why the code does something a particular way: a decision, constraint or trade-off the reader couldn't infer. Don't write comments that describe what the code does.
 
 ## Keeping this file true

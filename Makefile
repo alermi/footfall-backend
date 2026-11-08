@@ -1,6 +1,7 @@
 .PHONY: \
 	copy-swig \
 	check \
+	setup \
 	dev \
 	dev-down \
 	test-long \
@@ -12,6 +13,7 @@
 	debug-test \
 	debug-down \
 	prod-sim \
+	prod-sim-up \
 	prod-sim-down
 
 copy-swig:
@@ -23,13 +25,25 @@ copy-swig:
 	docker cp go-listen-swig:/app/external/rssdkadapter/rssdkadapter_wrap.h ./external/rssdkadapter/
 	docker rm go-listen-swig
 
-dev:
+# A target that needs one of these files fails at once with what to do, instead of with a Compose error
+.env:
+	$(error .env is missing: copy .env.example to .env and fill in the Clerk values)
+
+.env.generated.infisical-client:
+	$(error .env.generated.infisical-client is missing: run make setup first)
+
+setup: .env .env.generated.infisical-server
+	docker compose -f compose-infra.yaml run --rm --build alte-setup-infisical-client
+
+dev: .env .env.generated.infisical-client
 	docker compose -f compose-dev.yaml build alte-listen
 	docker compose -f compose-dev.yaml up -d --no-build alte-listen
 	docker compose -f compose-dev.yaml logs -f alte-listen
 
+# --remove-orphans: prod-sim shares this Compose project. Its exited db-migrate would outlive the network this down
+# removes, and the next prod-sim start would fail with "network not found".
 dev-down:
-	docker compose -f compose-dev.yaml down
+	docker compose -f compose-dev.yaml down --remove-orphans
 
 check:
 	docker build --target check --progress=plain --output type=cacheonly .
@@ -37,29 +51,33 @@ check:
 test-down:
 	docker compose -f compose-it.yaml down --remove-orphans
 
+# The test targets list this before test-down: the Compose on Linux CI checks env files even on down
+.env.generated.infisical-server:
+	docker compose -f compose-setup.yaml run --rm --build alte-setup-infisical-server
+
 # gotestsum wraps `go test -json` and reprints every failure (name + output) in a
 # "=== Failed" block at the very end, so CI logs don't bury it. No -v needed:
 # verbosity comes from -json, and gotestsum decides what to print.
 # testname = one line per test; use --format pkgname for one line per package.
 GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
 
-test: test-down
+test: .env .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -p 1 ./...
 
-test-race: test-down
+test-race: .env .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
-test-long: test-down
+test-long: .env .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
-test-race-long: test-down
+test-race-long: .env .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen \
 		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
-test-coverage: test-down
+test-coverage: .env .env.generated.infisical-server test-down
 	docker compose -f compose-it.yaml run --build --rm alte-listen sh -c \
 		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
@@ -69,7 +87,7 @@ test-coverage: test-down
 
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
-debug-test: test-down
+debug-test: .env .env.generated.infisical-server test-down
 	$(DEBUG_COMPOSE) up --build alte-test-postgres alte-test-infisical -d
 	$(DEBUG_COMPOSE) run --build --rm --service-ports alte-listen \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m
@@ -77,14 +95,18 @@ debug-test: test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-PROD_SIM_COMPOSE := docker compose -p go-listen-prod-sim --env-file .env --env-file prod-sim.env -f compose-prod.yaml
+# Both files in one command, so prod-sim runs in the infra's Compose project and reaches its services by name
+PROD_SIM_COMPOSE := docker compose --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-infra.yaml -f compose-prod.yaml
 
-prod-sim:
+prod-sim: prod-sim-up
+	$(PROD_SIM_COMPOSE) logs -f alte-listen
+
+# prod-sim without following the logs, which prod-sim does until you stop it. CI starts prod-sim with this.
+prod-sim-up: .env .env.generated.infisical-client
 	docker compose -f compose-infra.yaml up -d --wait
 	$(PROD_SIM_COMPOSE) build alte-listen
 	$(PROD_SIM_COMPOSE) up -d --no-build alte-listen
-	$(PROD_SIM_COMPOSE) logs -f alte-listen
 
+# Not PROD_SIM_COMPOSE, which needs the generated client file. --remove-orphans is what stops the app here.
 prod-sim-down:
-	$(PROD_SIM_COMPOSE) down
 	docker compose -f compose-infra.yaml down --remove-orphans

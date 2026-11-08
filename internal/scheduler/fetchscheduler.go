@@ -2,8 +2,8 @@ package scheduler
 
 import (
 	"context"
-	"go-listen/internal/models"
-	"go-listen/internal/service"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
 	"log/slog"
 	"os"
 	"strings"

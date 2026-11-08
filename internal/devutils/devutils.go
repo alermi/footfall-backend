@@ -3,10 +3,10 @@ package devutils
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/config"
-	"go-listen/internal/models"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 )
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"go-listen/internal/config"
+	"github.com/alermi/footfall-backend/internal/config"
 	"time"
 )
 

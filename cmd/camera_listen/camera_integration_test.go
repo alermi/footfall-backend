@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/config"
-	"go-listen/internal/models"
-	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
 )

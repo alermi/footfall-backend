@@ -123,7 +123,7 @@ jobs:
                   make setup
                   sha256sum -c "$RUNNER_TEMP/generated.sha256"
 
-            # db-migrate reaches alte-postgres by service name, so up fails unless prod-sim really runs in the infra's project
+            # db-migrate reaches postgres by service name, so up fails unless prod-sim really runs in the infra's project
             - name: Start prod-sim and check /health
               timeout-minutes: 10
               run: |

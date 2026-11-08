@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"go-listen/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
 )
 
 // Ensures native SDK is properly torn down after all tests, preventing

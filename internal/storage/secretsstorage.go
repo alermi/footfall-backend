@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"go-listen/internal/config"
+	"github.com/alermi/footfall-backend/internal/config"
 
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"

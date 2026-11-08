@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/auth"
+	"github.com/alermi/footfall-backend/internal/auth"
 	"log/slog"
 	"net/http"
 

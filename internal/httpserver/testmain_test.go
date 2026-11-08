@@ -2,9 +2,9 @@ package httpserver
 
 import (
 	"context"
-	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/service"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"log/slog"
 	"os"
 	"testing"

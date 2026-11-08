@@ -1,5 +1,5 @@
 services:
-    alte-setup-infisical-server:
+    setup-infisical-server:
         build:
             context: .
             dockerfile: Dockerfile

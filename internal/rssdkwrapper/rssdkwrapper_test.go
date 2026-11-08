@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/config"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
 )

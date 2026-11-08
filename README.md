@@ -1,4 +1,4 @@
-# go-listen
+# footfall-backend
 
 ## Getting started
 
@@ -54,7 +54,7 @@ To use its UI, open http://localhost:8080 and log in as `admin@example.com` with
 
 To start it over, run `docker compose -f compose-infra.yaml down -v --remove-orphans`, then `make setup`. That stops the dev infra whichever target started it and deletes both dev databases, which costs nothing: dev rebuilds its own data on every start. The generated files stay. `make setup` sets up the fresh Infisical with the keys already in `.env.generated.infisical-server`, and replaces `.env.generated.infisical-client`, whose identity was in the deleted data.
 
-Start over the same way when the keys no longer match the data. That happens after deleting `.env.generated.infisical-server`: `make setup` then writes new keys, which can't read data written with the old ones. Then `make setup` and `make dev` stop with `dependency failed to start: container ...-alte-infisical-1 is unhealthy`, and Infisical's log says `Unsupported state or unable to authenticate data`.
+Start over the same way when the keys no longer match the data. That happens after deleting `.env.generated.infisical-server`: `make setup` then writes new keys, which can't read data written with the old ones. Then `make setup` and `make dev` stop with `dependency failed to start: container ...-infisical-1 is unhealthy`, and Infisical's log says `Unsupported state or unable to authenticate data`.
 
 ## Where each file runs
 
@@ -62,8 +62,8 @@ Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. 
 
 | File | Purpose | Runs on | Started by |
 |---|---|---|---|
-| `compose-prod.yaml` | The app (`alte-listen`) and its migration gate (`db-migrate`). Coolify supplies every variable it lists. | Linux VPS, via Coolify. Also developer machines and CI, for prod-sim. | Coolify, `make prod-sim` |
-| `compose-infra.yaml` | Local Postgres, Infisical, Redis and Infisical's Postgres, published on localhost only. Data is kept in the named volumes `postgres-data` and `postgres-infisical-data`, which `down` keeps and `down -v` deletes. Also `alte-setup-infisical-client`, which sets up that Infisical and only `make setup` runs. | Developer machines. Also CI. | `make setup`, `make dev`, `make prod-sim` |
+| `compose-prod.yaml` | The app (`footfall-backend`) and its migration gate (`db-migrate`). Coolify supplies every variable it lists. | Linux VPS, via Coolify. Also developer machines and CI, for prod-sim. | Coolify, `make prod-sim` |
+| `compose-infra.yaml` | Local Postgres, Infisical, Redis and Infisical's Postgres, published on localhost only. Data is kept in the named volumes `postgres-data` and `postgres-infisical-data`, which `down` keeps and `down -v` deletes. Also `setup-infisical-client`, which sets up that Infisical and only `make setup` runs. | Developer machines. Also CI. | `make setup`, `make dev`, `make prod-sim` |
 | `compose-dev.yaml` | The app with hot reload (air). Includes `compose-infra.yaml`. | Developer machines | `make dev` |
 | `compose-it.yaml` | Integration tests against throwaway Postgres and Infisical, published on localhost only. | Developer machines. Also CI. | `make test` and the other `test*` targets |
 | `compose-setup.yaml` | Writes `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. | Developer machines. Also CI. | `make setup` and the `test*` targets |

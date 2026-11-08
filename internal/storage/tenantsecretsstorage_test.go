@@ -1,8 +1,8 @@
 package storage
 
 import (
-	"go-listen/internal/config"
-	"go-listen/internal/models"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
 	"testing"
 
 	"github.com/google/uuid"

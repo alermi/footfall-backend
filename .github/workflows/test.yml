@@ -39,8 +39,6 @@ jobs:
                   TEST_PASSWORD_2=${{ secrets.TEST_PASSWORD_2 }}
                   TEST_P2P_ID_2=${{ secrets.TEST_P2P_ID_2 }}
                   TEST_PORT_2=${{ secrets.TEST_PORT_2 }}
-                  CLERK_ORG_1_ID=${{ secrets.CLERK_ORG_1_ID }}
-                  CLERK_ORG_2_ID=${{ secrets.CLERK_ORG_2_ID }}
                   ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}
                   EOF
 
@@ -98,8 +96,6 @@ jobs:
                   cat <<'EOF' > .env
                   CLERK_SECRET_KEY=ci-placeholder
                   SYSTEM_ADMIN_ORG_ID=ci-placeholder
-                  CLERK_ORG_1_ID=ci-placeholder-1
-                  CLERK_ORG_2_ID=ci-placeholder-2
                   EOF
 
             - name: Run make setup

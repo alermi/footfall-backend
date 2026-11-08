@@ -11,7 +11,7 @@ INFISICAL_API="${INFISICAL_URL%/}"
 
 # make has already checked that .env exists. Its values are checked here, after Compose has parsed it the way it does for the app.
 missing=""
-for name in CLERK_SECRET_KEY SYSTEM_ADMIN_ORG_ID CLERK_ORG_1_ID CLERK_ORG_2_ID; do
+for name in CLERK_SECRET_KEY SYSTEM_ADMIN_ORG_ID; do
   [ -n "$(printenv "$name")" ] || missing="$missing $name"
 done
 if [ -n "$missing" ]; then

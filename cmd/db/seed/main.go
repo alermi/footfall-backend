@@ -35,6 +35,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	seedConfig, err := config.LoadSeedConfig()
+	if err != nil {
+		slog.Error("Failed to load seed config", "error", err)
+		os.Exit(1)
+	}
+
 	ctx := context.Background()
 	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
 		DBConfig:                   dbConfig,
@@ -80,7 +86,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory); err != nil {
+	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, seedConfig); err != nil {
 		slog.Error("Error on seed tenants", "error", err)
 		os.Exit(1)
 	}

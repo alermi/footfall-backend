@@ -57,7 +57,11 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		t.Fatalf("Error on bootstrap test service layer: %v", err)
 	}
 
-	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory); err != nil {
+	// The mock auth service never reaches Clerk, so these only have to be distinct:
+	// idx_clerk_org_id allows one tenant per organization.
+	testConfig.ClerkOrg1ID = "org_test_1"
+	testConfig.ClerkOrg2ID = "org_test_2"
+	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testConfig.SeedConfig); err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 
@@ -65,7 +69,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error on get all tenants: %v", err)
 	}
-	// Authorize all requests as system admin for test simplicity
+	// One mock user sends the requests for both tenants, so it belongs to both organizations.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
 		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
 	}

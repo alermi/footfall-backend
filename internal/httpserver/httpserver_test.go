@@ -21,12 +21,8 @@ import (
 )
 
 func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
-	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
-	}
-	testutils.SkipIfCameraOneConfigMissing(t, testConfig)
-	testutils.SkipIfCameraTwoConfigMissing(t, testConfig)
+	fixture1 := testutils.RequireCamera(t, 1)
+	fixture2 := testutils.RequireCamera(t, 2)
 
 	ctx := context.Background()
 	authService := auth.NewMockAuthService()
@@ -57,17 +53,30 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		t.Fatalf("Error on bootstrap test service layer: %v", err)
 	}
 
-	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory); err != nil {
+	// The mock auth service never reaches Clerk, so these only have to be distinct:
+	// idx_clerk_org_id allows one tenant per organization.
+	seedConfig := config.SeedConfig{Tenants: []config.TenantSeed{
+		{ClerkOrgID: "org_test_1", Camera: fixture1},
+		{ClerkOrgID: "org_test_2", Camera: fixture2},
+	}}
+	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig); err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 
-	tenants, err := testServiceLayer.TenantManagementService.GetAllTenants(ctx)
-	if err != nil {
-		t.Fatalf("Error on get all tenants: %v", err)
+	// GetAllTenants has no defined order, so look each tenant up by its organization
+	// to keep it paired with its camera and the date range requested for it below.
+	tenants := make([]*models.Tenant, len(seedConfig.Tenants))
+	clerkOrgIDs := make([]string, len(seedConfig.Tenants))
+	for i, tenantSeed := range seedConfig.Tenants {
+		tenants[i], err = testServiceLayer.TenantManagementService.GetTenantByClerkOrgID(ctx, tenantSeed.ClerkOrgID)
+		if err != nil {
+			t.Fatalf("Error on get seeded tenant %d: %v", i+1, err)
+		}
+		clerkOrgIDs[i] = tenantSeed.ClerkOrgID
 	}
-	// Authorize all requests as system admin for test simplicity
+	// One mock user sends the requests for both tenants, so it belongs to both organizations.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{*tenants[0].ClerkOrganizationId, *tenants[1].ClerkOrganizationId}}, nil
+		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: clerkOrgIDs}, nil
 	}
 	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
 	defer server.Close()

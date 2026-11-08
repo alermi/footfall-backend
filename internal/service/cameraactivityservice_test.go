@@ -135,11 +135,11 @@ func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
 	return nil
 }
 func TestFetchingAllDetectionTypes(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
+	fixture, err := config.LoadCameraFixture(1)
 	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
+		t.Fatalf("Failed to load camera 1 config: %v", err)
 	}
-	if !testConfig.HasCameraOne() {
+	if !fixture.IsConfigured() {
 		t.Skip("skipping test because camera 1 config is missing")
 	}
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
@@ -149,15 +149,15 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, models.CameraCredentials{Username: testConfig.Username1, Password: testConfig.Password1})
+	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PId, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testCameraId := uint(1)
 	camera := models.Camera{
 		ID: testCameraId,
 		CameraConnectionConfig: models.CameraConnectionConfig{
-			P2pId:            testConfig.P2PId1,
-			Port:             testConfig.Port1,
+			P2pId:            fixture.P2PId,
+			Port:             fixture.Port,
 			OemType:          "default",
 			Protocol:         "https",
 			DdnsIdServerAddr: "",
@@ -233,11 +233,11 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 }
 
 func TestLargeDateRangeFetch(t *testing.T) {
-	testConfig, err := config.LoadTestConfig()
+	fixture, err := config.LoadCameraFixture(1)
 	if err != nil {
-		t.Fatalf("Failed to load test config: %v", err)
+		t.Fatalf("Failed to load camera 1 config: %v", err)
 	}
-	if !testConfig.HasCameraOne() {
+	if !fixture.IsConfigured() {
 		t.Skip("skipping test because camera 1 config is missing")
 	}
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
@@ -247,7 +247,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(testConfig.P2PId1, models.CameraCredentials{Username: testConfig.Username1, Password: testConfig.Password1})
+	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PId, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testDetectionType := models.DetectionTypePerson
@@ -255,8 +255,8 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	camera := models.Camera{
 		ID: testCameraId,
 		CameraConnectionConfig: models.CameraConnectionConfig{
-			P2pId:            testConfig.P2PId1,
-			Port:             testConfig.Port1,
+			P2pId:            fixture.P2PId,
+			Port:             fixture.Port,
 			OemType:          "default",
 			Protocol:         "https",
 			DdnsIdServerAddr: "",

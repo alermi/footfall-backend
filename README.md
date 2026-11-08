@@ -21,7 +21,7 @@ Other Linux distributions, and WSL2 with its own Docker Engine, should work like
 - Git and GNU Make
 - Docker Desktop, or Docker Engine on Linux, with Compose 2.20 or later and buildx
 - Read access to the camera SDK image, `ghcr.io/alermi/rssdk` (see [Camera SDK](#camera-sdk))
-- A Clerk development instance with Organizations turned on, and three organizations in it: one for system admins and two for the dev tenants
+- A Clerk development instance with Organizations turned on, and an organization in it for system admins (see [System admins](#system-admins)). Up to two more are optional, one for each dev tenant: a tenant without one is seeded unlinked, so only system admins can reach it
 
 ### Steps
 
@@ -47,6 +47,10 @@ On Windows without Docker Desktop, do the same inside a WSL2 distro, and clone a
 | `.env.generated.infisical-client` | The app's client ID and secret in the dev Infisical, and its project ID. | `make setup` | `make dev`, `make prod-sim` |
 
 All but `.env.example` are untracked, and the generated files are never edited by hand.
+
+### System admins
+
+Clerk's roles apply only inside one organization, so Clerk has no app-wide admin of its own. Instead of a flag on each user, this app reserves one organization as its admin group, the one whose ID is in `SYSTEM_ADMIN_ORG_ID`. Anyone in it, in any role, can create tenants, send the invites that set up a tenant's organization, and reach every tenant. Everyone else reaches only the tenants whose organizations they belong to.
 
 ### Dev Infisical
 

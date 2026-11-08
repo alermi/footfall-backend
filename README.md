@@ -2,10 +2,31 @@
 
 ## Getting started
 
-This works on Windows with Docker Desktop and on Linux with Docker Engine. WSL with Docker Engine should work like Linux but is untested; see [Linux and WSL](#linux-and-wsl). Apple Silicon isn't supported yet, and Intel macOS is untested. Every platform also needs GNU Make.
+### Supported
 
-1. Get access to the camera SDK image and run `docker login ghcr.io` (see [Camera SDK](#camera-sdk)). `make setup` works without it, but `make dev` needs it.
-2. Copy the env template: `cp .env.example .env` works in PowerShell, Git Bash, macOS and Linux. In cmd, use `copy .env.example .env`.
+- Windows 11 with Docker Desktop
+- Ubuntu on WSL2 with Docker Desktop's WSL integration, cloned inside the distro
+- Ubuntu with Docker Engine
+
+Other Linux distributions, and WSL2 with its own Docker Engine, should work like Ubuntu but haven't been tried; see [Linux and WSL](#linux-and-wsl).
+
+### Not supported
+
+- ARM machines, such as Apple Silicon Macs and Windows on ARM: the camera SDK is built for x86-64 only
+- Intel Macs: no one has tried one
+- A Windows checkout used from WSL through `/mnt/c`: WSL can't read the files `make setup` writes there
+
+### Prerequisites
+
+- Git and GNU Make
+- Docker Desktop, or Docker Engine on Linux, with Compose 2.20 or later and buildx
+- Read access to the camera SDK image, `ghcr.io/alermi/rssdk` (see [Camera SDK](#camera-sdk))
+- A Clerk development instance with Organizations turned on, and three organizations in it: one for system admins and two for the dev tenants
+
+### Steps
+
+1. Run `docker login ghcr.io` with a token that can read the SDK image (see [Camera SDK](#camera-sdk)). `make setup` works without it, but `make dev` needs it.
+2. Copy the env template: `cp .env.example .env` works in PowerShell, Git Bash and on Linux. In cmd, use `copy .env.example .env`.
 3. Fill in the Clerk values in `.env`. Its comments say where each one comes from.
 4. Run `make setup`. It starts the dev Infisical, sets it up and writes the app's identity to `.env.generated.infisical-client`. It leaves the dev infra running, and running it again changes nothing.
 5. Run `make dev`.

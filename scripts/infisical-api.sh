@@ -70,13 +70,13 @@ infisical_create_identity() {
 }
 
 # For a call whose refusal is an answer, such as a login or an access check. $1 is curl's output with the HTTP status
-# last, as -w '\n%{http_code}' adds it. Succeeds on a 2xx, and returns 1 on any other 4xx but 429: Infisical said no.
-# Anything else, such as a 5xx, a 429 or no answer, says nothing either way, so it fails instead of passing for a no.
+# last, as -w '\n%{http_code}' adds it. Succeeds on a 2xx. A 5xx, a timeout (408), a rate limit (429) or no answer
+# says nothing either way, so it fails instead of passing for a no. Any other 4xx returns 1: Infisical said no.
 infisical_said_yes() {
   status=$(printf '%s' "$1" | tail -n 1)
   case $status in
     2??) return 0 ;;
-    429) ;;
+    408|429) ;;
     4??) return 1 ;;
   esac
   infisical_fail "Infisical couldn't answer (HTTP $status), which is no sign the identity is wrong. Try again." \

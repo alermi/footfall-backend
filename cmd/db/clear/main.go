@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"github.com/alermi/footfall-backend/internal/camerastatus"
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/devutils"
-	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"os"
@@ -45,36 +43,9 @@ func main() {
 	}
 	defer storageLayer.Close()
 
-	serviceLayer, err := service.BootstrapServiceLayer(context.Background(), service.ServiceDependencies{
-		AuthService:                nil,
-		BaseStore:                  storageLayer.BaseStore,
-		TenantManagementRepository: storageLayer.TenantManagementRepository,
-		TenantManagementStore:      storageLayer.TenantManagementStore,
-		SecretsStorage:             storageLayer.SecretsStorage,
-		SchemaManager:              storageLayer.SchemaManager,
-		TenantRepository:           storageLayer.TenantRepository,
-		TenantStore:                storageLayer.TenantStore,
-		ActivityFetcher:            nil,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
-	})
+	err = devutils.ClearAllData(context.Background(), storageLayer)
 	if err != nil {
-		slog.Error("Error on bootstrap service", "error", err)
-		os.Exit(1)
-	}
-
-	err = devutils.RemoveAllTenantSecretFolders(storageLayer.SecretsStorage)
-	if err != nil {
-		slog.Error("Error on remove all tenant secret folders", "error", err)
-		os.Exit(1)
-	}
-	err = devutils.RemoveAllTenantSchemas(serviceLayer.TenantManagementService, storageLayer.SchemaManager)
-	if err != nil {
-		slog.Error("Error on remove all tenant schemas", "error", err)
-		os.Exit(1)
-	}
-	err = devutils.RemoveTenantManagementSchema(storageLayer.SchemaManager, storageLayer.TenantManagementStore)
-	if err != nil {
-		slog.Error("Error on remove tenant management schema", "error", err)
+		slog.Error("Error on clear all data", "error", err)
 		os.Exit(1)
 	}
 	slog.Info("Database cleared")

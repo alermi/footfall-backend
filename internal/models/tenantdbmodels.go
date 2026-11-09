@@ -36,9 +36,9 @@ type CameraCredentials struct {
 // TODO: Set character limit to strings
 type Camera struct {
 	gorm.Model       `json:"-"`
-	ID               uint            `gorm:"primaryKey" json:"id"`
-	CameraGroupingId uint            `gorm:"column:camera_grouping_id;not null" json:"camera_grouping_id"`
-	CameraGrouping   *CameraGrouping `gorm:"not null"`
+	ID               uint             `gorm:"primaryKey" json:"id"`
+	CameraGroupingId *uint            `gorm:"column:camera_grouping_id" json:"camera_grouping_id"`
+	CameraGroupings  []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings"`
 	CameraConnectionConfig
 }
 
@@ -61,12 +61,14 @@ func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
 }
 
 const (
-	ColCameraDailyCrossCountCameraId      = "camera_id"
-	ColCameraDailyCrossCountDate          = "date"
-	ColCameraDailyCrossCountCrossType     = "cross_type"
-	ColCameraDailyCrossCountDetectionType = "detection_type"
-	ColCameraDailyCrossCountHourlyData    = "hourly_data"
-	ColCameraDailyCrossCountIsFinalized   = "is_finalized"
+	ColCameraCameraGroupingCameraId         = "camera_id"
+	ColCameraCameraGroupingCameraGroupingId = "camera_grouping_id"
+	ColCameraDailyCrossCountCameraId        = "camera_id"
+	ColCameraDailyCrossCountDate            = "date"
+	ColCameraDailyCrossCountCrossType       = "cross_type"
+	ColCameraDailyCrossCountDetectionType   = "detection_type"
+	ColCameraDailyCrossCountHourlyData      = "hourly_data"
+	ColCameraDailyCrossCountIsFinalized     = "is_finalized"
 )
 
 // No soft delete on this table because it complicates the upsert operation
@@ -92,7 +94,12 @@ type CameraGrouping struct {
 	gorm.Model `json:"-"`
 	ID         uint     `gorm:"primaryKey" json:"id"`
 	Name       string   `gorm:"not null" json:"name"`
-	Cameras    []Camera `json:"cameras"`
+	Cameras    []Camera `gorm:"many2many:camera_camera_grouping;" json:"cameras"`
+}
+
+type CameraCameraGrouping struct {
+	CameraID         uint `gorm:"primaryKey;column:camera_id"`
+	CameraGroupingID uint `gorm:"primaryKey;column:camera_grouping_id"`
 }
 
 func (c *CameraGrouping) BeforeCreate(tx *gorm.DB) (err error) {

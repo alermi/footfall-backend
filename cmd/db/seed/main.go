@@ -86,7 +86,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, seedConfig); err != nil {
+	if _, err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, seedConfig); err != nil {
 		slog.Error("Error on seed tenants", "error", err)
 		os.Exit(1)
 	}

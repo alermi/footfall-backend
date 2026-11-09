@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
@@ -61,41 +62,31 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		{ClerkOrgID: "org_test_1", Camera: fixture1},
 		{ClerkOrgID: "org_test_2", Camera: fixture2},
 	}}
-	if err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig); err != nil {
+	seeded, err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig)
+	if err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 
-	// GetAllTenants has no defined order, so look each tenant up by its organization
-	// to keep it paired with its camera and the date range requested for it below.
-	tenants := make([]*models.Tenant, len(seedConfig.Tenants))
-	clerkOrgIDs := make([]string, len(seedConfig.Tenants))
-	for i, tenantSeed := range seedConfig.Tenants {
-		tenants[i], err = testServiceLayer.TenantManagementService.GetTenantByClerkOrgID(ctx, tenantSeed.ClerkOrgID)
-		if err != nil {
-			t.Fatalf("Error on get seeded tenant %d: %v", i+1, err)
-		}
-		clerkOrgIDs[i] = tenantSeed.ClerkOrgID
-	}
 	// One mock user sends the requests for both tenants, so it belongs to both organizations.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: clerkOrgIDs}, nil
+		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{seedConfig.Tenants[0].ClerkOrgID, seedConfig.Tenants[1].ClerkOrgID}}, nil
 	}
 	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
 	defer server.Close()
 
 	det := string(models.DetectionTypePerson)
 	requestBody1 := fmt.Sprintf(`{
-		"camera_id": 1,
+		"camera_id": %d,
 		"start_date": "2025-01-01",
 		"end_date": "2025-02-01",
 		"detection_type": "%s"
-	}`, det)
+	}`, seeded[0].Camera.ID, det)
 	requestBody2 := fmt.Sprintf(`{
-		"camera_id": 1,
+		"camera_id": %d,
 		"start_date": "2025-02-01",
 		"end_date": "2025-03-01",
 		"detection_type": "%s"
-	}`, det)
+	}`, seeded[1].Camera.ID, det)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -104,7 +95,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send first request
 	go func() {
 		defer wg.Done()
-		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody1, tenants[0].ID)
+		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody1, seeded[0].Tenant.ID)
 		if e != nil {
 			err1 = e
 			return
@@ -115,7 +106,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send second request
 	go func() {
 		defer wg.Done()
-		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody2, tenants[1].ID)
+		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody2, seeded[1].Tenant.ID)
 		if e != nil {
 			err2 = e
 			return
@@ -136,7 +127,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 1 (2025-01-01 inclusive to 2025-02-01 exclusive)
 	{
-		tenantID := tenants[0].ID
+		tenantID := seeded[0].Tenant.ID
 		cameraActivityService, err := testServiceLayer.CameraActivityServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 1 service error: %v", err)
@@ -144,7 +135,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-01-01")
 		endDate, _ := civil.ParseDate("2025-02-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, 1, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[0].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 1 range query error (%s): %v", crossType, err)
 			}
@@ -161,7 +152,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 2 (2025-02-01 inclusive to 2025-03-01 exclusive)
 	{
-		tenantID := tenants[1].ID
+		tenantID := seeded[1].Tenant.ID
 		cameraActivityService, err := testServiceLayer.CameraActivityServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 2 connection error: %v", err)
@@ -170,7 +161,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-02-01")
 		endDate, _ := civil.ParseDate("2025-03-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, 1, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[1].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 2 range query error (%s): %v", crossType, err)
 			}
@@ -189,40 +180,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 // //TODO: Add test for fetching from the same camera at the same time
 
 func TestRequestBodyLimit(t *testing.T) {
-	ctx := context.Background()
-	authService := auth.NewMockAuthService()
-	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{IsSystemAdmin: true}, nil
-	}
-
-	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
-	if err != nil {
-		t.Fatalf("Error on bootstrap test storage layer: %v", err)
-	}
-	defer testStorageLayer.Close()
-
-	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
-		AuthService:                authService,
-		BaseStore:                  testStorageLayer.BaseStore,
-		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
-		TenantManagementStore:      testStorageLayer.TenantManagementStore,
-		SecretsStorage:             testStorageLayer.SecretsStorage,
-		SchemaManager:              testStorageLayer.SchemaManager,
-		TenantRepository:           testStorageLayer.TenantRepository,
-		TenantStore:                testStorageLayer.TenantStore,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
-	})
-	if err != nil {
-		t.Fatalf("Error on bootstrap test service layer: %v", err)
-	}
-
-	tenant, err := testServiceLayer.TenantManagementService.CreateTenant(ctx, "Body limit tenant")
-	if err != nil {
-		t.Fatalf("Error on create tenant: %v", err)
-	}
-
-	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
-	defer server.Close()
+	tenantServer := newTenantTestServer(t)
 
 	// The name column is unbounded text, so an oversized name that got past the limit would be stored.
 	oversizedBody := `{"name": "` + strings.Repeat("a", maxRequestBodyBytes) + `"}`
@@ -241,16 +199,16 @@ func TestRequestBodyLimit(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req, err := http.NewRequest(http.MethodPost, server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
+			req, err := http.NewRequest(http.MethodPost, tenantServer.server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
 			if err != nil {
 				t.Fatalf("Failed to build request: %v", err)
 			}
-			req.Header.Set(constants.TENANT_ID_HEADER, tenant.ID.String())
+			req.Header.Set(constants.TENANT_ID_HEADER, tenantServer.tenantID.String())
 			if tc.chunked {
 				// An unknown length makes the client send the body chunked, with no Content-Length to check.
 				req.ContentLength = -1
 			}
-			resp, err := server.Client().Do(req)
+			resp, err := tenantServer.server.Client().Do(req)
 			if err != nil {
 				t.Fatalf("Failed to send request: %v", err)
 			}
@@ -261,13 +219,13 @@ func TestRequestBodyLimit(t *testing.T) {
 		})
 	}
 
-	tenantService, err := testServiceLayer.TenantServiceFactory.ForTenant(tenant.ID)
-	if err != nil {
-		t.Fatalf("Error on get tenant service: %v", err)
+	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERA_GROUPINGS, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERA_GROUPINGS, status, body)
 	}
-	groupings, err := tenantService.GetAllCameraGroups(ctx)
-	if err != nil {
-		t.Fatalf("Error on get camera groupings: %v", err)
+	var groupings []cameraGroupingJSON
+	if err := json.Unmarshal(body, &groupings); err != nil {
+		t.Fatalf("Failed to decode the groupings %s: %v", body, err)
 	}
 	if len(groupings) != 1 || groupings[0].Name != "Building 1" {
 		t.Fatalf("Expected only the valid request to create a grouping, found %d groupings", len(groupings))

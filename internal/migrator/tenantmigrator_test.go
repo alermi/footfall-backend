@@ -5,34 +5,13 @@ import (
 	"errors"
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
 )
-
-func newTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	dbConfig, err := config.LoadDatabaseConfig()
-	if err != nil {
-		t.Fatalf("Failed to load the database config: %v", err)
-	}
-	db, err := storage.OpenPostgres(dbConfig.DSN)
-	if err != nil {
-		t.Fatalf("Failed to open a database connection: %v", err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("Failed to get the underlying database connection: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := sqlDB.Close(); err != nil {
-			t.Errorf("Failed to close the database connection: %v", err)
-		}
-	})
-	return db
-}
 
 func tableExistsInSchema(t *testing.T, db *gorm.DB, schemaName string, tableName string) bool {
 	t.Helper()
@@ -58,15 +37,16 @@ func tablesInSchema(t *testing.T, db *gorm.DB, schemaName string) []string {
 	return tables
 }
 
-// TestMigrateTenantSchemaAppliesToTenantSchemaOnly is the only test that exercises the real goose
-// wiring end to end. Everywhere else the migrator is mocked, so without this nothing would catch a
-// broken search_path pin in OpenScopedDBToTenant: migrations would silently land in "public", every
-// tenant would share tables, and the whole point of a schema per tenant would be lost.
+// TestMigrateTenantSchemaAppliesToTenantSchemaOnly checks that migrating a tenant adds no tables to
+// "public". A migration that names public explicitly would put one table there for every tenant to
+// share instead of one per tenant, and other tests would at best fail indirectly. A broken
+// search_path pin in OpenScopedDBToSchema is caught here too, but it also leaves the tenant schema
+// empty, which fails other tests anyway.
 func TestMigrateTenantSchemaAppliesToTenantSchemaOnly(t *testing.T) {
 	ctx := context.Background()
-	db := newTestDB(t)
+	baseDB := testutils.NewTestBaseDB(t)
+	db := baseDB.DB
 
-	baseDB := storage.BaseDB{DB: db}
 	appConfig := config.LoadAppConfig()
 
 	schemaManager, err := storage.NewSchemaManager(baseDB, appConfig.DevMode)

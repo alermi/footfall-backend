@@ -2,10 +2,10 @@ package httpserver
 
 import (
 	"context"
-	"go-listen/internal/devutils"
-	"go-listen/internal/rssdkwrapper"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/devutils"
+	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"os"
 	"testing"

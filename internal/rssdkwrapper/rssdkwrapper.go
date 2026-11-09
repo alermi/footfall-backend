@@ -3,9 +3,9 @@ package rssdkwrapper
 import (
 	"context"
 	"errors"
-	"go-listen/external/rssdkadapter"
-	"go-listen/internal/cameraclient"
-	"go-listen/internal/constants"
+	"github.com/alermi/footfall-backend/external/rssdkadapter"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/constants"
 	"log/slog"
 	"runtime/debug"
 	"sync"

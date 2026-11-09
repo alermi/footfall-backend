@@ -1,7 +1,7 @@
 package testutils
 
 import (
-	"go-listen/internal/constants"
+	"github.com/alermi/footfall-backend/internal/constants"
 	"net/http"
 	"net/http/httptest"
 	"strings"

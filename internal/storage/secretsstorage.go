@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"go-listen/internal/config"
+	"github.com/alermi/footfall-backend/internal/config"
 
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
@@ -39,14 +39,10 @@ func connectVault(ctx context.Context, cfg config.InfisicalConfig) (infisical.In
 		SiteUrl: cfg.Url,
 	})
 
-	if cfg.UseTokenAuth() {
-		client.Auth().SetAccessToken(cfg.AccessToken)
-	} else {
-		_, err := client.Auth().UniversalAuthLogin(cfg.MachineClientId, cfg.MachineClientSecret)
-		if err != nil {
-			slog.Error("Authentication failed", "error", err)
-			return nil, err
-		}
+	_, err := client.Auth().UniversalAuthLogin(cfg.MachineClientId, cfg.MachineClientSecret)
+	if err != nil {
+		slog.Error("Authentication failed", "error", err)
+		return nil, err
 	}
 
 	return client, nil

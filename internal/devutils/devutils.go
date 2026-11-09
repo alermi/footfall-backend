@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go-listen/internal/camerastatus"
-	"go-listen/internal/config"
-	"go-listen/internal/models"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 
 	"github.com/google/uuid"
@@ -24,103 +24,74 @@ type SeededTenant struct {
 	CameraID   *uint
 }
 
-// SeedTenants returns Tenant 1 and then Tenant 2, so callers can tell them apart without relying on
-// the order the database lists tenants in.
-func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) ([]SeededTenant, error) {
+// SeedTenants returns the tenants in seedConfig's order, so callers can tell them apart without
+// relying on the order the database lists tenants in.
+func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, seedConfig config.SeedConfig) ([]SeededTenant, error) {
 	if !config.LoadAppConfig().DevMode {
 		return nil, errNotDevMode
 	}
 	slog.Info("Seeding database...")
 
-	testConfig, err := config.LoadTestConfig()
+	seeded := make([]SeededTenant, 0, len(seedConfig.Tenants))
+	for i, tenantSeed := range seedConfig.Tenants {
+		tenant, err := seedTenant(ctx, tenantManagementService, tenantServiceFactory, i+1, tenantSeed)
+		if err != nil {
+			return nil, err
+		}
+		seeded = append(seeded, tenant)
+	}
+	return seeded, nil
+}
+
+func seedTenant(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, number int, tenantSeed config.TenantSeed) (SeededTenant, error) {
+	tenant, err := tenantManagementService.CreateTenant(ctx, fmt.Sprintf("Tenant %d", number))
 	if err != nil {
-		return nil, fmt.Errorf("failed to load test config: %v", err)
+		return SeededTenant{}, fmt.Errorf("error creating tenant %d: %v", number, err)
 	}
 
-	tenant1, err := tenantManagementService.CreateTenant(ctx, "Tenant 1")
-
-	if err != nil {
-		return nil, fmt.Errorf("error creating tenant 1: %v", err)
+	// An unlinked tenant is the state POST /tenants leaves behind, and system admins can
+	// still use it, so a missing organization doesn't stop the rest of the seed.
+	if tenantSeed.ClerkOrgID != "" {
+		if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, tenantSeed.ClerkOrgID); err != nil {
+			return SeededTenant{}, fmt.Errorf("error associating tenant %d with Clerk organization: %v", number, err)
+		}
+	} else {
+		slog.Warn(fmt.Sprintf("Leaving tenant %[1]d unlinked: CLERK_ORG_%[1]d_ID not set", number))
 	}
 
-	tenant2, err := tenantManagementService.CreateTenant(ctx, "Tenant 2")
-	if err != nil {
-		return nil, fmt.Errorf("error creating tenant 2: %v", err)
-	}
+	seeded := SeededTenant{ID: tenant.ID, ClerkOrgID: tenantSeed.ClerkOrgID}
 
-	tenantId1 := tenant1.ID
-	tenantId2 := tenant2.ID
-
-	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId1, testConfig.ClerkOrg1ID); err != nil {
-		return nil, fmt.Errorf("error associating tenant 1 with Clerk organization: %v", err)
-	}
-	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenantId2, testConfig.ClerkOrg2ID); err != nil {
-		return nil, fmt.Errorf("error associating tenant 2 with Clerk organization: %v", err)
-	}
-	seeded := []SeededTenant{
-		{ID: tenantId1, ClerkOrgID: testConfig.ClerkOrg1ID},
-		{ID: tenantId2, ClerkOrgID: testConfig.ClerkOrg2ID},
-	}
-
-	tenant1Service, err := tenantServiceFactory.ForTenant(tenantId1)
+	tenantService, err := tenantServiceFactory.ForTenant(tenant.ID)
 	if err != nil {
-		return nil, fmt.Errorf("error on get tenant 1 service: %v", err)
+		return SeededTenant{}, fmt.Errorf("error on get tenant %d service: %v", number, err)
 	}
-	tenant2Service, err := tenantServiceFactory.ForTenant(tenantId2)
+	grouping, err := tenantService.CreateCameraGrouping(ctx, fmt.Sprintf("Org %d Building 1", number))
 	if err != nil {
-		return nil, fmt.Errorf("error on get tenant 2 service: %v", err)
-	}
-	org1Grouping1, err := tenant1Service.CreateCameraGrouping(ctx, "Org 1 Building 1")
-	if err != nil {
-		return nil, fmt.Errorf("error on create camera grouping for tenant 1: %v", err)
-	}
-	org2Grouping1, err := tenant2Service.CreateCameraGrouping(ctx, "Org 2 Building 1")
-	if err != nil {
-		return nil, fmt.Errorf("error on create camera grouping for tenant 2: %v", err)
+		return SeededTenant{}, fmt.Errorf("error on create camera grouping for tenant %d: %v", number, err)
 	}
 
 	// Cameras are optional dev fixtures. Seed whichever ones the developer has
 	// configured and leave the tenant camera-less otherwise, so bootstrap still
 	// succeeds with zero, one or two cameras available.
-	if testConfig.HasCameraOne() {
-		camera, err := tenant1Service.CreateCamera(ctx, models.CameraCredentials{
-			Username: testConfig.Username1,
-			Password: testConfig.Password1,
-		}, models.CameraConnectionConfig{
-			P2pId:            testConfig.P2PId1,
-			Port:             testConfig.Port1,
-			DdnsIdServerAddr: "",
-			P2pType:          "tutk",
-			OemType:          "default",
-			Protocol:         "https",
-		}, []uint{org1Grouping1.ID})
-		if err != nil {
-			return nil, fmt.Errorf("error on create camera for tenant 1: %v", err)
-		}
-		seeded[0].CameraID = &camera.ID
-	} else {
-		slog.Warn("Skipping camera seed for tenant 1: TEST_P2P_ID_1, TEST_USERNAME_1, TEST_PASSWORD_1, TEST_PORT_1 not set")
+	if !tenantSeed.Camera.IsConfigured() {
+		slog.Warn(fmt.Sprintf("Skipping camera seed for tenant %[1]d: TEST_P2P_ID_%[1]d, TEST_USERNAME_%[1]d, TEST_PASSWORD_%[1]d, TEST_PORT_%[1]d not set", number))
+		return seeded, nil
 	}
-
-	if testConfig.HasCameraTwo() {
-		camera, err := tenant2Service.CreateCamera(ctx, models.CameraCredentials{
-			Username: testConfig.Username2,
-			Password: testConfig.Password2,
-		}, models.CameraConnectionConfig{
-			P2pId:            testConfig.P2PId2,
-			Port:             testConfig.Port2,
-			DdnsIdServerAddr: "",
-			P2pType:          "tutk",
-			OemType:          "default",
-			Protocol:         "https",
-		}, []uint{org2Grouping1.ID})
-		if err != nil {
-			return nil, fmt.Errorf("error on create camera for tenant 2: %v", err)
-		}
-		seeded[1].CameraID = &camera.ID
-	} else {
-		slog.Warn("Skipping camera seed for tenant 2: TEST_P2P_ID_2, TEST_USERNAME_2, TEST_PASSWORD_2, TEST_PORT_2 not set")
+	camera, err := tenantService.CreateCamera(ctx, models.CameraCredentials{
+		Username: tenantSeed.Camera.Username,
+		Password: tenantSeed.Camera.Password,
+	}, models.CameraConnectionConfig{
+		P2pId:            tenantSeed.Camera.P2PId,
+		Port:             tenantSeed.Camera.Port,
+		DdnsIdServerAddr: "",
+		P2pType:          "tutk",
+		OemType:          "default",
+		Protocol:         "https",
+	}, []uint{grouping.ID})
+	if err != nil {
+		return SeededTenant{}, fmt.Errorf("error on create camera for tenant %d: %v", number, err)
 	}
+	seeded.CameraID = &camera.ID
 	return seeded, nil
 }
 

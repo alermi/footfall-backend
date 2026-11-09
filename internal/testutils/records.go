@@ -3,8 +3,8 @@ package testutils
 import (
 	"context"
 	"fmt"
-	"go-listen/internal/models"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"testing"
 
 	"github.com/google/uuid"

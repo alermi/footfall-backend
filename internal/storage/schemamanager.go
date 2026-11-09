@@ -2,7 +2,7 @@ package storage
 
 import (
 	"fmt"
-	"go-listen/internal/constants"
+	"github.com/alermi/footfall-backend/internal/constants"
 	"log/slog"
 	"strings"
 

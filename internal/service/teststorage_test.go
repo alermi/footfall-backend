@@ -2,10 +2,10 @@ package service
 
 import (
 	"context"
-	"go-listen/internal/config"
-	"go-listen/internal/constants"
-	"go-listen/internal/storage"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 
 	"github.com/google/uuid"

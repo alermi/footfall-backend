@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"go-listen/internal/auth"
-	"go-listen/internal/camerastatus"
-	"go-listen/internal/config"
-	"go-listen/internal/devutils"
-	"go-listen/internal/service"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/devutils"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"os"
 )
@@ -32,6 +32,12 @@ func main() {
 	dbConfig, err := config.LoadDatabaseConfig()
 	if err != nil {
 		slog.Error("Failed to load database config", "error", err)
+		os.Exit(1)
+	}
+
+	seedConfig, err := config.LoadSeedConfig()
+	if err != nil {
+		slog.Error("Failed to load seed config", "error", err)
 		os.Exit(1)
 	}
 
@@ -80,7 +86,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if _, err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory); err != nil {
+	if _, err := devutils.SeedTenants(ctx, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, seedConfig); err != nil {
 		slog.Error("Error on seed tenants", "error", err)
 		os.Exit(1)
 	}

@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1.6
+# The RaySharp SDK is proprietary, so its libraries and headers come from a private image instead of the repo
+FROM ghcr.io/alermi/rssdk:1 AS rssdk
+
 FROM golang:1.25.14-bookworm AS base
 
 RUN apt-get update && \
@@ -11,6 +14,7 @@ WORKDIR /app
 
 # Copy only the SDK first to maximize cache for SWIG step
 COPY external/rssdkadapter/ external/rssdkadapter/
+COPY --from=rssdk / external/rssdkadapter/
 
 RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdkadapter/bin/libjson-c.so.5
 
@@ -95,6 +99,17 @@ RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
 # ----------------------------
 FROM test AS debug
 COPY --from=debug-tools /go/bin/dlv /go/bin/dlv
+
+# ----------------------------
+# Setup target (generates local env files, no SDK)
+# ----------------------------
+FROM debian:bookworm-slim AS setup
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl jq && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY scripts/ scripts/
+RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 
 # ----------------------------
 # Runtime target (binaries + SDK libraries)

@@ -2,7 +2,8 @@ package devutils
 
 import (
 	"errors"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestClearAllDataRefusesOutsideDevMode(t *testing.T) {
 
 func TestSeedTenantsRefusesOutsideDevMode(t *testing.T) {
 	t.Setenv("DEV_MODE", "false")
-	if _, err := SeedTenants(t.Context(), nil, nil); !errors.Is(err, errNotDevMode) {
+	if _, err := SeedTenants(t.Context(), nil, nil, config.SeedConfig{}); !errors.Is(err, errNotDevMode) {
 		t.Errorf("Expected errNotDevMode, got: %v", err)
 	}
 }

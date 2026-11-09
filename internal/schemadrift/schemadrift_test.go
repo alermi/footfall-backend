@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"go-listen/internal/config"
-	"go-listen/internal/migrator"
-	"go-listen/internal/storage"
-	"go-listen/internal/testutils"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/migrator"
+	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 
 	"github.com/google/uuid"
 )

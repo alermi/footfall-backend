@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"go-listen/internal/config"
-	"go-listen/internal/devutils"
-	"go-listen/internal/storage"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/devutils"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"os"
 )

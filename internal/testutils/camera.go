@@ -1,20 +1,18 @@
 package testutils
 
 import (
-	"go-listen/internal/config"
+	"github.com/alermi/footfall-backend/internal/config"
 	"testing"
 )
 
-func SkipIfCameraOneConfigMissing(t *testing.T, testConfig config.TestConfig) {
+func RequireCamera(t *testing.T, number int) config.CameraFixture {
 	t.Helper()
-	if !testConfig.HasCameraOne() {
-		t.Skip("skipping test because camera 1 config is missing")
+	fixture, err := config.LoadCameraFixture(number)
+	if err != nil {
+		t.Fatalf("Failed to load camera %d config: %v", number, err)
 	}
-}
-
-func SkipIfCameraTwoConfigMissing(t *testing.T, testConfig config.TestConfig) {
-	t.Helper()
-	if !testConfig.HasCameraTwo() {
-		t.Skip("skipping test because camera 2 config is missing")
+	if !fixture.IsConfigured() {
+		t.Skipf("skipping test because camera %d config is missing", number)
 	}
+	return fixture
 }

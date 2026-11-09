@@ -1,6 +1,6 @@
 # Debug overlay for compose-it.yaml - adds Delve debugger support
 services:
-    alte-listen:
+    footfall-backend:
         build:
             target: debug
         ports:

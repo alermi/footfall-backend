@@ -3,7 +3,7 @@ package storage
 import (
 	"errors"
 	"fmt"
-	"go-listen/internal/models"
+	"github.com/alermi/footfall-backend/internal/models"
 
 	"cloud.google.com/go/civil"
 	"gorm.io/gorm"

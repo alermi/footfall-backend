@@ -61,14 +61,14 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		{ClerkOrgID: "org_test_1", Camera: fixture1},
 		{ClerkOrgID: "org_test_2", Camera: fixture2},
 	}}
-	tenants, err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig)
+	seeded, err := devutils.SeedTenants(ctx, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, seedConfig)
 	if err != nil {
 		t.Fatalf("Error on seed tenants: %v", err)
 	}
 
-	// The caller belongs to both tenants' orgs, so one auth setup covers the requests to each.
+	// One mock user sends the requests for both tenants, so it belongs to both organizations.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{tenants[0].ClerkOrgID, tenants[1].ClerkOrgID}}, nil
+		return &auth.UserAuthInformation{ClerkUserID: "", IsSystemAdmin: false, ClerkOrganizationIDs: []string{seedConfig.Tenants[0].ClerkOrgID, seedConfig.Tenants[1].ClerkOrgID}}, nil
 	}
 	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
 	defer server.Close()
@@ -79,13 +79,13 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		"start_date": "2025-01-01",
 		"end_date": "2025-02-01",
 		"detection_type": "%s"
-	}`, *tenants[0].CameraID, det)
+	}`, seeded[0].Camera.ID, det)
 	requestBody2 := fmt.Sprintf(`{
 		"camera_id": %d,
 		"start_date": "2025-02-01",
 		"end_date": "2025-03-01",
 		"detection_type": "%s"
-	}`, *tenants[1].CameraID, det)
+	}`, seeded[1].Camera.ID, det)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -94,7 +94,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send first request
 	go func() {
 		defer wg.Done()
-		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody1, tenants[0].ID)
+		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody1, seeded[0].Tenant.ID)
 		if e != nil {
 			err1 = e
 			return
@@ -105,7 +105,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send second request
 	go func() {
 		defer wg.Done()
-		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody2, tenants[1].ID)
+		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody2, seeded[1].Tenant.ID)
 		if e != nil {
 			err2 = e
 			return
@@ -126,7 +126,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 1 (2025-01-01 inclusive to 2025-02-01 exclusive)
 	{
-		tenantID := tenants[0].ID
+		tenantID := seeded[0].Tenant.ID
 		cameraActivityService, err := testServiceLayer.CameraActivityServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 1 service error: %v", err)
@@ -134,7 +134,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-01-01")
 		endDate, _ := civil.ParseDate("2025-02-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, *tenants[0].CameraID, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[0].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 1 range query error (%s): %v", crossType, err)
 			}
@@ -151,7 +151,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	// Verify dates stored for tenant 2 (2025-02-01 inclusive to 2025-03-01 exclusive)
 	{
-		tenantID := tenants[1].ID
+		tenantID := seeded[1].Tenant.ID
 		cameraActivityService, err := testServiceLayer.CameraActivityServiceFactory.ForTenant(tenantID)
 		if err != nil {
 			t.Fatalf("tenant 2 connection error: %v", err)
@@ -160,7 +160,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-02-01")
 		endDate, _ := civil.ParseDate("2025-03-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, *tenants[1].CameraID, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[1].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 2 range query error (%s): %v", crossType, err)
 			}

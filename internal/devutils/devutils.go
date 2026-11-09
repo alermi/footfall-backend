@@ -10,64 +10,61 @@ import (
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
-
-	"github.com/google/uuid"
 )
 
 var errNotDevMode = errors.New("not in dev mode")
 
-// SeededTenant is one tenant SeedTenants created. CameraID is nil when the developer has no camera
-// configured for that tenant.
+// SeededTenant is what SeedTenants created for one seedConfig entry. Camera is nil when that entry
+// has no camera configured.
 type SeededTenant struct {
-	ID         uuid.UUID
-	ClerkOrgID string
-	CameraID   *uint
+	Tenant *models.Tenant
+	Camera *models.Camera
 }
 
 // SeedTenants returns the tenants in seedConfig's order, so callers can tell them apart without
 // relying on the order the database lists tenants in.
-func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, seedConfig config.SeedConfig) ([]SeededTenant, error) {
+func SeedTenants(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, seedConfig config.SeedConfig) ([]*SeededTenant, error) {
 	if !config.LoadAppConfig().DevMode {
 		return nil, errNotDevMode
 	}
 	slog.Info("Seeding database...")
 
-	seeded := make([]SeededTenant, 0, len(seedConfig.Tenants))
+	seededTenants := make([]*SeededTenant, 0, len(seedConfig.Tenants))
 	for i, tenantSeed := range seedConfig.Tenants {
-		tenant, err := seedTenant(ctx, tenantManagementService, tenantServiceFactory, i+1, tenantSeed)
+		seededTenant, err := seedTenant(ctx, tenantManagementService, tenantServiceFactory, i+1, tenantSeed)
 		if err != nil {
 			return nil, err
 		}
-		seeded = append(seeded, tenant)
+		seededTenants = append(seededTenants, seededTenant)
 	}
-	return seeded, nil
+	return seededTenants, nil
 }
 
-func seedTenant(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, number int, tenantSeed config.TenantSeed) (SeededTenant, error) {
+func seedTenant(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, number int, tenantSeed config.TenantSeed) (*SeededTenant, error) {
 	tenant, err := tenantManagementService.CreateTenant(ctx, fmt.Sprintf("Tenant %d", number))
 	if err != nil {
-		return SeededTenant{}, fmt.Errorf("error creating tenant %d: %v", number, err)
+		return nil, fmt.Errorf("error creating tenant %d: %v", number, err)
 	}
 
 	// An unlinked tenant is the state POST /tenants leaves behind, and system admins can
 	// still use it, so a missing organization doesn't stop the rest of the seed.
 	if tenantSeed.ClerkOrgID != "" {
 		if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, tenantSeed.ClerkOrgID); err != nil {
-			return SeededTenant{}, fmt.Errorf("error associating tenant %d with Clerk organization: %v", number, err)
+			return nil, fmt.Errorf("error associating tenant %d with Clerk organization: %v", number, err)
 		}
+		// AssociateTenantWithClerkOrg doesn't update this record, and the caller gets it back.
+		tenant.ClerkOrganizationId = &tenantSeed.ClerkOrgID
 	} else {
 		slog.Warn(fmt.Sprintf("Leaving tenant %[1]d unlinked: CLERK_ORG_%[1]d_ID not set", number))
 	}
 
-	seeded := SeededTenant{ID: tenant.ID, ClerkOrgID: tenantSeed.ClerkOrgID}
-
 	tenantService, err := tenantServiceFactory.ForTenant(tenant.ID)
 	if err != nil {
-		return SeededTenant{}, fmt.Errorf("error on get tenant %d service: %v", number, err)
+		return nil, fmt.Errorf("error on get tenant %d service: %v", number, err)
 	}
 	grouping, err := tenantService.CreateCameraGrouping(ctx, fmt.Sprintf("Org %d Building 1", number))
 	if err != nil {
-		return SeededTenant{}, fmt.Errorf("error on create camera grouping for tenant %d: %v", number, err)
+		return nil, fmt.Errorf("error on create camera grouping for tenant %d: %v", number, err)
 	}
 
 	// Cameras are optional dev fixtures. Seed whichever ones the developer has
@@ -75,7 +72,7 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 	// succeeds with zero, one or two cameras available.
 	if !tenantSeed.Camera.IsConfigured() {
 		slog.Warn(fmt.Sprintf("Skipping camera seed for tenant %[1]d: TEST_P2P_ID_%[1]d, TEST_USERNAME_%[1]d, TEST_PASSWORD_%[1]d, TEST_PORT_%[1]d not set", number))
-		return seeded, nil
+		return &SeededTenant{Tenant: tenant}, nil
 	}
 	camera, err := tenantService.CreateCamera(ctx, models.CameraCredentials{
 		Username: tenantSeed.Camera.Username,
@@ -89,10 +86,9 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 		Protocol:         "https",
 	}, []uint{grouping.ID})
 	if err != nil {
-		return SeededTenant{}, fmt.Errorf("error on create camera for tenant %d: %v", number, err)
+		return nil, fmt.Errorf("error on create camera for tenant %d: %v", number, err)
 	}
-	seeded.CameraID = &camera.ID
-	return seeded, nil
+	return &SeededTenant{Tenant: tenant, Camera: camera}, nil
 }
 
 // ClearAllData deletes every tenant's secrets folder and schema, then the tenant management schema.

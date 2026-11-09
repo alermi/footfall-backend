@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
@@ -179,40 +180,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 // //TODO: Add test for fetching from the same camera at the same time
 
 func TestRequestBodyLimit(t *testing.T) {
-	ctx := context.Background()
-	authService := auth.NewMockAuthService()
-	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
-		return &auth.UserAuthInformation{IsSystemAdmin: true}, nil
-	}
-
-	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
-	if err != nil {
-		t.Fatalf("Error on bootstrap test storage layer: %v", err)
-	}
-	defer testStorageLayer.Close()
-
-	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
-		AuthService:                authService,
-		BaseStore:                  testStorageLayer.BaseStore,
-		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
-		TenantManagementStore:      testStorageLayer.TenantManagementStore,
-		SecretsStorage:             testStorageLayer.SecretsStorage,
-		SchemaManager:              testStorageLayer.SchemaManager,
-		TenantRepository:           testStorageLayer.TenantRepository,
-		TenantStore:                testStorageLayer.TenantStore,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
-	})
-	if err != nil {
-		t.Fatalf("Error on bootstrap test service layer: %v", err)
-	}
-
-	tenant, err := testServiceLayer.TenantManagementService.CreateTenant(ctx, "Body limit tenant")
-	if err != nil {
-		t.Fatalf("Error on create tenant: %v", err)
-	}
-
-	server := httptest.NewServer(NewServer(authService, testServiceLayer.TenantManagementService, testServiceLayer.TenantServiceFactory, testServiceLayer.CameraActivityServiceFactory, []string{}))
-	defer server.Close()
+	tenantServer := newTenantTestServer(t)
 
 	// The name column is unbounded text, so an oversized name that got past the limit would be stored.
 	oversizedBody := `{"name": "` + strings.Repeat("a", maxRequestBodyBytes) + `"}`
@@ -231,16 +199,16 @@ func TestRequestBodyLimit(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req, err := http.NewRequest(http.MethodPost, server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
+			req, err := http.NewRequest(http.MethodPost, tenantServer.server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
 			if err != nil {
 				t.Fatalf("Failed to build request: %v", err)
 			}
-			req.Header.Set(constants.TENANT_ID_HEADER, tenant.ID.String())
+			req.Header.Set(constants.TENANT_ID_HEADER, tenantServer.tenantID.String())
 			if tc.chunked {
 				// An unknown length makes the client send the body chunked, with no Content-Length to check.
 				req.ContentLength = -1
 			}
-			resp, err := server.Client().Do(req)
+			resp, err := tenantServer.server.Client().Do(req)
 			if err != nil {
 				t.Fatalf("Failed to send request: %v", err)
 			}
@@ -251,13 +219,13 @@ func TestRequestBodyLimit(t *testing.T) {
 		})
 	}
 
-	tenantService, err := testServiceLayer.TenantServiceFactory.ForTenant(tenant.ID)
-	if err != nil {
-		t.Fatalf("Error on get tenant service: %v", err)
+	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERA_GROUPINGS, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERA_GROUPINGS, status, body)
 	}
-	groupings, err := tenantService.GetAllCameraGroups(ctx)
-	if err != nil {
-		t.Fatalf("Error on get camera groupings: %v", err)
+	var groupings []cameraGroupingJSON
+	if err := json.Unmarshal(body, &groupings); err != nil {
+		t.Fatalf("Failed to decode the groupings %s: %v", body, err)
 	}
 	if len(groupings) != 1 || groupings[0].Name != "Building 1" {
 		t.Fatalf("Expected only the valid request to create a grouping, found %d groupings", len(groupings))

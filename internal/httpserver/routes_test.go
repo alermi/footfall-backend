@@ -42,6 +42,7 @@ func (reachableCameraFetcher) FetchActivityData(ctx context.Context, fetchParams
 type tenantTestServer struct {
 	server       *httptest.Server
 	tenantID     uuid.UUID
+	clerkOrgID   string
 	storageLayer storage.StorageLayer
 	authService  *auth.MockAuthService
 }
@@ -98,6 +99,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 	return tenantTestServer{
 		server:       server,
 		tenantID:     tenant.ID,
+		clerkOrgID:   clerkOrgID,
 		storageLayer: storageLayer,
 		authService:  authService,
 	}
@@ -543,6 +545,40 @@ func listTestTenants(t *testing.T, tenantServer tenantTestServer) map[uuid.UUID]
 		tenants[tenant.ID] = tenant
 	}
 	return tenants
+}
+
+func TestGetOrganizationTenant(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	// Every org a test links to a tenant gets a new UUID in its ID, so no tenant is linked to this one.
+	unlinkedOrgID := "org_" + uuid.NewString()
+
+	tests := []struct {
+		testName   string
+		caller     *auth.UserAuthInformation
+		clerkOrgID string
+		wantStatus int
+	}{
+		{testName: "member of the organization", caller: &auth.UserAuthInformation{ClerkOrganizationIDs: []string{tenantServer.clerkOrgID}}, clerkOrgID: tenantServer.clerkOrgID, wantStatus: http.StatusOK},
+		{testName: "member of a different organization", caller: &auth.UserAuthInformation{ClerkOrganizationIDs: []string{unlinkedOrgID}}, clerkOrgID: tenantServer.clerkOrgID, wantStatus: http.StatusForbidden},
+		{testName: "organization without a tenant", caller: &auth.UserAuthInformation{IsSystemAdmin: true}, clerkOrgID: unlinkedOrgID, wantStatus: http.StatusNotFound},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantServer.setCaller(tc.caller)
+			path := fmt.Sprintf("/organizations/%s/tenant", tc.clerkOrgID)
+			status, body := sendRequest(t, tenantServer, http.MethodGet, path, "")
+			if status != tc.wantStatus {
+				t.Fatalf("Expected status %d from GET %s, got %d: %s", tc.wantStatus, path, status, body)
+			}
+			if tc.wantStatus != http.StatusOK {
+				return
+			}
+			if got := decodeTenant(t, body).ID; got != tenantServer.tenantID {
+				t.Errorf("Expected tenant %s, got %s", tenantServer.tenantID, got)
+			}
+		})
+	}
 }
 
 func TestInitialInvitation(t *testing.T) {

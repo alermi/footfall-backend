@@ -19,12 +19,13 @@ const (
 	PATH_PARAM_TENANT_ID          = "tenant_id"
 	PATH_PARAM_CAMERA_ID          = "camera_id"
 	PATH_PARAM_CAMERA_GROUPING_ID = "camera_grouping_id"
+	PATH_PARAM_CLERK_ORG_ID       = "clerk_org_id"
 )
 
 // Route paths
 const (
 	ROUTE_HEALTH                         = "/health"
-	ROUTE_TENANTS_BY_CLERK_ORG           = "/tenants/by-clerk-org"
+	ROUTE_ORGANIZATION_TENANT            = "/organizations/{" + PATH_PARAM_CLERK_ORG_ID + "}/tenant"
 	ROUTE_CAMERAS                        = "/cameras"
 	ROUTE_CAMERA                         = "/cameras/{" + PATH_PARAM_CAMERA_ID + "}"
 	ROUTE_CAMERAS_STATUS                 = "/cameras/status"
@@ -38,7 +39,6 @@ const (
 
 // TODO: Set timeout to the routes
 // TODO: Add versioning to the routes
-// TODO: Move identifiers such as camera id to the url path
 func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory, cameraActivityServiceFactory *service.CameraActivityServiceFactory) {
 	systemAdminMiddleware := WithSystemAdminAuthorization()
 	tenantIDMiddleware := WithTenantID(tenantManagementService)
@@ -56,7 +56,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_ACTIVITY_BACKFILLS, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
-	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS_BY_CLERK_ORG, getTenantByClerkIdHandler(tenantManagementService))
+	mux.Handle(http.MethodGet+" "+ROUTE_ORGANIZATION_TENANT, getOrganizationTenantHandler(tenantManagementService))
 	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANT_INITIAL_INVITATION, systemAdminMiddleware(tenantIDMiddleware(sendInitialUserInvite(tenantManagementService))))
@@ -222,14 +222,9 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 	}
 }
 
-func getTenantByClerkIdHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
+func getOrganizationTenantHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		clerkOrgID := r.URL.Query().Get("clerk_org_id")
-		if clerkOrgID == "" {
-			slog.Warn("Missing clerk_org_id parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "Missing clerk_org_id parameter")
-			return
-		}
+		clerkOrgID := r.PathValue(PATH_PARAM_CLERK_ORG_ID)
 
 		userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 		if err != nil {
@@ -245,8 +240,13 @@ func getTenantByClerkIdHandler(tenantManagementService *service.TenantManagement
 
 		tenant, err := tenantManagementService.GetTenantByClerkOrgID(r.Context(), clerkOrgID)
 		if err != nil {
-			slog.Warn("Error fetching tenant ID", "error", err)
-			WriteHTTPError(w, http.StatusNotFound, "could not find tenant for the organization")
+			if errors.Is(err, storage.ErrTenantNotFound) {
+				slog.Warn("No tenant found for organization", "clerk_org_id", clerkOrgID)
+				WriteHTTPError(w, http.StatusNotFound, "could not find tenant for the organization")
+				return
+			}
+			slog.Error("Error fetching tenant by organization", "error", err)
+			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch tenant for the organization")
 			return
 		}
 

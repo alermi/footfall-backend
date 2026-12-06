@@ -76,17 +76,15 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 
 	det := string(models.DetectionTypePerson)
 	requestBody1 := fmt.Sprintf(`{
-		"camera_id": %d,
 		"start_date": "2025-01-01",
 		"end_date": "2025-02-01",
 		"detection_type": "%s"
-	}`, seeded[0].Camera.ID, det)
+	}`, det)
 	requestBody2 := fmt.Sprintf(`{
-		"camera_id": %d,
 		"start_date": "2025-02-01",
 		"end_date": "2025-03-01",
 		"detection_type": "%s"
-	}`, seeded[1].Camera.ID, det)
+	}`, det)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -95,7 +93,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send first request
 	go func() {
 		defer wg.Done()
-		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody1, seeded[0].Tenant.ID)
+		resp1, e := testutils.SendRequestToServer(server, http.MethodPost, fmt.Sprintf("/cameras/%d/activity-backfills", seeded[0].Camera.ID), requestBody1, seeded[0].Tenant.ID)
 		if e != nil {
 			err1 = e
 			return
@@ -106,7 +104,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	// Send second request
 	go func() {
 		defer wg.Done()
-		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, "/fetch_missing_cc_activity", requestBody2, seeded[1].Tenant.ID)
+		resp2, e := testutils.SendRequestToServer(server, http.MethodPost, fmt.Sprintf("/cameras/%d/activity-backfills", seeded[1].Camera.ID), requestBody2, seeded[1].Tenant.ID)
 		if e != nil {
 			err2 = e
 			return

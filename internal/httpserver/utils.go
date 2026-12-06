@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 )
 
 func WriteHTTPError(w http.ResponseWriter, statusCode int, errorMessage string) {
@@ -38,6 +39,16 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 		return false
 	}
 	return true
+}
+
+func parseIDPathValue(w http.ResponseWriter, r *http.Request, name string) (uint, bool) {
+	id, err := strconv.ParseUint(r.PathValue(name), 10, strconv.IntSize)
+	if err != nil {
+		slog.Warn("Invalid path parameter", "name", name, "error", err)
+		WriteHTTPError(w, http.StatusBadRequest, "invalid "+name)
+		return 0, false
+	}
+	return uint(id), true
 }
 
 func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {

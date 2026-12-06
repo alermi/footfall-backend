@@ -7,6 +7,7 @@ import (
 	"github.com/alermi/footfall-backend/internal/service"
 	"log/slog"
 	"runtime/debug"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -15,8 +16,13 @@ import (
 
 type tenantIdContextKey struct{}
 
-func getTenantIDFromHeader(r *http.Request) uuid.UUID {
+func getTenantIDFromRequest(r *http.Request) uuid.UUID {
 	stringTenantID := r.Header.Get(constants.TENANT_ID_HEADER)
+	// A route that names its tenant in the path ignores the header, so the access check can't run
+	// against a different tenant than the one the URL names.
+	if strings.Contains(r.Pattern, "{"+PATH_PARAM_TENANT_ID+"}") {
+		stringTenantID = r.PathValue(PATH_PARAM_TENANT_ID)
+	}
 	if stringTenantID == "" {
 		return uuid.Nil
 	}
@@ -31,7 +37,7 @@ func getTenantIDFromHeader(r *http.Request) uuid.UUID {
 func WithTenantID(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tenantID := getTenantIDFromHeader(r)
+			tenantID := getTenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
 				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
 				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
@@ -65,7 +71,7 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tenantID := getTenantIDFromHeader(r)
+			tenantID := getTenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
 				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
 				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")

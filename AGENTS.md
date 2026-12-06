@@ -23,7 +23,7 @@ footfall-backend is a multi-tenant Go API for managing cameras and their activit
 ## Rules
 
 - Tenant-scoped routes are wrapped in `WithTenantID` (`internal/httpserver/middleware.go`), which checks that the caller can access the tenant through its Clerk org. The exception is `ROUTE_TENANT_ORGANIZATION`: the tenant has no Clerk org yet, so `WithTenantIDForClerkOrgCreation` instead checks that the user was invited to create one. Both read the tenant from `X-Tenant-ID`, except on a route whose pattern declares `{tenant_id}`, where they read it from the path and ignore the header. Either way, handlers get the tenant only from `GetTenantIDFromRequestContext`.
-- Resource IDs go in the URL path, never in a request body or query string. Handlers read numeric IDs with `parseIDPathValue` (`internal/httpserver/utils.go`); the tenant ID comes only from the middleware above.
+- The ID of the resource a request acts on goes in the URL path, never in a request body or query string. IDs that link it to other resources, like `camera_grouping_ids` in `POST /cameras`, stay in the body. Handlers read numeric path IDs with `parseIDPathValue` (`internal/httpserver/utils.go`); the tenant ID comes only from the middleware above.
 - Tenant data is accessed only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`. They point `search_path` at the tenant's schema for that transaction.
 - `.env.example` lists every variable `.env` needs, by name only. A new variable goes in it with a blank value. Never commit a value there, not even a local default.
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.

@@ -11,6 +11,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+var ErrTenantNotFound = errors.New("tenant not found")
+
 type TenantManagementRepository struct{}
 
 func (t *TenantManagementRepository) CreateTenant(tx TenantManagementTx, tenantID uuid.UUID, tenantName string) (*models.Tenant, error) {
@@ -131,6 +133,9 @@ func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx
 	}
 	var tenant models.Tenant
 	if err := tx.Gorm().Where("clerk_organization_id = ?", clerkOrgID).First(&tenant).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: clerk org %s", ErrTenantNotFound, clerkOrgID)
+		}
 		slog.Error("Error getting tenant by Clerk Org ID", "error", err)
 		return nil, err
 	}

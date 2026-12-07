@@ -37,7 +37,7 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
 			if err != nil {
-				WriteHTTPError(w, r, forbidden(err))
+				WriteHTTPError(w, r, err)
 				return
 			}
 			if !userAuthInformation.IsSystemAdmin {
@@ -95,6 +95,9 @@ func CheckUserCanCreateOrgForTenant(r *http.Request, tenantID uuid.UUID) (bool, 
 	return true, nil
 }
 
+// The information is missing only when a route is registered without WithUserInformation, which is a
+// server bug. So the error isn't an httpError, and callers that return it answer with a 500 rather
+// than a 4xx that blames the client.
 func GetUserAuthInformationFromRequestContext(r *http.Request) (*auth.UserAuthInformation, error) {
 	userAuthInformation, ok := r.Context().Value(userAuthInformationContextKey{}).(*auth.UserAuthInformation)
 	if !ok {

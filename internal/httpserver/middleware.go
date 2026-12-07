@@ -97,6 +97,9 @@ func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantMana
 	}
 }
 
+// The tenant ID is missing only when a route is registered without WithTenantID or
+// WithTenantIDForClerkOrgCreation, which is a server bug. So the error isn't an httpError, and handlers
+// that return it answer with a 500 rather than a 4xx that blames the client.
 func GetTenantIDFromRequestContext(r *http.Request) (uuid.UUID, error) {
 	tenantID, ok := r.Context().Value(tenantIdContextKey{}).(uuid.UUID)
 	if !ok || tenantID == uuid.Nil {

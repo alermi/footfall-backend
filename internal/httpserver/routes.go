@@ -69,7 +69,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 
 		groupingID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_GROUPING_ID)
@@ -243,7 +243,7 @@ func getCameraGroupingsHandler(tenantServiceFactory *service.TenantServiceFactor
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
@@ -281,7 +281,7 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
@@ -360,7 +360,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 		}
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 
 		credentials := models.CameraCredentials{
@@ -406,7 +406,7 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) route
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
@@ -436,7 +436,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
@@ -463,7 +463,7 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
@@ -598,7 +598,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
@@ -667,7 +667,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		var inviteReq InviteUserRequest
 		if err := decodeJSONBody(r, &inviteReq); err != nil {
@@ -693,7 +693,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
@@ -709,11 +709,11 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		userAuthInfo, err := GetUserAuthInformationFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 
 		clerkOrgID, err := tenantManagementService.CreateClerkOrganizationForTenant(r.Context(), tenantID, userAuthInfo.ClerkUserID)
@@ -737,7 +737,7 @@ func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory)
 	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			return unauthorized(err)
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {

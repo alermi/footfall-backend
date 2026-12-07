@@ -65,5 +65,5 @@ func GetSchemaNameFromTenantID(tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tenantID is nil")
 	}
-	return constants.TENANT_SCHEMA_PREFIX + tenantID.String(), nil
+	return constants.TenantSchemaPrefix + tenantID.String(), nil
 }

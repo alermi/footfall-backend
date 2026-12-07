@@ -103,7 +103,7 @@ func runCheckConnection() {
 
 	ctx := context.Background()
 	if err := af.CheckCameraConnection(ctx, params.Credentials, params.ConnectionConfig); err != nil {
-		fmt.Fprintf(os.Stderr, "camera connection check failed for p2p_id=%s\n", params.ConnectionConfig.P2pId)
+		fmt.Fprintf(os.Stderr, "camera connection check failed for p2p_id=%s\n", params.ConnectionConfig.P2PID)
 		os.Exit(1)
 	}
 

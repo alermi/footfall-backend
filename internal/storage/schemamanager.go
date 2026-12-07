@@ -84,11 +84,11 @@ func (s *SchemaManager) DeleteSchema(schemaName string) error {
 }
 
 func (s *SchemaManager) OrphanSchema(schemaName string) error {
-	if strings.HasPrefix(schemaName, constants.ORPHANED_TENANT_SCHEMA_PREFIX) {
+	if strings.HasPrefix(schemaName, constants.OrphanedTenantSchemaPrefix) {
 		return fmt.Errorf("cannot orphan schema %s as it is already orphaned", schemaName)
 	}
 
-	alteredSchemaName := fmt.Sprintf("%s%s", constants.ORPHANED_TENANT_SCHEMA_PREFIX, schemaName)
+	alteredSchemaName := fmt.Sprintf("%s%s", constants.OrphanedTenantSchemaPrefix, schemaName)
 
 	slog.Info("Orphaning schema", "schema", schemaName)
 	err := s.db.Exec(fmt.Sprintf(`ALTER SCHEMA %s RENAME TO %s`, pq.QuoteIdentifier(schemaName), pq.QuoteIdentifier(alteredSchemaName))).Error

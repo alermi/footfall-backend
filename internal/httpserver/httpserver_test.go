@@ -197,11 +197,11 @@ func TestRequestBodyLimit(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			req, err := http.NewRequest(http.MethodPost, tenantServer.server.URL+ROUTE_CAMERA_GROUPINGS, strings.NewReader(tc.body))
+			req, err := http.NewRequest(http.MethodPost, tenantServer.server.URL+RouteCameraGroupings, strings.NewReader(tc.body))
 			if err != nil {
 				t.Fatalf("Failed to build request: %v", err)
 			}
-			req.Header.Set(constants.TENANT_ID_HEADER, tenantServer.tenantID.String())
+			req.Header.Set(constants.TenantIDHeader, tenantServer.tenantID.String())
 			if tc.chunked {
 				// An unknown length makes the client send the body chunked, with no Content-Length to check.
 				req.ContentLength = -1
@@ -217,9 +217,9 @@ func TestRequestBodyLimit(t *testing.T) {
 		})
 	}
 
-	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERA_GROUPINGS, "")
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
 	if status != http.StatusOK {
-		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERA_GROUPINGS, status, body)
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameraGroupings, status, body)
 	}
 	var groupings []cameraGroupingJSON
 	if err := json.Unmarshal(body, &groupings); err != nil {
@@ -238,7 +238,7 @@ func TestUnmatchedRequestsGetJSONNotFound(t *testing.T) {
 	}{
 		{method: http.MethodGet, path: "/no-such-route"},
 		// A wrong method on an existing path gets a 404 too: the API sends no 405s.
-		{method: http.MethodPut, path: ROUTE_CAMERAS},
+		{method: http.MethodPut, path: RouteCameras},
 	}
 	for _, req := range requests {
 		t.Run(req.method+" "+req.path, func(t *testing.T) {

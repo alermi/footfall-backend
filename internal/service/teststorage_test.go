@@ -59,7 +59,7 @@ func tenantSchemaNames(t *testing.T, tenantID uuid.UUID) (tenantSchemaName strin
 	if err != nil {
 		t.Fatalf("Failed to derive the tenant schema name: %v", err)
 	}
-	return tenantSchemaName, constants.ORPHANED_TENANT_SCHEMA_PREFIX + tenantSchemaName
+	return tenantSchemaName, constants.OrphanedTenantSchemaPrefix + tenantSchemaName
 }
 
 func createTestSchema(t *testing.T, ctx context.Context, testStore testStorage, schemaName string) {

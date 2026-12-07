@@ -23,7 +23,7 @@ func InsertCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, camer
 			camera := models.Camera{
 				ID: cameraID,
 				// Camera.BeforeCreate rejects an empty p2p_id, and the column is unique.
-				CameraConnectionConfig: models.CameraConnectionConfig{P2pId: fmt.Sprintf("test-p2p-%d", cameraID)},
+				CameraConnectionConfig: models.CameraConnectionConfig{P2PID: fmt.Sprintf("test-p2p-%d", cameraID)},
 			}
 			if err := tx.Gorm().Create(&camera).Error; err != nil {
 				return err

@@ -67,7 +67,7 @@ func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.Ten
 	results := make([]models.CameraDailyCrossCount, 0, 10)
 
 	for _, currCount := range m.counts {
-		if currCount.CameraId != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
+		if currCount.CameraID != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
 			continue
 		}
 		// Include start date, exclude end date
@@ -87,7 +87,7 @@ func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx st
 		if !currCount.IsFinalized {
 			continue
 		}
-		if currCount.CameraId != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
+		if currCount.CameraID != cameraID || currCount.CrossType != crossType || currCount.DetectionType != detectionType {
 			continue
 		}
 		// Include start date, exclude end date
@@ -114,23 +114,23 @@ func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
 	}
 }
 
-func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pId string) (models.CameraCredentials, error) {
-	if cred, ok := m.credentials[p2pId]; ok {
+func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pID string) (models.CameraCredentials, error) {
+	if cred, ok := m.credentials[p2pID]; ok {
 		return models.CameraCredentials{Username: cred.Username, Password: cred.Password}, nil
 	}
 	return models.CameraCredentials{}, errors.New("credentials not found")
 }
-func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
-	m.credentials[p2pId] = credentials
+func (m *mockTenantSecretsStorage) StoreCameraCredentials(p2pID string, credentials models.CameraCredentials) error {
+	m.credentials[p2pID] = credentials
 	return nil
 }
 
-func (m *mockTenantSecretsStorage) UpdateCameraCredentials(p2pId string, credentials models.CameraCredentials) error {
-	m.credentials[p2pId] = credentials
+func (m *mockTenantSecretsStorage) UpdateCameraCredentials(p2pID string, credentials models.CameraCredentials) error {
+	m.credentials[p2pID] = credentials
 	return nil
 }
-func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pId string) error {
-	delete(m.credentials, p2pId)
+func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pID string) error {
+	delete(m.credentials, p2pID)
 	return nil
 }
 func TestFetchingAllDetectionTypes(t *testing.T) {
@@ -148,19 +148,19 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PId, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
+	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PID, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
-	testCameraId := uint(1)
+	testCameraID := uint(1)
 	camera := models.Camera{
-		ID: testCameraId,
+		ID: testCameraID,
 		CameraConnectionConfig: models.CameraConnectionConfig{
-			P2pId:            fixture.P2PId,
+			P2PID:            fixture.P2PID,
 			Port:             fixture.Port,
-			OemType:          "default",
+			OEMType:          "default",
 			Protocol:         "https",
-			DdnsIdServerAddr: "",
-			P2pType:          "tutk",
+			DDNSIDServerAddr: "",
+			P2PType:          "tutk",
 		},
 	}
 
@@ -192,7 +192,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 			foundCrossOut := false
 			crossInCount := models.CameraDailyCrossCount{
 				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-					CameraId:      testCameraId,
+					CameraID:      testCameraID,
 					Date:          date,
 					DetectionType: detectionType,
 					CrossType:     models.CrossTypeIn,
@@ -202,7 +202,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 			}
 			crossOutCount := models.CameraDailyCrossCount{
 				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-					CameraId:      testCameraId,
+					CameraID:      testCameraID,
 					Date:          date,
 					DetectionType: detectionType,
 					CrossType:     models.CrossTypeOut,
@@ -246,20 +246,20 @@ func TestLargeDateRangeFetch(t *testing.T) {
 
 	mockSecretsStore := NewMockTenantSecretsStorage()
 	mockActivityRepository := NewMockActivityRepository()
-	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PId, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
+	_ = mockSecretsStore.StoreCameraCredentials(fixture.P2PID, models.CameraCredentials{Username: fixture.Username, Password: fixture.Password})
 	activityService := NewCameraActivityService(uuid.New(), &mockTenantStore{}, mockActivityRepository, mockSecretsStore)
 
 	testDetectionType := models.DetectionTypePerson
-	testCameraId := uint(1)
+	testCameraID := uint(1)
 	camera := models.Camera{
-		ID: testCameraId,
+		ID: testCameraID,
 		CameraConnectionConfig: models.CameraConnectionConfig{
-			P2pId:            fixture.P2PId,
+			P2PID:            fixture.P2PID,
 			Port:             fixture.Port,
-			OemType:          "default",
+			OEMType:          "default",
 			Protocol:         "https",
-			DdnsIdServerAddr: "",
-			P2pType:          "tutk",
+			DDNSIDServerAddr: "",
+			P2PType:          "tutk",
 		},
 	}
 
@@ -291,7 +291,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		foundCrossOut := false
 		crossInCount := models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraId,
+				CameraID:      testCameraID,
 				Date:          date,
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeIn,
@@ -301,7 +301,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 		}
 		crossOutCount := models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraId,
+				CameraID:      testCameraID,
 				Date:          date,
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeOut,
@@ -399,8 +399,8 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	mockTenantStore := &mockTenantStore{}
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
-	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, models.CameraCredentials{Username: "u", Password: "p"})
+	cameraConfig := models.CameraConnectionConfig{P2PID: "p2p", Port: 0}
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
@@ -444,7 +444,7 @@ func TestFetchWithEOFRetry(t *testing.T) {
 		foundCrossOut := false
 		crossInCount := models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraID,
+				CameraID:      testCameraID,
 				Date:          date,
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeIn,
@@ -454,7 +454,7 @@ func TestFetchWithEOFRetry(t *testing.T) {
 		}
 		crossOutCount := models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraID,
+				CameraID:      testCameraID,
 				Date:          date,
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeOut,
@@ -492,12 +492,12 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 	mockTenantStore := &mockTenantStore{}
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
-	cameraConfig := models.CameraConnectionConfig{P2pId: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2pId, models.CameraCredentials{Username: "u", Password: "p"})
+	cameraConfig := models.CameraConnectionConfig{P2PID: "p2p", Port: 0}
+	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
-	testCameraId := uint(1)
+	testCameraID := uint(1)
 	camera := models.Camera{
-		ID:                     testCameraId,
+		ID:                     testCameraID,
 		CameraConnectionConfig: cameraConfig,
 	}
 	clientFactory := mockClientFactory{}
@@ -509,7 +509,7 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 			HourlyData:  mockInitialData,
 			IsFinalized: true,
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraId,
+				CameraID:      testCameraID,
 				Date:          civil.Date{Year: 2025, Month: 9, Day: 2},
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeIn,
@@ -519,7 +519,7 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 			HourlyData:  mockInitialData,
 			IsFinalized: false,
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      testCameraId,
+				CameraID:      testCameraID,
 				Date:          civil.Date{Year: 2025, Month: 9, Day: 2},
 				DetectionType: testDetectionType,
 				CrossType:     models.CrossTypeOut,

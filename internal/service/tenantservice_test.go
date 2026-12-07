@@ -342,7 +342,7 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{3})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-			camera, err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2pId: "test-p2p"}, tc.groupingIDs)
+			camera, err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2PID: "test-p2p"}, tc.groupingIDs)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
 			}

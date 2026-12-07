@@ -53,7 +53,7 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 			return nil, fmt.Errorf("error associating tenant %d with Clerk organization: %v", number, err)
 		}
 		// AssociateTenantWithClerkOrg doesn't update this record, and the caller gets it back.
-		tenant.ClerkOrganizationId = &tenantSeed.ClerkOrgID
+		tenant.ClerkOrganizationID = &tenantSeed.ClerkOrgID
 	} else {
 		slog.Warn(fmt.Sprintf("Leaving tenant %[1]d unlinked: CLERK_ORG_%[1]d_ID not set", number))
 	}
@@ -78,11 +78,11 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 		Username: tenantSeed.Camera.Username,
 		Password: tenantSeed.Camera.Password,
 	}, models.CameraConnectionConfig{
-		P2pId:            tenantSeed.Camera.P2PId,
+		P2PID:            tenantSeed.Camera.P2PID,
 		Port:             tenantSeed.Camera.Port,
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
-		OemType:          "default",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
+		OEMType:          "default",
 		Protocol:         "https",
 	}, []uint{grouping.ID})
 	if err != nil {

@@ -53,9 +53,9 @@ func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) err
 
 type ModifyCameraRepositoryRequest struct {
 	Port             *int    `json:"port"`
-	DdnsIDServerAddr *string `json:"ddns_id_server_addr"`
+	DDNSIDServerAddr *string `json:"ddns_id_server_addr"`
 	P2PType          *string `json:"p2p_type"`
-	OemType          *string `json:"oem_type"`
+	OEMType          *string `json:"oem_type"`
 	Protocol         *string `json:"protocol"`
 }
 
@@ -64,14 +64,14 @@ func (tr *TenantRepository) ModifyCamera(tx TenantTx, cameraID uint, modifyReque
 	if modifyRequest.Port != nil {
 		updates[models.ColCameraPort] = *modifyRequest.Port
 	}
-	if modifyRequest.DdnsIDServerAddr != nil {
-		updates[models.ColCameraDdnsIdServerAddr] = *modifyRequest.DdnsIDServerAddr
+	if modifyRequest.DDNSIDServerAddr != nil {
+		updates[models.ColCameraDDNSIDServerAddr] = *modifyRequest.DDNSIDServerAddr
 	}
 	if modifyRequest.P2PType != nil {
-		updates[models.ColCameraP2pType] = *modifyRequest.P2PType
+		updates[models.ColCameraP2PType] = *modifyRequest.P2PType
 	}
-	if modifyRequest.OemType != nil {
-		updates[models.ColCameraOemType] = *modifyRequest.OemType
+	if modifyRequest.OEMType != nil {
+		updates[models.ColCameraOEMType] = *modifyRequest.OEMType
 	}
 	if modifyRequest.Protocol != nil {
 		updates[models.ColCameraProtocol] = *modifyRequest.Protocol
@@ -102,18 +102,18 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 	return nil
 }
 
-func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.Camera, error) {
+func (tr *TenantRepository) GetCameraByID(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
-	if err := tx.Gorm().Where("id = ?", cameraId).First(&camera).Error; err != nil {
+	if err := tx.Gorm().Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraId)
+			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}
 		return nil, err
 	}
 	return &camera, nil
 }
 
-func (tr *TenantRepository) GetCameraByIdIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
+func (tr *TenantRepository) GetCameraByIDIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -152,7 +152,7 @@ func (tr *TenantRepository) GetAllCameraGroups(tx TenantTx) ([]models.CameraGrou
 func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []models.CameraDailyCrossCount) error {
 	return tx.Gorm().Clauses(clause.OnConflict{
 		Columns: []clause.Column{
-			{Name: models.ColCameraDailyCrossCountCameraId},
+			{Name: models.ColCameraDailyCrossCountCameraID},
 			{Name: models.ColCameraDailyCrossCountDate},
 			{Name: models.ColCameraDailyCrossCountCrossType},
 			{Name: models.ColCameraDailyCrossCountDetectionType},
@@ -165,7 +165,7 @@ func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []mod
 func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().
-		Where(models.ColCameraDailyCrossCountCameraId+" = ?", cameraID).
+		Where(models.ColCameraDailyCrossCountCameraID+" = ?", cameraID).
 		Where(models.ColCameraDailyCrossCountCrossType+" = ?", crossType).
 		Where(models.ColCameraDailyCrossCountDetectionType+" = ?", detectionType).
 		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
@@ -181,7 +181,7 @@ func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, camera
 func (tr *TenantRepository) GetFinalizedCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().
-		Where(models.ColCameraDailyCrossCountCameraId+" = ?", cameraID).
+		Where(models.ColCameraDailyCrossCountCameraID+" = ?", cameraID).
 		Where(models.ColCameraDailyCrossCountCrossType+" = ?", crossType).
 		Where(models.ColCameraDailyCrossCountDetectionType+" = ?", detectionType).
 		Where(models.ColCameraDailyCrossCountDate+" >= ?", startDate).
@@ -198,8 +198,8 @@ func (tr *TenantRepository) GetFinalizedCameraDailyCrossCountsInRange(tx TenantT
 func (tr *TenantRepository) GetAllCameraGroupDailyCrossCountsInRange(tx TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	cameraIDsInGroup := tx.Gorm().
 		Model(&models.CameraCameraGrouping{}).
-		Select(models.ColCameraCameraGroupingCameraId).
-		Where(models.ColCameraCameraGroupingCameraGroupingId+" = ?", groupingID)
+		Select(models.ColCameraCameraGroupingCameraID).
+		Where(models.ColCameraCameraGroupingCameraGroupingID+" = ?", groupingID)
 
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().

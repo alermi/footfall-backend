@@ -397,9 +397,9 @@ func TestTenantAndOrphanedSchemaListsAreDisjoint(t *testing.T) {
 	ctx := t.Context()
 	tenantManagementService, testStore := newTestTenantManagementService(t, &mockTenantMigrator{}, newMockSecretsFolderStore())
 
-	liveSchemaName := constants.TENANT_SCHEMA_PREFIX + uuid.NewString()
-	schemaToOrphan := constants.TENANT_SCHEMA_PREFIX + uuid.NewString()
-	orphanedSchemaName := constants.ORPHANED_TENANT_SCHEMA_PREFIX + schemaToOrphan
+	liveSchemaName := constants.TenantSchemaPrefix + uuid.NewString()
+	schemaToOrphan := constants.TenantSchemaPrefix + uuid.NewString()
+	orphanedSchemaName := constants.OrphanedTenantSchemaPrefix + schemaToOrphan
 
 	t.Cleanup(func() { deleteSchema(t, testStore, liveSchemaName) })
 	createTestSchema(t, ctx, testStore, liveSchemaName)

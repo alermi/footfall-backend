@@ -18,18 +18,18 @@ import (
 )
 
 const (
-	ApiPathSystemConfigDateTimeGet = "/API/SystemConfig/DateTime/Get"
-	ApiPathSystemConfigNTPGet      = "/API/SystemConfig/NTP/Get"
-	ApiPathSystemConfigDSTGet      = "/API/SystemConfig/DST/Get"
-	ApiPathAICCStatisticsSet       = "/API/AI/CCStatistics/Set"
+	APIPathSystemConfigDateTimeGet = "/API/SystemConfig/DateTime/Get"
+	APIPathSystemConfigNTPGet      = "/API/SystemConfig/NTP/Get"
+	APIPathSystemConfigDSTGet      = "/API/SystemConfig/DST/Get"
+	APIPathAICCStatisticsSet       = "/API/AI/CCStatistics/Set"
 
-	ApiResultSuccess = "success"
+	APIResultSuccess = "success"
 )
 
 type CameraClient struct {
 	cameraConnectionConfig models.CameraConnectionConfig
 	communicator           DeviceCommunicator
-	deviceId               uintptr
+	deviceID               uintptr
 	connectionInfo         *ConnectionCallbackInfo
 	channelName            string
 	httpClient             *http.Client
@@ -43,21 +43,21 @@ func NewCameraClient(ctx context.Context, deviceCommunicator DeviceCommunicator,
 	if !deviceCommunicator.IsInitialized() {
 		return nil, errors.New("communicator was not initialized")
 	}
-	deviceId, err := deviceCommunicator.CreateDevice(ctx)
+	deviceID, err := deviceCommunicator.CreateDevice(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
 	httpClient := &http.Client{
-		Timeout: constants.HTTP_CLIENT_TIMEOUT,
+		Timeout: constants.HTTPClientTimeout,
 	}
-	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: deviceCommunicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
+	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: deviceCommunicator, deviceID: deviceID, channelName: "", httpClient: httpClient}, nil
 }
 
 func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
 	// Close idle HTTP connections before destroying device
 	ch.httpClient.CloseIdleConnections()
 
-	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
+	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceID)
 	if destroyDeviceErr != nil {
 		slog.Error("Error on DestroyDevice", "error", destroyDeviceErr)
 		return destroyDeviceErr
@@ -70,11 +70,11 @@ func (ch *CameraClient) GetCameraConnectionConfig() models.CameraConnectionConfi
 }
 
 func (ch *CameraClient) Connect(ctx context.Context, username string, password string) error {
-	timeoutContext, cancel := context.WithTimeout(ctx, constants.CLIENT_CONNECT_TIMEOUT)
+	timeoutContext, cancel := context.WithTimeout(ctx, constants.ClientConnectTimeout)
 	defer cancel()
 	loginChannel := make(chan LoginResponse, 1)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
-	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.cameraConnectionConfig.P2pId, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DdnsIdServerAddr, ch.cameraConnectionConfig.P2pType, ch.cameraConnectionConfig.OemType, ch.cameraConnectionConfig.Protocol)
+	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceID, connectionCallbackFunc, ch.cameraConnectionConfig.P2PID, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DDNSIDServerAddr, ch.cameraConnectionConfig.P2PType, ch.cameraConnectionConfig.OEMType, ch.cameraConnectionConfig.Protocol)
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "error", err)
 		return err
@@ -164,7 +164,7 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 }
 
 func (ch *CameraClient) Disconnect(ctx context.Context) error {
-	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceId)
+	logOutErr := ch.communicator.DeviceLogout(ctx, ch.deviceID)
 
 	if logOutErr != nil {
 		slog.Error("Error on DeviceLogout", "error", logOutErr)
@@ -208,7 +208,7 @@ func (ch *CameraClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error
 		return nil, fmt.Errorf("failed to marshal request body: %w", err)
 	}
 
-	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigDateTimeGet, bytes.NewReader(jsonBody))
+	response, err := ch.sendPOSTRequestToCamera(ctx, APIPathSystemConfigDateTimeGet, bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, fmt.Errorf("failed to send POST request: %w", err)
 	}
@@ -223,7 +223,7 @@ func (ch *CameraClient) fetchDateTime(ctx context.Context) (*DateTimeInfo, error
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 
-	if dateTimeResponse.Result != ApiResultSuccess {
+	if dateTimeResponse.Result != APIResultSuccess {
 		return nil, fmt.Errorf("camera returned error result: %s", dateTimeResponse.Result)
 	}
 
@@ -253,7 +253,7 @@ func (ch *CameraClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
 		return nil
 	}
 
-	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigNTPGet, bytes.NewReader(jsonBody))
+	response, err := ch.sendPOSTRequestToCamera(ctx, APIPathSystemConfigNTPGet, bytes.NewReader(jsonBody))
 	if err != nil {
 		slog.Warn("Failed to send NTP request", "error", err)
 		return nil
@@ -271,7 +271,7 @@ func (ch *CameraClient) fetchNTPConfig(ctx context.Context) *NTPInfo {
 		return nil
 	}
 
-	if ntpResponse.Result != ApiResultSuccess {
+	if ntpResponse.Result != APIResultSuccess {
 		slog.Warn("Camera NTP API returned error result", "result", ntpResponse.Result)
 		return nil
 	}
@@ -294,7 +294,7 @@ func (ch *CameraClient) fetchDSTConfig(ctx context.Context) *DSTInfo {
 		return nil
 	}
 
-	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathSystemConfigDSTGet, bytes.NewReader(jsonBody))
+	response, err := ch.sendPOSTRequestToCamera(ctx, APIPathSystemConfigDSTGet, bytes.NewReader(jsonBody))
 	if err != nil {
 		slog.Warn("Failed to send DST request", "error", err)
 		return nil
@@ -312,7 +312,7 @@ func (ch *CameraClient) fetchDSTConfig(ctx context.Context) *DSTInfo {
 		return nil
 	}
 
-	if dstResponse.Result != ApiResultSuccess {
+	if dstResponse.Result != APIResultSuccess {
 		slog.Warn("Camera DST API returned error result", "result", dstResponse.Result)
 		return nil
 	}
@@ -455,7 +455,7 @@ func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civ
 	if err != nil {
 		return nil, err
 	}
-	response, err := ch.sendPOSTRequestToCamera(ctx, ApiPathAICCStatisticsSet, bytes.NewReader(jsonBody))
+	response, err := ch.sendPOSTRequestToCamera(ctx, APIPathAICCStatisticsSet, bytes.NewReader(jsonBody))
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +477,7 @@ func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civ
 	}
 
 	returnedStats := val.Report
-	if len(returnedStats) != constants.HOURS_IN_DAY {
+	if len(returnedStats) != constants.HoursInDay {
 		return nil, errors.New("returned stats length is not 24")
 	}
 

@@ -34,7 +34,7 @@ const unreachableP2PID = "unreachable-p2p"
 type fakeCameraFetcher struct{}
 
 func (fakeCameraFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	if config.P2pId == unreachableP2PID {
+	if config.P2PID == unreachableP2PID {
 		return errors.New("camera did not answer")
 	}
 	return nil
@@ -160,7 +160,7 @@ func addCameraRequestBody(t *testing.T, p2pID string, groupingIDs []uint) string
 // models.Camera, so renaming one of the model's JSON tags breaks the tests instead of the clients.
 type cameraJSON struct {
 	ID              uint           `json:"id"`
-	P2pID           string         `json:"p2p_id"`
+	P2PID           string         `json:"p2p_id"`
 	CameraGroupings []groupingJSON `json:"camera_groupings"`
 }
 
@@ -177,7 +177,7 @@ type cameraGroupingJSON struct {
 
 func createTestGrouping(t *testing.T, tenantServer tenantTestServer, name string) uint {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERA_GROUPINGS, fmt.Sprintf(`{"name": %q}`, name))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameraGroupings, fmt.Sprintf(`{"name": %q}`, name))
 	if status != http.StatusCreated {
 		t.Fatalf("Failed to create grouping %q: status %d: %s", name, status, body)
 	}
@@ -190,7 +190,7 @@ func createTestGrouping(t *testing.T, tenantServer tenantTestServer, name string
 
 func createTestCamera(t *testing.T, tenantServer tenantTestServer, p2pID string, groupingIDs []uint) uint {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, p2pID, groupingIDs))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, p2pID, groupingIDs))
 	if status != http.StatusCreated {
 		t.Fatalf("Failed to create camera %s: status %d: %s", p2pID, status, body)
 	}
@@ -203,9 +203,9 @@ func createTestCamera(t *testing.T, tenantServer tenantTestServer, p2pID string,
 
 func listTestCameras(t *testing.T, tenantServer tenantTestServer) ([]cameraJSON, []byte) {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "")
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameras, "")
 	if status != http.StatusOK {
-		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERAS, status, body)
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameras, status, body)
 	}
 	var cameras []cameraJSON
 	if err := json.Unmarshal(body, &cameras); err != nil {
@@ -264,7 +264,7 @@ func TestPostCameraGroupings(t *testing.T) {
 
 	var created []cameraGroupingJSON
 	for _, name := range []string{"Building 1", "Building 2"} {
-		status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERA_GROUPINGS, fmt.Sprintf(`{"name": %q}`, name))
+		status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameraGroupings, fmt.Sprintf(`{"name": %q}`, name))
 		if status != http.StatusCreated {
 			t.Fatalf("Expected status %d, got %d: %s", http.StatusCreated, status, body)
 		}
@@ -279,7 +279,7 @@ func TestPostCameraGroupings(t *testing.T) {
 		created = append(created, grouping)
 	}
 
-	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERA_GROUPINGS, "")
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
 	if status != http.StatusOK {
 		t.Fatalf("Expected status %d, got %d: %s", http.StatusOK, status, body)
 	}
@@ -292,7 +292,7 @@ func TestPostCameraGroupings(t *testing.T) {
 	slices.SortFunc(created, byID)
 	slices.SortFunc(listed, byID)
 	if !reflect.DeepEqual(listed, created) {
-		t.Errorf("Expected GET %s to list the groupings as POST returned them, got %s", ROUTE_CAMERA_GROUPINGS, body)
+		t.Errorf("Expected GET %s to list the groupings as POST returned them, got %s", RouteCameraGroupings, body)
 	}
 }
 
@@ -323,7 +323,7 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 			// No grouping has an ID above the highest one created, so this one is unknown.
 			idsByName["Unknown"] = slices.Max(slices.Collect(maps.Values(idsByName))) + 1
 
-			status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, "test-p2p", groupingIDsFor(idsByName, tc.groupings)))
+			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, "test-p2p", groupingIDsFor(idsByName, tc.groupings)))
 			if status != tc.wantStatus {
 				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
 			}
@@ -345,13 +345,13 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 			if created.ID == 0 {
 				t.Errorf("Expected the created camera to have an id, got %s", body)
 			}
-			want := []cameraJSON{{ID: created.ID, P2pID: "test-p2p", CameraGroupings: groupingsJSON(idsByName, tc.wantGroupings)}}
+			want := []cameraJSON{{ID: created.ID, P2PID: "test-p2p", CameraGroupings: groupingsJSON(idsByName, tc.wantGroupings)}}
 			if !reflect.DeepEqual(sortedByID([]cameraJSON{created}), sortedByID(want)) {
 				t.Errorf("Expected the created camera %+v, got %s", want, body)
 			}
 			// POST returns the camera in the shape GET lists it, so the two have to match.
 			if !reflect.DeepEqual(sortedByID(listed), sortedByID([]cameraJSON{created})) {
-				t.Errorf("Expected GET %s to list the camera POST returned, %s, got %s", ROUTE_CAMERAS, body, listBody)
+				t.Errorf("Expected GET %s to list the camera POST returned, %s, got %s", RouteCameras, body, listBody)
 			}
 		})
 	}
@@ -360,7 +360,7 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 func TestPostCamerasWithUnreachableCamera(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 
-	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, unreachableP2PID, nil))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, unreachableP2PID, nil))
 	if status != http.StatusBadRequest {
 		t.Fatalf("Expected status %d, got %d: %s", http.StatusBadRequest, status, body)
 	}
@@ -380,7 +380,7 @@ func TestGetCameras(t *testing.T) {
 	tests := []struct {
 		testName      string
 		cameras       []cameraSetup
-		deletedP2pIDs []string
+		deletedP2PIDs []string
 		want          map[string][]string
 	}{
 		{
@@ -407,7 +407,7 @@ func TestGetCameras(t *testing.T) {
 				{p2pID: "camera-1", groupings: []string{"Building 1"}},
 				{p2pID: "camera-2", groupings: []string{"Building 2"}},
 			},
-			deletedP2pIDs: []string{"camera-1"},
+			deletedP2PIDs: []string{"camera-1"},
 			want:          map[string][]string{"camera-2": {"Building 2"}},
 		},
 	}
@@ -423,7 +423,7 @@ func TestGetCameras(t *testing.T) {
 			for _, camera := range tc.cameras {
 				cameraIDs[camera.p2pID] = createTestCamera(t, tenantServer, camera.p2pID, groupingIDsFor(idsByName, camera.groupings))
 			}
-			for _, p2pID := range tc.deletedP2pIDs {
+			for _, p2pID := range tc.deletedP2PIDs {
 				if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraIDs[p2pID]), ""); status != http.StatusOK {
 					t.Fatalf("Failed to delete camera %s: status %d: %s", p2pID, status, body)
 				}
@@ -432,7 +432,7 @@ func TestGetCameras(t *testing.T) {
 			got, body := listTestCameras(t, tenantServer)
 			want := make([]cameraJSON, 0, len(tc.want))
 			for p2pID, groupings := range tc.want {
-				want = append(want, cameraJSON{ID: cameraIDs[p2pID], P2pID: p2pID, CameraGroupings: groupingsJSON(idsByName, groupings)})
+				want = append(want, cameraJSON{ID: cameraIDs[p2pID], P2PID: p2pID, CameraGroupings: groupingsJSON(idsByName, groupings)})
 			}
 			// DeepEqual tells an empty slice from nil, so this also checks that empty lists are [] and
 			// not null.
@@ -453,9 +453,9 @@ func TestPatchCamera(t *testing.T) {
 		t.Fatalf("Expected status %d from PATCH %s, got %d: %s", http.StatusOK, path, status, body)
 	}
 
-	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "")
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameras, "")
 	if status != http.StatusOK {
-		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_CAMERAS, status, body)
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameras, status, body)
 	}
 	var cameras []struct {
 		ID   uint `json:"id"`
@@ -585,7 +585,7 @@ func decodeTenant(t *testing.T, raw []byte) tenantResponse {
 // createTestTenant and listTestTenants need a system admin caller.
 func createTestTenant(t *testing.T, tenantServer tenantTestServer, name string) uuid.UUID {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_TENANTS, fmt.Sprintf(`{"tenant_name": %q}`, name))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, fmt.Sprintf(`{"tenant_name": %q}`, name))
 	if status != http.StatusCreated {
 		t.Fatalf("Failed to create tenant %q: status %d: %s", name, status, body)
 	}
@@ -594,9 +594,9 @@ func createTestTenant(t *testing.T, tenantServer tenantTestServer, name string) 
 
 func listTestTenants(t *testing.T, tenantServer tenantTestServer) map[uuid.UUID]tenantResponse {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodGet, ROUTE_TENANTS, "")
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteTenants, "")
 	if status != http.StatusOK {
-		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, ROUTE_TENANTS, status, body)
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteTenants, status, body)
 	}
 	var rawTenants []json.RawMessage
 	if err := json.Unmarshal(body, &rawTenants); err != nil {
@@ -759,7 +759,7 @@ func TestTenantRoutesReturnNotFoundForUnknownTenants(t *testing.T) {
 	}
 
 	t.Run("X-Tenant-ID", func(t *testing.T) {
-		status, body := sendRequestWithTenantHeader(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "", unknownTenantID)
+		status, body := sendRequestWithTenantHeader(t, tenantServer, http.MethodGet, RouteCameras, "", unknownTenantID)
 		checkNotFound(t, status, body)
 	})
 

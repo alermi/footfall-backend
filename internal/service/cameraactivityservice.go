@@ -40,7 +40,7 @@ func (f *CameraActivityServiceFactory) ForTenant(tenantID uuid.UUID) (*CameraAct
 }
 
 type tenantSecretsStorage interface {
-	GetCameraCredentials(p2pId string) (models.CameraCredentials, error)
+	GetCameraCredentials(p2pID string) (models.CameraCredentials, error)
 }
 
 type tenantStore interface {
@@ -185,7 +185,7 @@ func (am *CameraActivityService) FetchMissingActivity(
 		NumConcurrentConnectedCameras: 3,
 		NumTriesPerFetch:              3,
 		NumConcurrentFetchesPerCamera: 5,
-		TimeoutPerFetch:               constants.FETCH_CC_TIMEOUT,
+		TimeoutPerFetch:               constants.FetchCCTimeout,
 	})
 	return fetchOutput, err
 }
@@ -199,7 +199,7 @@ func (am *CameraActivityService) StoreFetchedActivity(
 	for _, result := range activities {
 		crossCountEntries = append(crossCountEntries, models.CameraDailyCrossCount{
 			CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-				CameraId:      result.CameraId,
+				CameraID:      result.CameraID,
 				Date:          result.Date,
 				CrossType:     result.CrossType,
 				DetectionType: result.DetectionType,

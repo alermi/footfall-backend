@@ -24,7 +24,6 @@ type SchemaManager struct {
 
 //TODO: Pass in context to the db operations here
 
-// TODO: Adjust these settings for only schema edits
 func NewSchemaManager(baseDB SQLExecutor, devMode bool) (*SchemaManager, error) {
 
 	return &SchemaManager{

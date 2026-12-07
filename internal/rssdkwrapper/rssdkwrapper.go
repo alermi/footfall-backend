@@ -89,14 +89,12 @@ func (om *overwrittenMethodsOnConnectionCallbackAbstract) Handle(param string, u
 	om.callback(param, user_param)
 }
 
-// TODO: Decide if the SetFinalizer or Delete function should be used
 func NewConnectionCallbackGo(callback cameraclient.ConnectionCallbackFunc) ConnectionCallbackGo {
 	om := &overwrittenMethodsOnConnectionCallbackAbstract{}
 	om.callback = callback
 	cb := rssdkadapter.NewDirectorConnectionCallbackAbstract(om)
 	om.cb = cb
 	newObj := &connectionCallbackGo{ConnectionCallbackAbstract: cb}
-	// runtime.SetFinalizer(newObj, ConnectionCallbackGo.deleteConnectionCallbackAbstract)
 	return newObj
 }
 

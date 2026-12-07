@@ -12,7 +12,6 @@ import (
 	"os"
 )
 
-// TODO: Make sure this never runs on production
 // This is only for testing purposes
 func main() {
 	slog.Info("Seeding database...")

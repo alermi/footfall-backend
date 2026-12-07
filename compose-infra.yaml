@@ -1,5 +1,4 @@
 services:
-    # TODO: Move postgres to docker as well
     infisical:
         image: infisical/infisical:v0.154.6
         restart: always

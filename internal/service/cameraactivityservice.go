@@ -100,8 +100,6 @@ func (am *CameraActivityService) upsertCameraDailyCrossCounts(ctx context.Contex
 }
 
 // End Date exclusive, start date inclusive
-// TODO: Maybe we should not reimplement this GetCameraDailyCrossCountsInRange function here
-
 func (am *CameraActivityService) findFinalizedDates(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
 	foundCounts, err := am.GetFinalizedCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 	if err != nil {
@@ -122,7 +120,6 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 		return nil, err
 	}
 
-	// TODO: Implement more efficient search in ordered filledDates
 	existsMap := map[civil.Date]bool{}
 	for _, date := range finalizedDates {
 		existsMap[date] = true
@@ -139,7 +136,6 @@ func (am *CameraActivityService) findDatesToBeFetched(ctx context.Context, camer
 			missingDates = append(missingDates, currDate)
 		}
 
-		//TODO: Avoid append so many times. Create larger slice and return subslice instead
 		currDate = currDate.AddDays(1)
 	}
 	return missingDates, nil

@@ -27,7 +27,6 @@ services:
                 condition: service_healthy
         ports:
             - 3002:3001
-    # TODO: Move postgres to docker as well
     test-infisical:
         image: infisical/infisical:v0.154.6
         # Localhost only: the test runner reaches these services by name, and on Linux published ports bypass ufw

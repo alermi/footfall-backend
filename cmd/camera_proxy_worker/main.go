@@ -56,7 +56,6 @@ func runFetch() {
 	}
 	outputPath := os.Args[2]
 
-	//TODO: Validate input fetchParams
 	var fetchParams cameraproxy.FetchParams
 	if err := json.NewDecoder(os.Stdin).Decode(&fetchParams); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to decode input: %v\n", err)

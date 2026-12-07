@@ -240,7 +240,7 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 		})
 	})
 
-	ts.cameraStatusMap.Set(camera.ID, camerastatus.StatusUnknown) //TODO: Delete elements from this map when a camera is deleted
+	ts.cameraStatusMap.Set(camera.ID, camerastatus.StatusUnknown)
 	comp.AddRollback(func(rollbackCtx context.Context) error {
 		ts.cameraStatusMap.Remove(camera.ID)
 		return nil
@@ -359,9 +359,7 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 	return nil
 }
 
-// TODO: Change this. This will definitely cause issues if the scheduled task starts running between this and the initialize call or another call gets made
 func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	//TODO: Test what happens when this is called as the communicator is being used or two requets at the same time
 	return ts.activityFetcher.CheckCameraConnection(ctx, credentials, config)
 }
 
@@ -427,7 +425,6 @@ func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.Cam
 	}
 }
 
-// TODO: Probably switch to errgroup
 func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	//TODO: Change these date ranges
 	startDate := civil.DateOf(time.Now()).AddDays(-7)

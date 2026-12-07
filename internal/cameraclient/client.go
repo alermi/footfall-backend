@@ -93,7 +93,6 @@ func (ch *CameraClient) Connect(ctx context.Context, username string, password s
 	defer cancel()
 	loginChannel := make(chan LoginResponse, 1)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
-	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.cameraConnectionConfig.P2pId, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DdnsIdServerAddr, ch.cameraConnectionConfig.P2pType, ch.cameraConnectionConfig.OemType, ch.cameraConnectionConfig.Protocol)
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "error", err)
@@ -156,7 +155,6 @@ type LoginResponse struct {
 func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
-		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			slog.Error("Error parsing main JSON in connection callback func", "error", err)
 			loginChannel <- LoginResponse{
@@ -455,11 +453,9 @@ type ccRequestBody struct {
 }
 
 // TODO: Move this to the device communicator
-// TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
 func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
-	//TODO: Check if SDK is still initialized and we are still logged in
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}

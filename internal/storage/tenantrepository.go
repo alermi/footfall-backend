@@ -162,7 +162,6 @@ func (tr *TenantRepository) UpsertCameraDailyCrossCounts(tx TenantTx, data []mod
 }
 
 // End date exclusive, start date inclusive
-// TODO: Probably change to a pointer array or pointer to an array (return type)
 func (tr *TenantRepository) GetCameraDailyCrossCountsInRange(tx TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	foundActivities := []models.CameraDailyCrossCount{}
 	result := tx.Gorm().

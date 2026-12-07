@@ -110,8 +110,6 @@ static std::string PointerToString(const void* ptr) {
     }
 %}
 
-//TODO: Read the memory nuances in https://www.swig.org/Doc3.0/Go.html#Go_director_classes (23.4.7.7 Memory management with runtime.SetFinalizer)
-// Currently there is probably a memory leak in the callback function
 %inline %{
 rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     ConnectionCallbackAbstract* connection_callback,

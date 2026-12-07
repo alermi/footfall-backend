@@ -426,7 +426,8 @@ func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.Cam
 }
 
 func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
-	//TODO: Change these date ranges
+	// TODO: Base this window on how long cameras keep their data, and move it to constants. The
+	// scheduler never fetches days a camera missed more than 7 days ago.
 	startDate := civil.DateOf(time.Now()).AddDays(-7)
 	endDate := civil.DateOf(time.Now()).AddDays(1)
 

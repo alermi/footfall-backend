@@ -149,7 +149,8 @@ var isSDKInitialized bool = false
 
 // adapterCallbacks maps device IDs to their Go callback wrappers,
 // enabling CGO callbacks to route back to the correct Go function.
-// TODO: Log the size of this on additions. Are we clearning it? Is it leaking?
+// SWIG keeps director objects alive until they're deleted explicitly. Logout deletes a device's
+// callback; after a failed login it stays until uninitSDK, since the SDK may still call back.
 var adapterCallbacks map[uintptr]ConnectionCallbackGo
 
 func checkSDKInitialized() bool {
@@ -315,7 +316,9 @@ func getCreateDeviceFunction() func() (uintptr, error) {
 
 // TODO: Combine the two timeout functions into one. They are almost identical
 func timeoutHelper(ctx context.Context, funcToCall func() error) error {
-	//TODO: Consider potential goroutine leak issue. The DeviceLogin has gotten stuck previously. If this happens, and the timeout occurs, the goroutine will keep running
+	// Go can't interrupt a C call, so after a timeout this goroutine runs until the call returns.
+	// A hung call (DeviceLogin has hung before) keeps it until the worker process exits, which
+	// cameraproxy forces when its context ends.
 	errorChan := make(chan error, 1)
 	go func() {
 		defer func() {

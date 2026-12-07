@@ -138,4 +138,5 @@ func main() {
 	}
 }
 
-//TODO: Continue the implementation of https://grafana.com/blog/2024/02/09/how-i-write-http-services-in-go-after-13-years/
+// TODO: Move main's body into a run(ctx, ...) error function, as in
+// https://grafana.com/blog/2024/02/09/how-i-write-http-services-in-go-after-13-years/, so tests can start the whole server.

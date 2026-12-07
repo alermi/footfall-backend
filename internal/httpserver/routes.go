@@ -498,7 +498,7 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 				return badRequest("modify camera request contains no record fields to update", nil)
 			}
 		}
-		//TODO: Sanitize Inputs
+		// TODO: Validate the record's values too: the port range and the allowed p2p_type, oem_type and protocol values.
 		modifyRequest := service.ModifyCameraRequest{
 			Credentials: cameraPatchReq.Credentials,
 			Record:      cameraPatchReq.Record,

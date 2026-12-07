@@ -89,6 +89,7 @@ func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
 	return nil
 }
 
+// TODO: Refuse outside dev mode, as SchemaManager.DeleteSchema does. Today only ClearAllData's check guards this.
 func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()

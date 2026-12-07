@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/constants"
-	"github.com/alermi/footfall-backend/internal/models"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/models"
 
 	"cloud.google.com/go/civil"
 )
@@ -122,19 +123,14 @@ func (ch *CameraClient) Connect(ctx context.Context, username string, password s
 			return errors.New("no channels found")
 		}
 
-		//TODO: Figure out the channel
-
 		//TODO: Remove
 		if len(channels) > 1 {
-			// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
 			return errors.New("more than one channel found")
 		}
 
-		//TODO: Are we even supposed to send this to all channels? What even are channels?
 		//TODO: Handle if there are more than one channel and if it is not CH1
 		channel := channels[0]
 
-		// for _, channel := range channels {
 		ch.channelName = channel.Channel
 
 		if ch.channelName != "CH1" {

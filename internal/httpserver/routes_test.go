@@ -742,3 +742,44 @@ func TestTenantRoutesRejectInvalidTenantIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestTenantRoutesReturnNotFoundForUnknownTenants(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	// Tenant IDs are random UUIDs, so no tenant has this one.
+	unknownTenantID := uuid.New()
+
+	checkNotFound := func(t *testing.T, status int, body []byte) {
+		t.Helper()
+		if status != http.StatusNotFound {
+			t.Fatalf("Expected status %d, got %d: %s", http.StatusNotFound, status, body)
+		}
+		if got := codeFromErrorBody(t, body); got != "not_found" {
+			t.Errorf("Expected error code %q, got %s", "not_found", body)
+		}
+	}
+
+	t.Run("X-Tenant-ID", func(t *testing.T) {
+		status, body := sendRequestWithTenantHeader(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "", unknownTenantID)
+		checkNotFound(t, status, body)
+	})
+
+	// The invite routes check for a system admin before they read the tenant ID. sendRequest names an
+	// existing tenant in X-Tenant-ID, so a 404 also shows that the routes don't fall back to the header.
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	tenantPath := "/tenants/" + unknownTenantID.String()
+	requests := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{method: http.MethodPost, path: tenantPath + "/initial-invitation", body: `{"email": "first.user@example.com"}`},
+		{method: http.MethodDelete, path: tenantPath + "/initial-invitation"},
+		{method: http.MethodPost, path: tenantPath + "/organization"},
+	}
+	for _, req := range requests {
+		t.Run(req.method+" "+req.path, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, req.method, req.path, req.body)
+			checkNotFound(t, status, body)
+		})
+	}
+}

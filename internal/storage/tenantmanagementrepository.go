@@ -104,6 +104,9 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagement
 	}
 	var tenant models.Tenant
 	if err := tx.Gorm().Where("id = ?", tenantID).First(&tenant).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("%w: id %s", ErrTenantNotFound, tenantID)
+		}
 		slog.Error("Error getting Clerk Org ID by Tenant ID", "error", err)
 		return "", err
 	}

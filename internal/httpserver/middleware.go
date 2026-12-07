@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/alermi/footfall-backend/internal/constants"
 	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"runtime/debug"
 	"strings"
@@ -45,6 +46,10 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 			}
 			clerkOrgID, err := tenantManagementService.GetClerkOrgIdByTenantID(r.Context(), tenantID)
 			if err != nil {
+				if errors.Is(err, storage.ErrTenantNotFound) {
+					WriteHTTPError(w, r, notFound("Tenant does not exist", err))
+					return
+				}
 				WriteHTTPError(w, r, internalServerError("error getting clerk org ID by tenant ID", err))
 				return
 			}

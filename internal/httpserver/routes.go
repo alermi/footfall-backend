@@ -445,6 +445,9 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 		}
 
 		if err = tenantService.RemoveCamera(r.Context(), cameraID); err != nil {
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
 			return internalServerError("Failed to remove camera", err)
 		}
 		return WriteHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
@@ -501,6 +504,9 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			Record:      cameraPatchReq.Record,
 		}
 		if err = tenantService.ModifyCamera(r.Context(), cameraID, modifyRequest); err != nil {
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
 			return internalServerError("unable to update", fmt.Errorf("camera %d: %w", cameraID, err))
 		}
 		return WriteHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
@@ -615,7 +621,10 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 
 		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
 		if err != nil {
-			return internalServerError("could not find camera", err)
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
+			return internalServerError("could not fetch camera", err)
 		}
 
 		fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{*camera}, startDate, endDate, []models.DetectionType{fetchReq.DetectionType}, models.AllCrossTypes)

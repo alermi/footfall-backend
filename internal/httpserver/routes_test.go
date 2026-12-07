@@ -488,6 +488,36 @@ func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 	}
 }
 
+func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	deletedCameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
+	}
+	// No camera has an ID above the only one created, so this one is unknown.
+	unknownCameraID := deletedCameraID + 1
+	backfillBody := `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`
+
+	for _, id := range []uint{deletedCameraID, unknownCameraID} {
+		requests := []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{method: http.MethodDelete, path: fmt.Sprintf("/cameras/%d", id)},
+			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"record": {"port": 9090}}`},
+			{method: http.MethodPost, path: fmt.Sprintf("/cameras/%d/activity-backfills", id), body: backfillBody},
+		}
+		for _, req := range requests {
+			t.Run(req.method+" "+req.path, func(t *testing.T) {
+				if status, body := sendRequest(t, tenantServer, req.method, req.path, req.body); status != http.StatusNotFound {
+					t.Errorf("Expected status %d, got %d: %s", http.StatusNotFound, status, body)
+				}
+			})
+		}
+	}
+}
+
 // tenantResponse holds the tenant fields the tests check. A tenant response also carries gorm.Model's
 // fields, and a struct field tagged "id" would also match their "ID" key, because encoding/json
 // matches keys case-insensitively. So decodeTenant reads the fields through a map, whose keys match

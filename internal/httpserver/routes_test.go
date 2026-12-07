@@ -19,24 +19,29 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 )
 
-var _ service.ActivityFetcher = reachableCameraFetcher{}
+var _ service.ActivityFetcher = fakeCameraFetcher{}
 
-// reachableCameraFetcher stands in for the camera SDK. POST /cameras checks the camera connection
-// before it creates anything, and these tests have no camera.
-type reachableCameraFetcher struct{}
+const unreachableP2PID = "unreachable-p2p"
 
-func (reachableCameraFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
+// fakeCameraFetcher stands in for the camera SDK. POST /cameras checks the camera connection
+// before it creates anything, and these tests have no camera, so the fake reaches every camera
+// except unreachableP2PID.
+type fakeCameraFetcher struct{}
+
+func (fakeCameraFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
+	if config.P2pId == unreachableP2PID {
+		return errors.New("camera did not answer")
+	}
 	return nil
 }
 
-func (reachableCameraFetcher) FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error) {
-	return cameraproxy.FetchOutput{}, errors.New("reachableCameraFetcher has no activity to fetch")
+func (fakeCameraFetcher) FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error) {
+	return cameraproxy.FetchOutput{}, errors.New("fakeCameraFetcher has no activity to fetch")
 }
 
 type tenantTestServer struct {
@@ -67,7 +72,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		SchemaManager:              storageLayer.SchemaManager,
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
-		ActivityFetcher:            reachableCameraFetcher{},
+		ActivityFetcher:            fakeCameraFetcher{},
 		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
 	})
 	if err != nil {
@@ -241,6 +246,19 @@ func sortedByID(cameras []cameraJSON) []cameraJSON {
 	return sorted
 }
 
+// Tests check an error's code rather than its message, because clients switch on the code and the
+// message can be reworded.
+func codeFromErrorBody(t *testing.T, body []byte) string {
+	t.Helper()
+	var errorBody struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(body, &errorBody); err != nil {
+		t.Fatalf("Failed to decode the error body %s: %v", body, err)
+	}
+	return errorBody.Code
+}
+
 func TestPostCameraGroupings(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 
@@ -283,14 +301,14 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 		testName      string
 		groupings     []string
 		wantStatus    int
-		wantError     string
+		wantCode      string
 		wantGroupings []string
 	}{
 		{testName: "without camera_grouping_ids", wantStatus: http.StatusCreated},
 		{testName: "two groupings", groupings: []string{"Building 1", "Building 2"}, wantStatus: http.StatusCreated, wantGroupings: []string{"Building 1", "Building 2"}},
-		{testName: "unknown grouping", groupings: []string{"Unknown"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
-		{testName: "soft-deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
-		{testName: "soft-deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantError: "camera grouping not found"},
+		{testName: "unknown grouping", groupings: []string{"Unknown"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "soft-deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "soft-deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
 	}
 
 	for _, tc := range tests {
@@ -311,8 +329,8 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 			}
 			listed, listBody := listTestCameras(t, tenantServer)
 			if tc.wantStatus != http.StatusCreated {
-				if got := strings.TrimSpace(string(body)); got != tc.wantError {
-					t.Errorf("Expected error %q, got %q", tc.wantError, got)
+				if got := codeFromErrorBody(t, body); got != tc.wantCode {
+					t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
 				}
 				if len(listed) != 0 {
 					t.Errorf("Expected no camera after a rejected request, got %s", listBody)
@@ -336,6 +354,21 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 				t.Errorf("Expected GET %s to list the camera POST returned, %s, got %s", ROUTE_CAMERAS, body, listBody)
 			}
 		})
+	}
+}
+
+func TestPostCamerasWithUnreachableCamera(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, ROUTE_CAMERAS, addCameraRequestBody(t, unreachableP2PID, nil))
+	if status != http.StatusBadRequest {
+		t.Fatalf("Expected status %d, got %d: %s", http.StatusBadRequest, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "camera_connection_failed" {
+		t.Errorf("Expected error code %q, got %s", "camera_connection_failed", body)
+	}
+	if listed, listBody := listTestCameras(t, tenantServer); len(listed) != 0 {
+		t.Errorf("Expected no camera after a rejected request, got %s", listBody)
 	}
 }
 
@@ -482,6 +515,36 @@ func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 			t.Run(req.method+" "+req.path, func(t *testing.T) {
 				if status, body := sendRequest(t, tenantServer, req.method, req.path, req.body); status != http.StatusBadRequest {
 					t.Errorf("Expected status %d, got %d: %s", http.StatusBadRequest, status, body)
+				}
+			})
+		}
+	}
+}
+
+func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	deletedCameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
+	}
+	// No camera has an ID above the only one created, so this one is unknown.
+	unknownCameraID := deletedCameraID + 1
+	backfillBody := `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`
+
+	for _, id := range []uint{deletedCameraID, unknownCameraID} {
+		requests := []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{method: http.MethodDelete, path: fmt.Sprintf("/cameras/%d", id)},
+			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"record": {"port": 9090}}`},
+			{method: http.MethodPost, path: fmt.Sprintf("/cameras/%d/activity-backfills", id), body: backfillBody},
+		}
+		for _, req := range requests {
+			t.Run(req.method+" "+req.path, func(t *testing.T) {
+				if status, body := sendRequest(t, tenantServer, req.method, req.path, req.body); status != http.StatusNotFound {
+					t.Errorf("Expected status %d, got %d: %s", http.StatusNotFound, status, body)
 				}
 			})
 		}
@@ -677,5 +740,46 @@ func TestTenantRoutesRejectInvalidTenantIDs(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestTenantRoutesReturnNotFoundForUnknownTenants(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	// Tenant IDs are random UUIDs, so no tenant has this one.
+	unknownTenantID := uuid.New()
+
+	checkNotFound := func(t *testing.T, status int, body []byte) {
+		t.Helper()
+		if status != http.StatusNotFound {
+			t.Fatalf("Expected status %d, got %d: %s", http.StatusNotFound, status, body)
+		}
+		if got := codeFromErrorBody(t, body); got != "not_found" {
+			t.Errorf("Expected error code %q, got %s", "not_found", body)
+		}
+	}
+
+	t.Run("X-Tenant-ID", func(t *testing.T) {
+		status, body := sendRequestWithTenantHeader(t, tenantServer, http.MethodGet, ROUTE_CAMERAS, "", unknownTenantID)
+		checkNotFound(t, status, body)
+	})
+
+	// The invite routes check for a system admin before they read the tenant ID. sendRequest names an
+	// existing tenant in X-Tenant-ID, so a 404 also shows that the routes don't fall back to the header.
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	tenantPath := "/tenants/" + unknownTenantID.String()
+	requests := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{method: http.MethodPost, path: tenantPath + "/initial-invitation", body: `{"email": "first.user@example.com"}`},
+		{method: http.MethodDelete, path: tenantPath + "/initial-invitation"},
+		{method: http.MethodPost, path: tenantPath + "/organization"},
+	}
+	for _, req := range requests {
+		t.Run(req.method+" "+req.path, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, req.method, req.path, req.body)
+			checkNotFound(t, status, body)
+		})
 	}
 }

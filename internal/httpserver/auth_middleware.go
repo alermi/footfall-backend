@@ -22,8 +22,7 @@ func WithUserInformation(authService auth.AuthService) func(http.Handler) http.H
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestUser, err := authService.BuildUserAuthInformationFromRequestContext(r.Context())
 			if err != nil {
-				slog.Error("Error building user auth information from request", "error", err)
-				WriteHTTPUnauthorizedError(w)
+				WriteHTTPError(w, r, unauthorized(err))
 				return
 			}
 			r = PutUserAuthInformationIntoRequestContext(r, requestUser)
@@ -38,13 +37,11 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
 			if err != nil {
-				slog.Error("Error getting user auth information from request context", "error", err)
-				WriteHTTPForbiddenError(w)
+				WriteHTTPError(w, r, err)
 				return
 			}
 			if !userAuthInformation.IsSystemAdmin {
-				slog.Warn("Non admin user tried to pass WithSystemAdminAuthorization middleware")
-				WriteHTTPForbiddenError(w)
+				WriteHTTPError(w, r, forbidden(errors.New("non-admin user tried to pass WithSystemAdminAuthorization middleware")))
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -98,6 +95,9 @@ func CheckUserCanCreateOrgForTenant(r *http.Request, tenantID uuid.UUID) (bool, 
 	return true, nil
 }
 
+// The information is missing only when a route is registered without WithUserInformation, which is a
+// server bug. So the error isn't an httpError, and callers that return it answer with a 500 rather
+// than a 4xx that blames the client.
 func GetUserAuthInformationFromRequestContext(r *http.Request) (*auth.UserAuthInformation, error) {
 	userAuthInformation, ok := r.Context().Value(userAuthInformationContextKey{}).(*auth.UserAuthInformation)
 	if !ok {

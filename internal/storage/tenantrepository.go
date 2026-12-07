@@ -86,7 +86,7 @@ func (tr *TenantRepository) ModifyCamera(tx TenantTx, cameraID uint, modifyReque
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return errors.New("camera not found")
+		return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 	}
 	return nil
 }
@@ -97,7 +97,7 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 		return query.Error
 	}
 	if query.RowsAffected == 0 {
-		return errors.New("camera not found")
+		return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 	}
 	return nil
 }
@@ -105,6 +105,9 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Where("id = ?", cameraId).First(&camera).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraId)
+		}
 		return nil, err
 	}
 	return &camera, nil
@@ -113,6 +116,9 @@ func (tr *TenantRepository) GetCameraById(tx TenantTx, cameraId uint) (*models.C
 func (tr *TenantRepository) GetCameraByIdIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+		}
 		return nil, err
 	}
 	return &camera, nil

@@ -3,6 +3,7 @@ package httpserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
@@ -64,18 +65,16 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	mux.Handle(http.MethodPost+" "+ROUTE_TENANT_ORGANIZATION, tenantIDForClerkOrgCreationMiddleware(createTenantOrgHandler(tenantManagementService)))
 }
 
-func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("getCameraGroupingDailyActivityHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 
-		groupingID, ok := parseIDPathValue(w, r, PATH_PARAM_CAMERA_GROUPING_ID)
-		if !ok {
-			return
+		groupingID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_GROUPING_ID)
+		if err != nil {
+			return err
 		}
 
 		startDateStr := r.URL.Query().Get("start_date")
@@ -83,38 +82,28 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		queryStartDate, err := civil.ParseDate(startDateStr)
 		if err != nil {
-			slog.Warn("Error parsing start_date", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
-			return
+			return badRequest("Invalid start_date format. Use YYYY-MM-DD", err)
 		}
 
 		queryEndDate, err := civil.ParseDate(endDateStr)
 		if err != nil {
-			slog.Warn("Error parsing end_date", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
-			return
+			return badRequest("Invalid end_date format. Use YYYY-MM-DD", err)
 		}
 		//TODO: Set a reasonable limit on the date range
 		numDates := queryEndDate.DaysSince(queryStartDate)
 
 		if numDates <= 0 {
-			slog.Warn("Invalid date range")
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid date range")
-			return
+			return badRequest("Invalid date range", fmt.Errorf("start_date %s, end_date %s", queryStartDate, queryEndDate))
 		}
 
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		dailyCrossCounts, err := tenantService.GetAllCameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
 		if err != nil {
-			slog.Error("Error fetching daily cross counts", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error fetching daily cross counts")
-			return
+			return internalServerError("error fetching daily cross counts", err)
 		}
 
 		type dayActivity struct {
@@ -214,136 +203,110 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		body, err := json.Marshal(response)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "Error encoding JSON response")
-			return
+			return internalServerError("Error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }
 
-func getOrganizationTenantHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getOrganizationTenantHandler(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		clerkOrgID := r.PathValue(PATH_PARAM_CLERK_ORG_ID)
 
 		userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 		if err != nil {
-			slog.Error("Error checking user access to tenant", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "Error checking user access")
-			return
+			return internalServerError("Error checking user access", err)
 		}
 		if !userHasAccess {
-			slog.Warn("User does not have access to organization", "clerk_org_id", clerkOrgID)
-			WriteHTTPForbiddenError(w)
-			return
+			return forbidden(fmt.Errorf("user does not have access to organization %q", clerkOrgID))
 		}
 
 		tenant, err := tenantManagementService.GetTenantByClerkOrgID(r.Context(), clerkOrgID)
 		if err != nil {
 			if errors.Is(err, storage.ErrTenantNotFound) {
-				slog.Warn("No tenant found for organization", "clerk_org_id", clerkOrgID)
-				WriteHTTPError(w, http.StatusNotFound, "could not find tenant for the organization")
-				return
+				return notFound("could not find tenant for the organization", fmt.Errorf("organization %q: %w", clerkOrgID, err))
 			}
-			slog.Error("Error fetching tenant by organization", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch tenant for the organization")
-			return
+			return internalServerError("could not fetch tenant for the organization", err)
 		}
 
 		body, err := json.Marshal(tenant)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }
 
-func getCameraGroupingsHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getCameraGroupingsHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("getCameraGroupingsHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		cameraGroupings, err := tenantService.GetAllCameraGroups(r.Context())
 		if err != nil {
-			slog.Error("Error fetching camera groups", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch camera groups")
-			return
+			return internalServerError("could not fetch camera groups", err)
 		}
 
 		body, err := json.Marshal(cameraGroupings)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }
 
-func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 
 		type AddCameraGroupingRequest struct {
 			Name string `json:"name"`
 		}
 
 		var cameraGroupingReq AddCameraGroupingRequest
-		if !decodeJSONBody(w, r, &cameraGroupingReq) {
-			return
+		if err := decodeJSONBody(r, &cameraGroupingReq); err != nil {
+			return err
 		}
 		if cameraGroupingReq.Name == "" {
-			slog.Warn("Missing name parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing name parameter")
-			return
+			return badRequest("missing name parameter", nil)
 		}
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("addCameraGroupingHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		cameraGrouping, err := tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
 		if err != nil {
-			slog.Error("Error inserting camera grouping", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not insert camera grouping")
-			return
+			return internalServerError("could not insert camera grouping", err)
 		}
 
 		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
 		cameraGrouping.Cameras = []models.Camera{}
 		body, err := json.Marshal(cameraGrouping)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
+		return nil
 	}
 }
 
-func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		// Parse JSON request body
 		type AddCameraRequest struct {
 			P2PID             string `json:"p2p_id"`
@@ -358,21 +321,17 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		}
 
 		var cameraReq AddCameraRequest
-		if !decodeJSONBody(w, r, &cameraReq) {
-			return
+		if err := decodeJSONBody(r, &cameraReq); err != nil {
+			return err
 		}
 
 		// Validate required fields
 		if cameraReq.P2PID == "" {
-			slog.Warn("Missing p2p_id parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing p2p_id parameter")
-			return
+			return badRequest("missing p2p_id parameter", nil)
 		}
 
 		if cameraReq.Port == 0 {
-			slog.Warn("Missing port parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing port parameter")
-			return
+			return badRequest("missing port parameter", nil)
 		}
 
 		// if cameraReq.DdnsIDServerAddr == "" {
@@ -381,39 +340,27 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 		// }
 
 		if cameraReq.P2PType == "" {
-			slog.Warn("Missing p2p_type parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing p2p_type parameter")
-			return
+			return badRequest("missing p2p_type parameter", nil)
 		}
 
 		if cameraReq.OemType == "" {
-			slog.Warn("Missing oem_type parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing oem_type parameter")
-			return
+			return badRequest("missing oem_type parameter", nil)
 		}
 
 		if cameraReq.Protocol == "" {
-			slog.Warn("Missing protocol parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing protocol parameter")
-			return
+			return badRequest("missing protocol parameter", nil)
 		}
 
 		if cameraReq.Username == "" {
-			slog.Warn("Missing username parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing username parameter")
-			return
+			return badRequest("missing username parameter", nil)
 		}
 
 		if cameraReq.Password == "" {
-			slog.Warn("Missing password parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing password parameter")
-			return
+			return badRequest("missing password parameter", nil)
 		}
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("addCameraHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 
 		credentials := models.CameraCredentials{
@@ -431,119 +378,96 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.H
 
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
-			slog.Error("Error connecting to camera", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "could not connect to camera")
-			return
+			return newHTTPError(http.StatusBadRequest, codeCameraConnectionFailed, "could not connect to camera", err)
 		}
 
 		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
-				slog.Warn("Camera grouping not found while creating camera", "error", err)
-				WriteHTTPError(w, http.StatusBadRequest, "camera grouping not found")
-				return
+				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
 			}
-			slog.Error("Error creating camera", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not create camera")
-			return
+			return internalServerError("could not create camera", err)
 		}
 
 		body, err := json.Marshal(camera)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
+		return nil
 	}
 }
 
-func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("getCamerasHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		cameras, err := tenantService.GetAllCamerasIncludingGroupings(r.Context())
 		if err != nil {
-			slog.Error("Error fetching cameras", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch cameras")
-			return
+			return internalServerError("could not fetch cameras", err)
 		}
 
 		body, err := json.Marshal(cameras)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }
 
-func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cameraID, ok := parseIDPathValue(w, r, PATH_PARAM_CAMERA_ID)
-		if !ok {
-			return
+func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		cameraID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		if err != nil {
+			return err
 		}
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("deleteCameraHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		if err = tenantService.RemoveCamera(r.Context(), cameraID); err != nil {
-			slog.Error("Failed to remove camera", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "Failed to remove camera")
-			return
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
+			return internalServerError("Failed to remove camera", err)
 		}
-		WriteHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
+		return WriteHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
 	}
 }
 
-func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cameraID, ok := parseIDPathValue(w, r, PATH_PARAM_CAMERA_ID)
-		if !ok {
-			return
+func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		cameraID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		if err != nil {
+			return err
 		}
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("modifyCameraHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		type CameraPatchRequest struct {
@@ -552,34 +476,26 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 		}
 
 		var cameraPatchReq CameraPatchRequest
-		if !decodeJSONBody(w, r, &cameraPatchReq) {
-			return
+		if err := decodeJSONBody(r, &cameraPatchReq); err != nil {
+			return err
 		}
 
 		if cameraPatchReq.Credentials == nil && cameraPatchReq.Record == nil {
-			slog.Warn("Modify camera request contains no credentials or record")
-			WriteHTTPError(w, http.StatusBadRequest, "modify camera request contains no credentials or record")
-			return
+			return badRequest("modify camera request contains no credentials or record", nil)
 		}
 
 		if cameraPatchReq.Credentials != nil {
 			if cameraPatchReq.Credentials.Username == "" {
-				slog.Warn("Missing username parameter")
-				WriteHTTPError(w, http.StatusBadRequest, "missing username parameter")
-				return
+				return badRequest("missing username parameter", nil)
 			}
 			if cameraPatchReq.Credentials.Password == "" {
-				slog.Warn("Missing password parameter")
-				WriteHTTPError(w, http.StatusBadRequest, "missing password parameter")
-				return
+				return badRequest("missing password parameter", nil)
 			}
 		}
 
 		if cameraPatchReq.Record != nil {
 			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DdnsIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OemType == nil && cameraPatchReq.Record.Protocol == nil {
-				slog.Warn("Modify camera request contains no record fields to update")
-				WriteHTTPError(w, http.StatusBadRequest, "modify camera request contains no record fields to update")
-				return
+				return badRequest("modify camera request contains no record fields to update", nil)
 			}
 		}
 		//TODO: Sanitize Inputs
@@ -588,34 +504,32 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) htt
 			Record:      cameraPatchReq.Record,
 		}
 		if err = tenantService.ModifyCamera(r.Context(), cameraID, modifyRequest); err != nil {
-			WriteHTTPError(w, http.StatusInternalServerError, "unable to update")
-			slog.Error("Error modifying camera", "error", err, "camera_id", cameraID)
-			return
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
+			return internalServerError("unable to update", fmt.Errorf("camera %d: %w", cameraID, err))
 		}
-		WriteHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
+		return WriteHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
 	}
 }
 
-func getAllTenantsHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getAllTenantsHandler(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenants, err := tenantManagementService.GetAllTenants(r.Context())
 		if err != nil {
-			slog.Error("Error fetching all tenants", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch tenants")
-			return
+			return internalServerError("could not fetch tenants", err)
 		}
 		body, err := json.Marshal(tenants)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }
 
-func createTenantHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func createTenantHandler(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		slog.Info("Creating tenant...")
 		// Admin check is now handled by middleware
 
@@ -625,40 +539,35 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 		}
 
 		var tenantReq TenantRequest
-		if !decodeJSONBody(w, r, &tenantReq) {
-			return
+		if err := decodeJSONBody(r, &tenantReq); err != nil {
+			return err
 		}
 
 		if tenantReq.Name == "" {
-			slog.Warn("Missing tenant_name parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing tenant_name parameter")
-			return
+			return badRequest("missing tenant_name parameter", nil)
 		}
 
 		//TODO: Decouple storage and secrets storage
 		tenant, err := tenantManagementService.CreateTenant(r.Context(), tenantReq.Name)
 		if err != nil {
-			slog.Error("Error creating tenant", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not create tenant")
-			return
+			return internalServerError("could not create tenant", err)
 		}
 
 		body, err := json.Marshal(tenant)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "error encoding JSON response")
-			return
+			return internalServerError("error encoding JSON response", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Tenant created successfully", "tenant", tenant)
+		return nil
 	}
 }
 
-func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		cameraId, ok := parseIDPathValue(w, r, PATH_PARAM_CAMERA_ID)
-		if !ok {
-			return
+func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		cameraId, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		if err != nil {
+			return err
 		}
 
 		// Parse JSON request body
@@ -669,90 +578,72 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		}
 
 		var fetchReq FetchMissingCameraCCActivityRequest
-		if !decodeJSONBody(w, r, &fetchReq) {
-			return
+		if err := decodeJSONBody(r, &fetchReq); err != nil {
+			return err
 		}
 
 		if fetchReq.StartDate == "" {
-			slog.Warn("Missing start_date parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing start_date parameter")
-			return
+			return badRequest("missing start_date parameter", nil)
 		}
 		if fetchReq.EndDate == "" {
-			slog.Warn("Missing end_date parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing end_date parameter")
-			return
+			return badRequest("missing end_date parameter", nil)
 		}
 		if fetchReq.DetectionType == "" {
-			slog.Warn("Missing detection_type parameter")
-			WriteHTTPError(w, http.StatusBadRequest, "missing detection_type parameter")
-			return
+			return badRequest("missing detection_type parameter", nil)
 		}
 
 		if !fetchReq.DetectionType.IsValid() {
-			slog.Warn("Invalid detection_type")
-			WriteHTTPError(w, http.StatusBadRequest, "invalid detection_type")
-			return
+			return badRequest("invalid detection_type", nil)
 		}
 
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("fetchMissingCameraCCActivityHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {
-			slog.Warn("Error parsing start_date", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid start_date format. Use YYYY-MM-DD")
-			return
+			return badRequest("Invalid start_date format. Use YYYY-MM-DD", err)
 		}
 
 		endDate, err := civil.ParseDate(fetchReq.EndDate)
 		if err != nil {
-			slog.Warn("Error parsing end_date", "error", err)
-			WriteHTTPError(w, http.StatusBadRequest, "Invalid end_date format. Use YYYY-MM-DD")
-			return
+			return badRequest("Invalid end_date format. Use YYYY-MM-DD", err)
 		}
 
 		if endDate.DaysSince(startDate) < 0 {
-			slog.Warn("Invalid date range", "start_date", startDate, "end_date", endDate)
-			WriteHTTPError(w, http.StatusBadRequest, "end_date must be after or equal to start_date")
-			return
+			return badRequest("end_date must be after or equal to start_date", fmt.Errorf("start_date %s, end_date %s", startDate, endDate))
 		}
 
 		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
 		if err != nil {
-			slog.Error("Error retrieving camera", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not find camera")
-			return
+			if errors.Is(err, storage.ErrCameraNotFound) {
+				return notFound("camera not found", err)
+			}
+			return internalServerError("could not fetch camera", err)
 		}
 
 		fetchRequest, err := tenantService.BuildUniformActivityFetchParams([]models.Camera{*camera}, startDate, endDate, []models.DetectionType{fetchReq.DetectionType}, models.AllCrossTypes)
 		if err != nil {
-			slog.Error("Error building uniform activity fetch params", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not request activity data")
-			return
+			return internalServerError("could not request activity data", err)
 		}
 		err = tenantService.FillMissingCameraCCActivity(r.Context(), fetchRequest)
 		if err != nil {
-			slog.Error("Error fetching missing activity data", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not fetch missing activity data")
-			return
+			return internalServerError("could not fetch missing activity data", err)
 		}
-		WriteHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK)
+		if err := WriteHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
+			return err
+		}
 		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraId)
+		return nil
 	}
 }
 
-func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
+func healthCheckHandler(w http.ResponseWriter, r *http.Request) error {
 	bodyStruct := struct {
 		Status  string `json:"status"`
 		Service string `json:"service"`
@@ -762,87 +653,72 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := json.Marshal(bodyStruct)
 	if err != nil {
-		slog.Error("Failed to marshal healthy status body", "error", err)
-		WriteHTTPError(w, http.StatusInternalServerError, "cannot build healthy status object")
-		return
+		return internalServerError("cannot build healthy status object", err)
 	}
 	WriteHTTPResponse(w, body, http.StatusOK)
+	return nil
 }
 
 type InviteUserRequest struct {
 	Email string `json:"email"`
 }
 
-func sendInitialUserInvite(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func sendInitialUserInvite(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("sendInitialUserInvite was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		var inviteReq InviteUserRequest
-		if !decodeJSONBody(w, r, &inviteReq) {
-			return
+		if err := decodeJSONBody(r, &inviteReq); err != nil {
+			return err
 		}
 
 		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
 		if err != nil {
-			slog.Warn("Invalid email format in request body for invite user")
-			WriteHTTPError(w, http.StatusBadRequest, "invalid email format")
-			return
+			// The parse error can quote part of the address, which is personal data, so it stays out of the logs.
+			return badRequest("invalid email format", nil)
 		}
 
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
 			//TODO: Specify if this failure was due to an existing invite
-			WriteHTTPError(w, http.StatusInternalServerError, "Failed to create the invitation.")
-			return
+			return internalServerError("Failed to create the invitation.", err)
 		}
-		WriteHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
+		return WriteHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
 	}
 }
 
-func revokeInitialUserInvite(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func revokeInitialUserInvite(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("revokeInitialUserInvite was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
 		if err != nil {
 			//TODO: Specify the error cause/type
-			WriteHTTPError(w, http.StatusInternalServerError, "Failed to revoke the invitation.")
-			slog.Error("Error revoking invitation", "error", err)
-			return
+			return internalServerError("Failed to revoke the invitation.", err)
 		}
-		WriteHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
+		return WriteHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
 	}
 }
 
-func createTenantOrgHandler(tenantManagementService *service.TenantManagementService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func createTenantOrgHandler(tenantManagementService *service.TenantManagementService) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("createTenantOrgHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		userAuthInfo, err := GetUserAuthInformationFromRequestContext(r)
 		if err != nil {
-			slog.Error("Error getting user auth information", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 
 		clerkOrgID, err := tenantManagementService.CreateClerkOrganizationForTenant(r.Context(), tenantID, userAuthInfo.ClerkUserID)
 		if err != nil {
-			slog.Error("Error creating clerk organization", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "Failed to create the organization.")
-			return
+			return internalServerError("Failed to create the organization.", err)
 		}
 		resp := map[string]string{
 			"message":      "Organization created successfully",
@@ -850,37 +726,31 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 		}
 		body, err := json.Marshal(resp)
 		if err != nil {
-			slog.Error("Error encoding JSON response", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "Failed to encode response.")
-			return
+			return internalServerError("Failed to encode response.", err)
 		}
 		WriteHTTPResponse(w, body, http.StatusCreated)
+		return nil
 	}
 }
 
-func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
 		tenantID, err := GetTenantIDFromRequestContext(r)
 		if err != nil {
-			slog.Warn("getCamerasStatusHandler was called but tenant id could not be fetched", "error", err)
-			WriteHTTPUnauthorizedError(w)
-			return
+			return err
 		}
 		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 		if err != nil {
-			slog.Error("Error building tenant service", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not build tenant service")
-			return
+			return internalServerError("could not build tenant service", err)
 		}
 
 		cameraStatuses := tenantService.GetAllCamerasStatus()
 		body, err := json.Marshal(cameraStatuses)
 		if err != nil {
-			slog.Error("Error while marshaling camera status map", "error", err)
-			WriteHTTPError(w, http.StatusInternalServerError, "could not parse camera status")
-			return
+			return internalServerError("could not parse camera status", err)
 		}
 
 		WriteHTTPResponse(w, body, http.StatusOK)
+		return nil
 	}
 }

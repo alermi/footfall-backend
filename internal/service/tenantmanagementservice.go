@@ -246,7 +246,10 @@ func (t *TenantManagementService) GetClerkOrgIdByTenantID(ctx context.Context, t
 		clerkOrgID, err = t.tenantManagementRepository.GetClerkOrgIdByTenantID(tx, tenantID)
 		return err
 	}); err != nil {
-		slog.Error("Error fetching clerk id by tenant id", "error", err)
+		// Any caller can send an unknown tenant ID, so logging that at Error would let clients flood the level.
+		if !errors.Is(err, storage.ErrTenantNotFound) {
+			slog.Error("Error fetching clerk id by tenant id", "error", err)
+		}
 		return "", err
 	}
 	return clerkOrgID, nil

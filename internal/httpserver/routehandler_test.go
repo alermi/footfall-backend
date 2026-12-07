@@ -1,11 +1,12 @@
 package httpserver
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -15,7 +16,7 @@ func TestRouteHandler(t *testing.T) {
 		name       string
 		handler    routeHandler
 		wantStatus int
-		wantBody   string
+		wantBody   map[string]string
 	}{
 		{
 			name: "success",
@@ -23,7 +24,7 @@ func TestRouteHandler(t *testing.T) {
 				return WriteHTTPResponseMessage(w, "created", http.StatusCreated)
 			},
 			wantStatus: http.StatusCreated,
-			wantBody:   `{"message":"created"}`,
+			wantBody:   map[string]string{"message": "created"},
 		},
 		{
 			name: "http error",
@@ -31,7 +32,7 @@ func TestRouteHandler(t *testing.T) {
 				return badRequest("missing name parameter", errors.New(cause))
 			},
 			wantStatus: http.StatusBadRequest,
-			wantBody:   "missing name parameter",
+			wantBody:   map[string]string{"code": "bad_request", "message": "missing name parameter"},
 		},
 		{
 			name: "wrapped http error",
@@ -39,7 +40,7 @@ func TestRouteHandler(t *testing.T) {
 				return fmt.Errorf("creating grouping: %w", notFound("grouping not found", errors.New(cause)))
 			},
 			wantStatus: http.StatusNotFound,
-			wantBody:   "grouping not found",
+			wantBody:   map[string]string{"code": "not_found", "message": "grouping not found"},
 		},
 		{
 			name: "plain error",
@@ -47,7 +48,7 @@ func TestRouteHandler(t *testing.T) {
 				return errors.New(cause)
 			},
 			wantStatus: http.StatusInternalServerError,
-			wantBody:   "internal server error",
+			wantBody:   map[string]string{"code": "internal", "message": "internal server error"},
 		},
 	}
 	for _, tc := range tests {
@@ -57,8 +58,16 @@ func TestRouteHandler(t *testing.T) {
 			if rec.Code != tc.wantStatus {
 				t.Errorf("Expected status %d, got %d", tc.wantStatus, rec.Code)
 			}
-			if got := strings.TrimSpace(rec.Body.String()); got != tc.wantBody {
-				t.Errorf("Expected body %q, got %q", tc.wantBody, got)
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Errorf("Expected Content-Type application/json, got %q", got)
+			}
+			// Comparing every field, not just the expected ones, also catches a cause leaking into an extra field.
+			var got map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("Failed to decode the body %q: %v", rec.Body.String(), err)
+			}
+			if !maps.Equal(got, tc.wantBody) {
+				t.Errorf("Expected body %v, got %s", tc.wantBody, rec.Body.String())
 			}
 		})
 	}

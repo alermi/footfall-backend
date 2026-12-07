@@ -14,7 +14,7 @@ func decodeJSONBody(r *http.Request, dst any) error {
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			return newHTTPError(http.StatusRequestEntityTooLarge, "request body too large", err)
+			return newHTTPError(http.StatusRequestEntityTooLarge, codeBodyTooLarge, "request body too large", err)
 		}
 		return badRequest("invalid request body", err)
 	}

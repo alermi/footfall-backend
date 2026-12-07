@@ -381,13 +381,13 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return internalServerError("could not build tenant service", err)
 		}
 		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
-			return badRequest("could not connect to camera", err)
+			return newHTTPError(http.StatusBadRequest, codeCameraConnectionFailed, "could not connect to camera", err)
 		}
 
 		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
-				return badRequest("camera grouping not found", err)
+				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
 			}
 			return internalServerError("could not create camera", err)
 		}

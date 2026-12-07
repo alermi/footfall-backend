@@ -17,7 +17,7 @@ import (
 type SecretsStorage struct {
 	infisicalClient      infisical.InfisicalClientInterface
 	infisicalEnvironment string
-	infisicalProjectId   string
+	infisicalProjectID   string
 	infisicalMutex       sync.Mutex
 }
 
@@ -29,17 +29,17 @@ func NewSecretsStorage(ctx context.Context, cfg config.InfisicalConfig) (*Secret
 	return &SecretsStorage{
 		infisicalClient:      client,
 		infisicalEnvironment: cfg.Environment,
-		infisicalProjectId:   cfg.ProjectId,
+		infisicalProjectID:   cfg.ProjectID,
 		infisicalMutex:       sync.Mutex{},
 	}, nil
 }
 
 func connectVault(ctx context.Context, cfg config.InfisicalConfig) (infisical.InfisicalClientInterface, error) {
 	client := infisical.NewInfisicalClient(ctx, infisical.Config{
-		SiteUrl: cfg.Url,
+		SiteUrl: cfg.URL,
 	})
 
-	_, err := client.Auth().UniversalAuthLogin(cfg.MachineClientId, cfg.MachineClientSecret)
+	_, err := client.Auth().UniversalAuthLogin(cfg.MachineClientID, cfg.MachineClientSecret)
 	if err != nil {
 		slog.Error("Authentication failed", "error", err)
 		return nil, err
@@ -48,12 +48,12 @@ func connectVault(ctx context.Context, cfg config.InfisicalConfig) (infisical.In
 	return client, nil
 }
 
-func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
-	return s.createSecretFolder(tenantId.String(), "/")
+func (s *SecretsStorage) CreateTenantFolder(tenantID uuid.UUID) error {
+	return s.createSecretFolder(tenantID.String(), "/")
 }
 
-func (s *SecretsStorage) DeleteTenantFolder(tenantId uuid.UUID) error {
-	return s.DeleteFolderByName(tenantId.String(), "/")
+func (s *SecretsStorage) DeleteTenantFolder(tenantID uuid.UUID) error {
+	return s.DeleteFolderByName(tenantID.String(), "/")
 }
 
 func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, error) {
@@ -61,7 +61,7 @@ func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, erro
 	defer s.infisicalMutex.Unlock()
 
 	folders, err := s.infisicalClient.Folders().List(infisical.ListFoldersOptions{
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 		Environment: s.infisicalEnvironment,
 		Path:        path,
 	})
@@ -77,7 +77,7 @@ func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
 		FolderName:  folderName,
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 		Environment: s.infisicalEnvironment,
 		Path:        path,
 	})
@@ -90,20 +90,20 @@ func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
 }
 
 // TODO: Refuse outside dev mode, as SchemaManager.DeleteSchema does. Today only ClearAllData's check guards this.
-func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
+func (s *SecretsStorage) DeleteFolderByID(folderID, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 	_, err := s.infisicalClient.Folders().Delete(infisical.DeleteFolderOptions{
-		FolderID:    folderId,
-		ProjectID:   s.infisicalProjectId,
+		FolderID:    folderID,
+		ProjectID:   s.infisicalProjectID,
 		Environment: s.infisicalEnvironment,
 		Path:        path,
 	})
 	if err != nil {
-		slog.Error("Error deleting folder", "folderId", folderId, "error", err)
+		slog.Error("Error deleting folder", "folderID", folderID, "error", err)
 		return err
 	}
-	slog.Info("Folder deleted successfully", "folderId", folderId)
+	slog.Info("Folder deleted successfully", "folderID", folderID)
 	return nil
 }
 
@@ -127,7 +127,7 @@ func (s *SecretsStorage) createSecret(key, value, path string) error {
 		SecretKey:   key,
 		SecretValue: value,
 		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 		SecretPath:  path,
 	})
 	return err
@@ -142,7 +142,7 @@ func (s *SecretsStorage) updateSecret(key, value, path string) error {
 		SecretKey:      key,
 		NewSecretValue: value,
 		Environment:    s.infisicalEnvironment,
-		ProjectID:      s.infisicalProjectId,
+		ProjectID:      s.infisicalProjectID,
 		SecretPath:     path,
 	})
 	return err
@@ -157,7 +157,7 @@ func (s *SecretsStorage) deleteSecret(key, path string) error {
 	_, err := s.infisicalClient.Secrets().Delete(infisical.DeleteSecretOptions{
 		SecretKey:   key,
 		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 		SecretPath:  path,
 	})
 	return err
@@ -170,7 +170,7 @@ func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 		Name:        name,
 		Path:        path,
 		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 	})
 	return err
 }
@@ -184,7 +184,7 @@ func (s *SecretsStorage) getSecret(key, path string) (string, error) {
 	secret, err := s.infisicalClient.Secrets().Retrieve(infisical.RetrieveSecretOptions{
 		SecretKey:   key,
 		Environment: s.infisicalEnvironment,
-		ProjectID:   s.infisicalProjectId,
+		ProjectID:   s.infisicalProjectID,
 		SecretPath:  path,
 	})
 	if err != nil {

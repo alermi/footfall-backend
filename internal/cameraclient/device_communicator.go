@@ -12,21 +12,21 @@ type DeviceCommunicator interface {
 	IsInitialized() bool
 
 	CreateDevice(ctx context.Context) (uintptr, error)
-	DestroyDevice(ctx context.Context, deviceId uintptr) error
+	DestroyDevice(ctx context.Context, deviceID uintptr) error
 
 	DeviceLogin(
 		ctx context.Context,
-		deviceId uintptr,
+		deviceID uintptr,
 		callback ConnectionCallbackFunc,
-		ipOrId string,
+		ipOrID string,
 		port int,
 		username string,
 		password string,
-		ddnsIdServerAddr string,
+		ddnsIDServerAddr string,
 		p2pType string,
 		oemType string,
 		protocol string,
 	) error
 
-	DeviceLogout(ctx context.Context, deviceId uintptr) error
+	DeviceLogout(ctx context.Context, deviceID uintptr) error
 }

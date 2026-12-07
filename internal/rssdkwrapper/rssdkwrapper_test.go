@@ -16,12 +16,12 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
-	deviceId, err := deviceCommunicator.CreateDevice(context.Background())
+	deviceID, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error on CreateDevice: %v", err)
 	}
 	defer func() {
-		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId); err != nil {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID); err != nil {
 			t.Errorf("Error on DestroyDevice: %v", err)
 		}
 	}()
@@ -29,7 +29,7 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId, connectionCallbackFunc, fixture.P2PId, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID, connectionCallbackFunc, fixture.P2PID, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 
@@ -43,7 +43,7 @@ func TestSingleCameraEndToEnd(t *testing.T) {
 		t.Fatalf("Timeout waiting for login response")
 	}
 
-	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId); err != nil {
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID); err != nil {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 }
@@ -55,24 +55,24 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
-	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+	deviceID1, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error creating device: %v", err)
 	}
 
 	defer func() {
-		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 			t.Errorf("Error on DestroyDevice: %v", err)
 		}
 	}()
 
-	deviceId2, err := deviceCommunicator.CreateDevice(context.Background())
+	deviceID2, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error creating device: %v", err)
 	}
 
 	defer func() {
-		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID2); err != nil {
 			t.Errorf("Error on DestroyDevice: %v", err)
 		}
 	}()
@@ -83,10 +83,10 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, fixture1.P2PId, fixture1.Port, fixture1.Username, fixture1.Password, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc1, fixture1.P2PID, fixture1.Port, fixture1.Username, fixture1.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 1: %v", err)
 	}
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, fixture2.P2PId, fixture2.Port, fixture2.Username, fixture2.Password, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID2, connectionCallbackFunc2, fixture2.P2PID, fixture2.Port, fixture2.Username, fixture2.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin 2: %v", err)
 	}
 
@@ -100,10 +100,10 @@ func TestMultipleCamerasOnSameThreadEndToEnd(t *testing.T) {
 		t.Fatalf("Timeout waiting for login response")
 	}
 
-	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId2); err != nil {
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID2); err != nil {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
-	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
@@ -118,13 +118,13 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	deviceCommunicator := &SDKAdapter{}
 	deviceCommunicator.Init()
 
-	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+	deviceID1, err := deviceCommunicator.CreateDevice(context.Background())
 	if err != nil {
 		t.Fatalf("Error on CreateDevice: %v", err)
 	}
 
 	defer func() {
-		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+		if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 			t.Errorf("Error on DestroyDevice: %v", err)
 		}
 	}()
@@ -132,7 +132,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 	loginChannel := make(chan error, 1)
 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, fixture.P2PId, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
+	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc, fixture.P2PID, fixture.Port, fixture.Username, fixture.Password, "", "tutk", "default", "https"); err != nil {
 		t.Fatalf("Error on DeviceLogin: %v", err)
 	}
 
@@ -146,11 +146,11 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 		t.Fatalf("Timeout waiting for login response")
 	}
 
-	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
-	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 		t.Fatalf("Error on DeviceLogout: %v", err)
 	}
 
@@ -167,12 +167,12 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	deviceCommunicator := &SDKWrapper{}
 // 	deviceCommunicator.Init()
 
-// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	deviceID1, err := deviceCommunicator.CreateDevice(context.Background())
 // 	if err != nil {
 // 		t.Fatalf("Error on CreateDevice: %v", err)
 // 	}
 
-// 	deviceId2, err := deviceCommunicator.CreateDevice(context.Background())
+// 	deviceID2, err := deviceCommunicator.CreateDevice(context.Background())
 // 	if err != nil {
 // 		t.Fatalf("Error on CreateDevice: %v", err)
 // 	}
@@ -183,7 +183,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
 // 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
 
-// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
 // 		t.Fatalf("Error on DeviceLogin 1: %v", err)
 // 	}
 
@@ -196,7 +196,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	case <-loginTimeout:
 // 		t.Fatalf("Timeout waiting for login response")
 // 	}
-// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId2, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID2, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
 // 		t.Fatalf("Error on DeviceLogin 2: %v", err)
 // 	}
 
@@ -210,18 +210,18 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 		t.Fatalf("Timeout waiting for login response")
 // 	}
 
-// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DeviceLogout: %v", err)
 // 	}
 // 	//TODO: Test if we are still able to fetch data from device 2 here (After the first logout)
-// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId2); err != nil {
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID2); err != nil {
 // 		t.Fatalf("Error on DeviceLogout: %v", err)
 // 	}
 
-// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DestroyDevice: %v", err)
 // 	}
-// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId2); err != nil {
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID2); err != nil {
 // 		t.Fatalf("Error on DestroyDevice: %v", err)
 // 	}
 // }
@@ -237,7 +237,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	deviceCommunicator := &SDKWrapper{}
 // 	deviceCommunicator.Init()
 
-// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	deviceID1, err := deviceCommunicator.CreateDevice(context.Background())
 // 	if err != nil {
 // 		t.Fatalf("Error on CreateDevice: %v", err)
 // 	}
@@ -245,7 +245,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	loginChannel1 := make(chan error, 1)
 // 	connectionCallbackFunc1 := buildConnectionCallbackFunc(loginChannel1, t)
 
-// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc1, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
 // 		t.Fatalf("Error on DeviceLogin: %v", err)
 // 	}
 
@@ -262,7 +262,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	loginChannel2 := make(chan error, 1)
 // 	connectionCallbackFunc2 := buildConnectionCallbackFunc(loginChannel2, t)
 
-// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
+// 	if err := deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc2, id1, port1IntValue, username1, password1, "", "tutk", "default", "https"); err != nil {
 // 		t.Fatalf("Error on DeviceLogin: %v", err)
 // 	}
 
@@ -276,11 +276,11 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 		t.Fatalf("Timeout waiting for login response 2")
 // 	}
 
-// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DeviceLogout: %v", err)
 // 	}
 
-// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DestroyDevice: %v", err)
 // 	}
 
@@ -298,7 +298,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	deviceCommunicator := &SDKWrapper{}
 // 	deviceCommunicator.Init()
 
-// 	deviceId1, err := deviceCommunicator.CreateDevice(context.Background())
+// 	deviceID1, err := deviceCommunicator.CreateDevice(context.Background())
 // 	if err != nil {
 // 		t.Fatalf("Error on CreateDevice: %v", err)
 // 	}
@@ -306,7 +306,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	loginChannel := make(chan error, 1)
 // 	connectionCallbackFunc := buildConnectionCallbackFunc(loginChannel, t)
 
-// 	deviceCommunicator.DeviceLogin(context.Background(), deviceId1, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https")
+// 	deviceCommunicator.DeviceLogin(context.Background(), deviceID1, connectionCallbackFunc, id1, port1IntValue, username1, password1, "", "tutk", "default", "https")
 
 // 	loginTimeout := time.After(15 * time.Second)
 // 	select {
@@ -318,15 +318,15 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 		t.Fatalf("Timeout waiting for login response")
 // 	}
 
-// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DeviceLogout(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DeviceLogout: %v", err)
 // 	}
 
-// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DestroyDevice: %v", err)
 // 	}
 
-// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceId1); err != nil {
+// 	if err := deviceCommunicator.DestroyDevice(context.Background(), deviceID1); err != nil {
 // 		t.Fatalf("Error on DestroyDevice: %v", err)
 // 	}
 // }

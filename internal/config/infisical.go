@@ -1,11 +1,11 @@
 package config
 
 type InfisicalConfig struct {
-	Url                 string
-	MachineClientId     string
+	URL                 string
+	MachineClientID     string
 	MachineClientSecret string
 	Environment         string
-	ProjectId           string
+	ProjectID           string
 }
 
 func LoadInfisicalConfig() (InfisicalConfig, error) {
@@ -17,12 +17,12 @@ func LoadInfisicalConfig() (InfisicalConfig, error) {
 	if err != nil {
 		return InfisicalConfig{}, err
 	}
-	projectId, err := getEnv("INFISICAL_PROJECT_ID")
+	projectID, err := getEnv("INFISICAL_PROJECT_ID")
 	if err != nil {
 		return InfisicalConfig{}, err
 	}
 
-	clientId, err := getEnv("INFISICAL_MACHINE_CLIENT_ID")
+	clientID, err := getEnv("INFISICAL_MACHINE_CLIENT_ID")
 	if err != nil {
 		return InfisicalConfig{}, err
 	}
@@ -32,10 +32,10 @@ func LoadInfisicalConfig() (InfisicalConfig, error) {
 	}
 
 	return InfisicalConfig{
-		Url:                 url,
-		MachineClientId:     clientId,
+		URL:                 url,
+		MachineClientID:     clientID,
 		MachineClientSecret: clientSecret,
 		Environment:         env,
-		ProjectId:           projectId,
+		ProjectID:           projectID,
 	}, nil
 }

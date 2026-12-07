@@ -3,7 +3,7 @@ package config
 import "fmt"
 
 type CameraFixture struct {
-	P2PId    string
+	P2PID    string
 	Username string
 	Password string
 	Port     int
@@ -17,7 +17,7 @@ func LoadCameraFixture(number int) (CameraFixture, error) {
 		return CameraFixture{}, err
 	}
 	return CameraFixture{
-		P2PId:    getEnvOptional(fmt.Sprintf("TEST_P2P_ID_%d", number), ""),
+		P2PID:    getEnvOptional(fmt.Sprintf("TEST_P2P_ID_%d", number), ""),
 		Username: getEnvOptional(fmt.Sprintf("TEST_USERNAME_%d", number), ""),
 		Password: getEnvOptional(fmt.Sprintf("TEST_PASSWORD_%d", number), ""),
 		Port:     port,
@@ -27,5 +27,5 @@ func LoadCameraFixture(number int) (CameraFixture, error) {
 // IsConfigured reports whether all four values are set, so callers can branch on it
 // rather than assume the hardware is present.
 func (c CameraFixture) IsConfigured() bool {
-	return c.P2PId != "" && c.Username != "" && c.Password != "" && c.Port != 0
+	return c.P2PID != "" && c.Username != "" && c.Password != "" && c.Port != 0
 }

@@ -98,7 +98,7 @@ func (t *TenantManagementRepository) ClearClerkOrgID(tx TenantManagementTx, tena
 	return nil
 }
 
-func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementRepository) GetClerkOrgIDByTenantID(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
@@ -110,12 +110,12 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantID(tx TenantManagement
 		slog.Error("Error getting Clerk Org ID by Tenant ID", "error", err)
 		return "", err
 	}
-	if tenant.ClerkOrganizationId == nil {
+	if tenant.ClerkOrganizationID == nil {
 		return "", nil
 	}
-	return *tenant.ClerkOrganizationId, nil
+	return *tenant.ClerkOrganizationID, nil
 }
-func (t *TenantManagementRepository) GetClerkOrgIdByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementRepository) GetClerkOrgIDByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
@@ -124,10 +124,10 @@ func (t *TenantManagementRepository) GetClerkOrgIdByTenantIDForUpdate(tx TenantM
 		slog.Error("Error getting Clerk Org ID by Tenant ID for update", "error", err)
 		return "", err
 	}
-	if tenant.ClerkOrganizationId == nil {
+	if tenant.ClerkOrganizationID == nil {
 		return "", nil
 	}
-	return *tenant.ClerkOrganizationId, nil
+	return *tenant.ClerkOrganizationID, nil
 }
 
 func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {

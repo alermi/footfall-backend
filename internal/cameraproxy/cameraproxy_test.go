@@ -13,11 +13,11 @@ func TestCheckCameraConnection_ErrorDoesNotLeakCredentials(t *testing.T) {
 		Password: "sensitive_pass_67890",
 	}
 	config := models.CameraConnectionConfig{
-		P2pId:            "TEST-P2P-ID",
+		P2PID:            "TEST-P2P-ID",
 		Port:             8000,
-		DdnsIdServerAddr: "ddns.example.com",
-		P2pType:          "p2p",
-		OemType:          "oem",
+		DDNSIDServerAddr: "ddns.example.com",
+		P2PType:          "p2p",
+		OEMType:          "oem",
 		Protocol:         "proto",
 	}
 
@@ -33,7 +33,7 @@ func TestCheckCameraConnection_ErrorDoesNotLeakCredentials(t *testing.T) {
 	if strings.Contains(errMsg, credentials.Password) {
 		t.Errorf("error message contains password: %s", errMsg)
 	}
-	if !strings.Contains(errMsg, config.P2pId) {
+	if !strings.Contains(errMsg, config.P2PID) {
 		t.Errorf("error message should contain p2p_id for debuggability, got: %s", errMsg)
 	}
 }

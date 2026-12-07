@@ -17,25 +17,25 @@ import (
 
 // Path parameter names
 const (
-	PATH_PARAM_TENANT_ID          = "tenant_id"
-	PATH_PARAM_CAMERA_ID          = "camera_id"
-	PATH_PARAM_CAMERA_GROUPING_ID = "camera_grouping_id"
-	PATH_PARAM_CLERK_ORG_ID       = "clerk_org_id"
+	PathParamTenantID         = "tenant_id"
+	PathParamCameraID         = "camera_id"
+	PathParamCameraGroupingID = "camera_grouping_id"
+	PathParamClerkOrgID       = "clerk_org_id"
 )
 
 // Route paths
 const (
-	ROUTE_HEALTH                         = "/health"
-	ROUTE_ORGANIZATION_TENANT            = "/organizations/{" + PATH_PARAM_CLERK_ORG_ID + "}/tenant"
-	ROUTE_CAMERAS                        = "/cameras"
-	ROUTE_CAMERA                         = "/cameras/{" + PATH_PARAM_CAMERA_ID + "}"
-	ROUTE_CAMERAS_STATUS                 = "/cameras/status"
-	ROUTE_CAMERA_ACTIVITY_BACKFILLS      = ROUTE_CAMERA + "/activity-backfills"
-	ROUTE_CAMERA_GROUPINGS               = "/camera-groupings"
-	ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY = "/camera-groupings/{" + PATH_PARAM_CAMERA_GROUPING_ID + "}/daily-activity"
-	ROUTE_TENANTS                        = "/tenants"
-	ROUTE_TENANT_INITIAL_INVITATION      = "/tenants/{" + PATH_PARAM_TENANT_ID + "}/initial-invitation"
-	ROUTE_TENANT_ORGANIZATION            = "/tenants/{" + PATH_PARAM_TENANT_ID + "}/organization"
+	RouteHealth                      = "/health"
+	RouteOrganizationTenant          = "/organizations/{" + PathParamClerkOrgID + "}/tenant"
+	RouteCameras                     = "/cameras"
+	RouteCamera                      = "/cameras/{" + PathParamCameraID + "}"
+	RouteCamerasStatus               = "/cameras/status"
+	RouteCameraActivityBackfills     = RouteCamera + "/activity-backfills"
+	RouteCameraGroupings             = "/camera-groupings"
+	RouteCameraGroupingDailyActivity = "/camera-groupings/{" + PathParamCameraGroupingID + "}/daily-activity"
+	RouteTenants                     = "/tenants"
+	RouteTenantInitialInvitation     = "/tenants/{" + PathParamTenantID + "}/initial-invitation"
+	RouteTenantOrganization          = "/tenants/{" + PathParamTenantID + "}/organization"
 )
 
 // TODO: Set timeout to the routes
@@ -46,23 +46,23 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	tenantIDForClerkOrgCreationMiddleware := WithTenantIDForClerkOrgCreation(tenantManagementService)
 
 	// Tenant specific routes
-	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPING_DAILY_ACTIVITY, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodGet+" "+ROUTE_CAMERAS, tenantIDMiddleware(getCamerasHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodPost+" "+ROUTE_CAMERAS, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodDelete+" "+ROUTE_CAMERA, tenantIDMiddleware(deleteCameraHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodPatch+" "+ROUTE_CAMERA, tenantIDMiddleware(modifyCameraHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodGet+" "+ROUTE_CAMERAS_STATUS, tenantIDMiddleware(getCamerasStatusHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodGet+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_GROUPINGS, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
-	mux.Handle(http.MethodPost+" "+ROUTE_CAMERA_ACTIVITY_BACKFILLS, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+RouteCameraGroupingDailyActivity, tenantIDMiddleware(getCameraGroupingDailyActivityHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+RouteCameras, tenantIDMiddleware(getCamerasHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPost+" "+RouteCameras, tenantIDMiddleware(addCameraHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodDelete+" "+RouteCamera, tenantIDMiddleware(deleteCameraHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPatch+" "+RouteCamera, tenantIDMiddleware(modifyCameraHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+RouteCamerasStatus, tenantIDMiddleware(getCamerasStatusHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodGet+" "+RouteCameraGroupings, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPost+" "+RouteCameraGroupings, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPost+" "+RouteCameraActivityBackfills, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
-	mux.Handle(http.MethodGet+" "+ROUTE_ORGANIZATION_TENANT, getOrganizationTenantHandler(tenantManagementService))
-	mux.Handle(http.MethodGet+" "+ROUTE_TENANTS, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
-	mux.Handle(http.MethodPost+" "+ROUTE_TENANTS, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
-	mux.Handle(http.MethodPost+" "+ROUTE_TENANT_INITIAL_INVITATION, systemAdminMiddleware(tenantIDMiddleware(sendInitialUserInvite(tenantManagementService))))
-	mux.Handle(http.MethodDelete+" "+ROUTE_TENANT_INITIAL_INVITATION, systemAdminMiddleware(tenantIDMiddleware(revokeInitialUserInvite(tenantManagementService))))
-	mux.Handle(http.MethodPost+" "+ROUTE_TENANT_ORGANIZATION, tenantIDForClerkOrgCreationMiddleware(createTenantOrgHandler(tenantManagementService)))
+	mux.Handle(http.MethodGet+" "+RouteOrganizationTenant, getOrganizationTenantHandler(tenantManagementService))
+	mux.Handle(http.MethodGet+" "+RouteTenants, systemAdminMiddleware(getAllTenantsHandler(tenantManagementService)))
+	mux.Handle(http.MethodPost+" "+RouteTenants, systemAdminMiddleware(createTenantHandler(tenantManagementService)))
+	mux.Handle(http.MethodPost+" "+RouteTenantInitialInvitation, systemAdminMiddleware(tenantIDMiddleware(sendInitialUserInvite(tenantManagementService))))
+	mux.Handle(http.MethodDelete+" "+RouteTenantInitialInvitation, systemAdminMiddleware(tenantIDMiddleware(revokeInitialUserInvite(tenantManagementService))))
+	mux.Handle(http.MethodPost+" "+RouteTenantOrganization, tenantIDForClerkOrgCreationMiddleware(createTenantOrgHandler(tenantManagementService)))
 }
 
 func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
@@ -72,7 +72,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return err
 		}
 
-		groupingID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_GROUPING_ID)
+		groupingID, err := parseIDPathValue(r, PathParamCameraGroupingID)
 		if err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 func getOrganizationTenantHandler(tenantManagementService *service.TenantManagementService) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		clerkOrgID := r.PathValue(PATH_PARAM_CLERK_ORG_ID)
+		clerkOrgID := r.PathValue(PathParamClerkOrgID)
 
 		userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 		if err != nil {
@@ -312,9 +312,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			P2PID             string `json:"p2p_id"`
 			Port              int    `json:"port"`
 			CameraGroupingIDs []uint `json:"camera_grouping_ids"`
-			DdnsIDServerAddr  string `json:"ddns_id_server_addr"`
+			DDNSIDServerAddr  string `json:"ddns_id_server_addr"`
 			P2PType           string `json:"p2p_type"`
-			OemType           string `json:"oem_type"`
+			OEMType           string `json:"oem_type"`
 			Protocol          string `json:"protocol"`
 			Username          string `json:"username"`
 			Password          string `json:"password"`
@@ -334,7 +334,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return badRequest("missing port parameter", nil)
 		}
 
-		// if cameraReq.DdnsIDServerAddr == "" {
+		// if cameraReq.DDNSIDServerAddr == "" {
 		// 	http.Error(w, `{"error": "missing ddns_id_server_addr parameter"}`, http.StatusBadRequest)
 		// 	return
 		// }
@@ -343,7 +343,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return badRequest("missing p2p_type parameter", nil)
 		}
 
-		if cameraReq.OemType == "" {
+		if cameraReq.OEMType == "" {
 			return badRequest("missing oem_type parameter", nil)
 		}
 
@@ -368,11 +368,11 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			Password: cameraReq.Password,
 		}
 		cameraConfig := models.CameraConnectionConfig{
-			P2pId:            cameraReq.P2PID,
+			P2PID:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
-			DdnsIdServerAddr: cameraReq.DdnsIDServerAddr,
-			P2pType:          cameraReq.P2PType,
-			OemType:          cameraReq.OemType,
+			DDNSIDServerAddr: cameraReq.DDNSIDServerAddr,
+			P2PType:          cameraReq.P2PType,
+			OEMType:          cameraReq.OEMType,
 			Protocol:         cameraReq.Protocol,
 		}
 
@@ -429,7 +429,7 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) route
 
 func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		cameraID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		cameraID, err := parseIDPathValue(r, PathParamCameraID)
 		if err != nil {
 			return err
 		}
@@ -456,7 +456,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 
 func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		cameraID, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		cameraID, err := parseIDPathValue(r, PathParamCameraID)
 		if err != nil {
 			return err
 		}
@@ -494,7 +494,7 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 		}
 
 		if cameraPatchReq.Record != nil {
-			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DdnsIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OemType == nil && cameraPatchReq.Record.Protocol == nil {
+			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DDNSIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OEMType == nil && cameraPatchReq.Record.Protocol == nil {
 				return badRequest("modify camera request contains no record fields to update", nil)
 			}
 		}
@@ -565,7 +565,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 
 func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		cameraId, err := parseIDPathValue(r, PATH_PARAM_CAMERA_ID)
+		cameraID, err := parseIDPathValue(r, PathParamCameraID)
 		if err != nil {
 			return err
 		}
@@ -619,7 +619,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return badRequest("end_date must be after or equal to start_date", fmt.Errorf("start_date %s, end_date %s", startDate, endDate))
 		}
 
-		camera, err := tenantService.GetCameraById(r.Context(), cameraId)
+		camera, err := tenantService.GetCameraByID(r.Context(), cameraID)
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraNotFound) {
 				return notFound("camera not found", err)
@@ -638,7 +638,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		if err := WriteHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
 			return err
 		}
-		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraId)
+		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraID)
 		return nil
 	}
 }

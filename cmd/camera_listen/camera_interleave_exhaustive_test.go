@@ -13,16 +13,16 @@ import (
 )
 
 const (
-	INITIAL_LIFECYCLE_STATE LifecycleState = iota
-	CREATED_LIFECYCLE_STATE
-	CONNECTED_LIFECYCLE_STATE
-	DISCONNECTED_LIFECYCLE_STATE
-	DESTROYED_LIFECYCLE_STATE
+	InitialLifecycleState LifecycleState = iota
+	CreatedLifecycleState
+	ConnectedLifecycleState
+	DisconnectedLifecycleState
+	DestroyedLifecycleState
 
-	NUMBER_OF_LIFECYCLE_STATES
+	NumberOfLifecycleStates
 )
 
-const NUMBER_OF_LIFECYCLE_TRANSITIONS = NUMBER_OF_LIFECYCLE_STATES - 1
+const NumberOfLifecycleTransitions = NumberOfLifecycleStates - 1
 
 type LifecycleState int
 
@@ -38,7 +38,7 @@ type CameraLifecycle struct {
 }
 
 func NewCameraLifecycle(camera models.CameraConnectionConfig, username string, password string, deviceCommunicator cameraclient.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraLifecycle {
-	return &CameraLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: INITIAL_LIFECYCLE_STATE, t: t, cameraClient: nil}
+	return &CameraLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: InitialLifecycleState, t: t, cameraClient: nil}
 }
 
 func (cal *CameraLifecycle) Initialize() error {
@@ -47,7 +47,7 @@ func (cal *CameraLifecycle) Initialize() error {
 		return fmt.Errorf("client was not created successfully: %w", err)
 	}
 	cal.cameraClient = client
-	cal.lifecycleState = CREATED_LIFECYCLE_STATE
+	cal.lifecycleState = CreatedLifecycleState
 	return nil
 }
 
@@ -55,7 +55,7 @@ func (cal *CameraLifecycle) Connect() error {
 	if err := cal.cameraClient.Connect(cal.ctx, cal.username, cal.password); err != nil {
 		return err
 	}
-	cal.lifecycleState = CONNECTED_LIFECYCLE_STATE
+	cal.lifecycleState = ConnectedLifecycleState
 	return nil
 }
 
@@ -63,7 +63,7 @@ func (cal *CameraLifecycle) Disconnect() error {
 	if err := cal.cameraClient.Disconnect(cal.ctx); err != nil {
 		return err
 	}
-	cal.lifecycleState = DISCONNECTED_LIFECYCLE_STATE
+	cal.lifecycleState = DisconnectedLifecycleState
 	return nil
 }
 
@@ -71,20 +71,20 @@ func (cal *CameraLifecycle) Destroy() error {
 	if err := cal.cameraClient.DestroyDevice(cal.ctx); err != nil {
 		return err
 	}
-	cal.lifecycleState = DESTROYED_LIFECYCLE_STATE
+	cal.lifecycleState = DestroyedLifecycleState
 	return nil
 }
 func (cal *CameraLifecycle) ProgressToNextState() error {
 	switch cal.lifecycleState {
-	case INITIAL_LIFECYCLE_STATE:
+	case InitialLifecycleState:
 		return cal.Initialize()
-	case CREATED_LIFECYCLE_STATE:
+	case CreatedLifecycleState:
 		return cal.Connect()
-	case CONNECTED_LIFECYCLE_STATE:
+	case ConnectedLifecycleState:
 		return cal.Disconnect()
-	case DISCONNECTED_LIFECYCLE_STATE:
+	case DisconnectedLifecycleState:
 		return cal.Destroy()
-	case DESTROYED_LIFECYCLE_STATE:
+	case DestroyedLifecycleState:
 		return errors.New("camera lifecycle is already destroyed")
 	default:
 		return fmt.Errorf("invalid lifecycle state: %d", cal.lifecycleState)
@@ -92,12 +92,12 @@ func (cal *CameraLifecycle) ProgressToNextState() error {
 }
 func (cal *CameraLifecycle) CleanUp() {
 	switch cal.lifecycleState {
-	case CREATED_LIFECYCLE_STATE:
+	case CreatedLifecycleState:
 		cal.Destroy()
-	case CONNECTED_LIFECYCLE_STATE:
+	case ConnectedLifecycleState:
 		cal.Disconnect()
 		cal.Destroy()
-	case DISCONNECTED_LIFECYCLE_STATE:
+	case DisconnectedLifecycleState:
 		cal.Destroy()
 	}
 }
@@ -109,11 +109,11 @@ It should NOT produce duplicate scenarios, and should produce all possible uniqu
 HOWEVER, it should also not produce scenarios where if cameras were flipped, the same scenario would be produced.
 For example, [1, 2, 1, 2, 1, 2, 1, 2] and [2, 1, 2, 1, 2, 1, 2, 1] are the same scenario. We should NOT produce both of these scenarios.
 */
-const NUM_CAMERAS = 2
+const NumCameras = 2
 
 func produceInterleavedProgressToNextStateArrays() [][]int {
 	// We will solve the duplication problem by fixing the first element to 1 in all scenarios.
-	scenariosWithMissingInitialNumber := buildScenariosRecursively(int(NUMBER_OF_LIFECYCLE_TRANSITIONS)-1, int(NUMBER_OF_LIFECYCLE_TRANSITIONS))
+	scenariosWithMissingInitialNumber := buildScenariosRecursively(int(NumberOfLifecycleTransitions)-1, int(NumberOfLifecycleTransitions))
 	finalResult := make([][]int, len(scenariosWithMissingInitialNumber))
 	for i := 0; i < len(scenariosWithMissingInitialNumber); i++ {
 		finalResult[i] = append([]int{1}, scenariosWithMissingInitialNumber[i]...)
@@ -166,20 +166,20 @@ func TestInterleavedScenarios(t *testing.T) {
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{
-		P2pId:            fixture1.P2PId,
+		P2PID:            fixture1.P2PID,
 		Port:             fixture1.Port,
-		OemType:          "default",
+		OEMType:          "default",
 		Protocol:         "https",
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
 	}
 	camera2 := models.CameraConnectionConfig{
-		P2pId:            fixture2.P2PId,
+		P2PID:            fixture2.P2PID,
 		Port:             fixture2.Port,
-		OemType:          "default",
+		OEMType:          "default",
 		Protocol:         "https",
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
 	}
 	ctx := context.Background()
 	scenarios := produceInterleavedProgressToNextStateArrays()
@@ -204,7 +204,7 @@ func TestInterleavedScenarios(t *testing.T) {
 				err = currLifecycle.ProgressToNextState()
 
 				if err != nil {
-					t.Fatalf("camera with p2p id %s failed to progress to state %d: %v", currLifecycle.camera.P2pId, nextState, err)
+					t.Fatalf("camera with p2p id %s failed to progress to state %d: %v", currLifecycle.camera.P2PID, nextState, err)
 				}
 			}
 		})

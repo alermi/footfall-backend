@@ -16,7 +16,7 @@ func LoadAuthConfig() (AuthConfig, error) {
 	if err != nil {
 		return AuthConfig{}, err
 	}
-	orgId, err := getEnv("SYSTEM_ADMIN_ORG_ID")
+	orgID, err := getEnv("SYSTEM_ADMIN_ORG_ID")
 	if err != nil {
 		return AuthConfig{}, err
 	}
@@ -31,7 +31,7 @@ func LoadAuthConfig() (AuthConfig, error) {
 	}
 	return AuthConfig{
 		ClerkSecretKey:            key,
-		SystemAdminOrganizationID: orgId,
+		SystemAdminOrganizationID: orgID,
 		InviteRedirectURL:         inviteRedirectURL,
 	}, nil
 }

@@ -18,12 +18,12 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator.Init()
 
 	cameraConnectionConfig := models.CameraConnectionConfig{
-		P2pId:            fixture.P2PId,
+		P2PID:            fixture.P2PID,
 		Port:             fixture.Port,
-		OemType:          "default",
+		OEMType:          "default",
 		Protocol:         "https",
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
 	}
 	ctx := context.Background()
 	cameraClient, err := cameraclient.NewCameraClient(ctx, deviceCommunicator, cameraConnectionConfig)
@@ -58,20 +58,20 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator.Init()
 
 	camera1 := models.CameraConnectionConfig{
-		P2pId:            fixture1.P2PId,
+		P2PID:            fixture1.P2PID,
 		Port:             fixture1.Port,
-		OemType:          "default",
+		OEMType:          "default",
 		Protocol:         "https",
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
 	}
 	camera2 := models.CameraConnectionConfig{
-		P2pId:            fixture2.P2PId,
+		P2PID:            fixture2.P2PID,
 		Port:             fixture2.Port,
-		OemType:          "default",
+		OEMType:          "default",
 		Protocol:         "https",
-		DdnsIdServerAddr: "",
-		P2pType:          "tutk",
+		DDNSIDServerAddr: "",
+		P2PType:          "tutk",
 	}
 	// ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	// defer cancel()

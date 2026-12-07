@@ -78,11 +78,11 @@ func (sf *CameraSubprocessProxy) CheckCameraConnection(ctx context.Context, cred
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		slog.Error("check-connection subprocess failed", "p2p_id", config.P2pId, "stderr", stderr.String())
-		return fmt.Errorf("camera connection check failed for p2p_id=%s: %w", config.P2pId, err)
+		slog.Error("check-connection subprocess failed", "p2p_id", config.P2PID, "stderr", stderr.String())
+		return fmt.Errorf("camera connection check failed for p2p_id=%s: %w", config.P2PID, err)
 	}
 
-	slog.Info("Successful CheckCameraConnection", "p2p_id", config.P2pId)
+	slog.Info("Successful CheckCameraConnection", "p2p_id", config.P2PID)
 	return nil
 }
 
@@ -124,7 +124,7 @@ type FetchOutput struct {
 
 type CameraSummary struct {
 	CameraID          uint
-	P2pID             string
+	P2PID             string
 	ConnectionError   string
 	FetchErrors       []string
 	SuccessfulFetches int
@@ -246,7 +246,7 @@ func (af *CameraProxy) FetchActivityData(ctx context.Context, fetchParams FetchP
 
 		cameraSummaries = append(cameraSummaries, CameraSummary{
 			CameraID:          res.cameraID,
-			P2pID:             res.p2pID,
+			P2PID:             res.p2pID,
 			ConnectionError:   connErrStr,
 			FetchErrors:       fetchErrStrs,
 			SuccessfulFetches: len(res.results),
@@ -254,7 +254,7 @@ func (af *CameraProxy) FetchActivityData(ctx context.Context, fetchParams FetchP
 		for _, result := range res.results {
 			transformedResults = append(transformedResults, ActivityFetchResult{
 				CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
-					CameraId:      res.cameraID,
+					CameraID:      res.cameraID,
 					Date:          result.date,
 					DetectionType: result.detectionType,
 					CrossType:     result.crossType,
@@ -294,7 +294,7 @@ func (af *CameraProxy) fetchSingleCameraActivityData(ctx context.Context,
 	}()
 
 	if err := cameraClient.Connect(ctx, cameraFetchGroup.Username, cameraFetchGroup.Password); err != nil {
-		slog.Error("Error on camera connect", "error", err, "camera_id", cameraFetchGroup.CameraID, "camera_p2p_id", cameraFetchGroup.ConnectionConfig.P2pId)
+		slog.Error("Error on camera connect", "error", err, "camera_id", cameraFetchGroup.CameraID, "camera_p2p_id", cameraFetchGroup.ConnectionConfig.P2PID)
 		return cameraFetchResult{
 			cameraID:        cameraFetchGroup.CameraID,
 			connectionError: err,
@@ -345,7 +345,7 @@ func (af *CameraProxy) fetchSingleCameraActivityData(ctx context.Context,
 
 	return cameraFetchResult{
 		cameraID:    cameraFetchGroup.CameraID,
-		p2pID:       cameraFetchGroup.ConnectionConfig.P2pId,
+		p2pID:       cameraFetchGroup.ConnectionConfig.P2PID,
 		results:     activities,
 		fetchErrors: fetchErrors,
 	}

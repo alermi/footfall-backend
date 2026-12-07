@@ -16,7 +16,7 @@ func SendRequestToServer(server *httptest.Server, method, endpoint, body string,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if tenantID != uuid.Nil {
-		req.Header.Set(constants.TENANT_ID_HEADER, tenantID.String())
+		req.Header.Set(constants.TenantIDHeader, tenantID.String())
 	}
 	resp, err := server.Client().Do(req)
 	if err != nil {

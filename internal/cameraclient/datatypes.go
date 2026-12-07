@@ -28,9 +28,9 @@ type DeviceInfo struct {
 		DeviceMainMenu                    []string               `json:"device_main_menu"`
 		EncodeTypeAbility                 []string               `json:"encode_type_ability"`
 		ConcentrateLinkageScheduleAbility []string               `json:"concentrate_linkage_schedule_ability"`
-		PtzAbility                        map[string]interface{} `json:"ptz_ability"`
-		SupportSubscribeApi               []string               `json:"support_subscribe_api"`
-		SupportAiPidlcd                   bool                   `json:"support_ai_pidlcd"`
+		PTZAbility                        map[string]interface{} `json:"ptz_ability"`
+		SupportSubscribeAPI               []string               `json:"support_subscribe_api"`
+		SupportAIPIDLCD                   bool                   `json:"support_ai_pidlcd"`
 		SupportFaceConfig                 bool                   `json:"support_face_config"`
 		SupportRepeatVisitor              bool                   `json:"support_repeat_visitor"`
 		SupportFaceAttendance             bool                   `json:"support_face_attendance"`
@@ -42,7 +42,7 @@ type DeviceInfo struct {
 		SupportIntrusionSearch            bool                   `json:"support_Intrusion_search"`
 		SupportRegionEntranceSearch       bool                   `json:"support_RegionEntrance_search"`
 		SupportRegionExitingSearch        bool                   `json:"support_RegionExiting_search"`
-		DevicePreviewAiItem               []string               `json:"device_preview_AI_item"`
+		DevicePreviewAIItem               []string               `json:"device_preview_AI_item"`
 		SupportOcclusionDetection         bool                   `json:"support_occlusion_detection"`
 		DevicePreviewAbility              []string               `json:"device_preview_ability"`
 		DevPlayBackcap                    int                    `json:"dev_play_backcap"`
@@ -59,7 +59,7 @@ type DeviceInfo struct {
 		} `json:"stream_profile"`
 		DefaultStream            string `json:"default_stream"`
 		SupportFtpUpgrade        bool   `json:"support_ftp_upgrade"`
-		SupportHttpUpgrade       bool   `json:"support_http_upgrade"`
+		SupportHTTPUpgrade       bool   `json:"support_http_upgrade"`
 		SupportGetUpgradeUrlpw   bool   `json:"support_get_upgradeUrlpw"`
 		BackupVideoEncryptionPwd struct {
 			Type   string `json:"type"`
@@ -76,8 +76,8 @@ type DeviceInfo struct {
 		LocalAlarmoutNum                  int    `json:"local_alarmout_num"`
 		SupportIeDownSnap                 bool   `json:"support_ie_down_snap"`
 		PreviewNum                        int    `json:"preview_num"`
-		MacAddr                           string `json:"mac_addr"`
-		P2pId                             string `json:"p2p_id"`
+		MACAddr                           string `json:"mac_addr"`
+		P2PID                             string `json:"p2p_id"`
 		Manufacturer                      string `json:"manufacturer"`
 		SupportSmart                      bool   `json:"support_smart"`
 		SupportSmartRecord                bool   `json:"support_smart_record"`
@@ -93,7 +93,7 @@ type DeviceInfo struct {
 		SupportManualRecord               bool   `json:"support_manual_record"`
 		SupportVideoCoverRecord           bool   `json:"support_video_cover_record"`
 		SupportMoreChnPlayback            bool   `json:"support_more_chn_playback"`
-		SupportAiNotificationSubscribe    bool   `json:"support_ai_notification_subscribe"`
+		SupportAINotificationSubscribe    bool   `json:"support_ai_notification_subscribe"`
 		IshideNotificationIntervalnew824  bool   `json:"ishide_notification_intervalnew_8.2.4"`
 		SupportPlaybackNewRecDetail       bool   `json:"support_playback_new_rec_detail"`
 		SupportPlaybackNewRecFileDownload bool   `json:"support_playback_new_rec_file_download"`
@@ -105,7 +105,7 @@ type DeviceInfo struct {
 		UpgradeFileMaxSize                int    `json:"upgrade_file_max_size"`
 		UpgradeHeadTransSize              int    `json:"upgrade_head_trans_size"`
 		SupportEventchkSnap               bool   `json:"support_eventchk_snap"`
-		LocalIp                           string `json:"local_ip"`
+		LocalIP                           string `json:"local_ip"`
 		StreamLinkage                     string `json:"stream_linkage"`
 		FrModelVersion                    int    `json:"FR_model_version"`
 		FdModelVersion                    int    `json:"FD_model_version"`
@@ -125,7 +125,7 @@ type ConnectionCallbackInfo struct {
 	Cookie                 string      `json:"cookie"`
 	DeviceInfo             DeviceInfo  `json:"device_info"`
 	IP                     string      `json:"ip"`
-	IsHttps                int         `json:"is_https"`
+	IsHTTPS                int         `json:"is_https"`
 	PasswordEnc            int         `json:"password_enc"`
 	Port                   int         `json:"port"`
 	Protocol               string      `json:"protocol"`

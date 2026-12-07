@@ -48,7 +48,7 @@ func newTestSchemaManagerWithDevMode(t *testing.T, devMode bool) *SchemaManager 
 // newTestTenantSchemaName returns a name shaped like a real tenant schema. The UUID hyphens matter:
 // they are why the schema name has to be quoted everywhere it reaches SQL.
 func newTestTenantSchemaName() string {
-	return constants.TENANT_SCHEMA_PREFIX + uuid.NewString()
+	return constants.TenantSchemaPrefix + uuid.NewString()
 }
 
 func deleteSchema(t *testing.T, schemaManager *SchemaManager, schemaName string) {
@@ -91,7 +91,7 @@ func assertSchemaNotExists(t *testing.T, schemaManager *SchemaManager, schemaNam
 func TestOrphanSchemaRenamesSchema(t *testing.T) {
 	schemaManager := newTestSchemaManager(t)
 	schemaName := newTestTenantSchemaName()
-	orphanedSchemaName := constants.ORPHANED_TENANT_SCHEMA_PREFIX + schemaName
+	orphanedSchemaName := constants.OrphanedTenantSchemaPrefix + schemaName
 
 	t.Cleanup(func() { deleteSchema(t, schemaManager, schemaName) })
 	createTestSchema(t, schemaManager, schemaName)
@@ -117,7 +117,7 @@ func TestOrphanSchemaFailsWhenSourceMissing(t *testing.T) {
 	if !isPgErrorCode(err, pgCodeInvalidSchemaName) {
 		t.Errorf("Expected an undefined schema error, got: %v", err)
 	}
-	assertSchemaNotExists(t, schemaManager, constants.ORPHANED_TENANT_SCHEMA_PREFIX+schemaName)
+	assertSchemaNotExists(t, schemaManager, constants.OrphanedTenantSchemaPrefix+schemaName)
 }
 
 // TestOrphanSchemaFailsWhenTargetExistsAndLeavesSourceIntact pins the asymmetry between the two
@@ -126,7 +126,7 @@ func TestOrphanSchemaFailsWhenSourceMissing(t *testing.T) {
 func TestOrphanSchemaFailsWhenTargetExistsAndLeavesSourceIntact(t *testing.T) {
 	schemaManager := newTestSchemaManager(t)
 	schemaName := newTestTenantSchemaName()
-	orphanedSchemaName := constants.ORPHANED_TENANT_SCHEMA_PREFIX + schemaName
+	orphanedSchemaName := constants.OrphanedTenantSchemaPrefix + schemaName
 
 	t.Cleanup(func() { deleteSchema(t, schemaManager, schemaName) })
 	createTestSchema(t, schemaManager, schemaName)
@@ -147,13 +147,13 @@ func TestOrphanSchemaFailsWhenTargetExistsAndLeavesSourceIntact(t *testing.T) {
 
 func TestOrphanSchemaRejectsAlreadyOrphanedName(t *testing.T) {
 	schemaManager := newTestSchemaManager(t)
-	alreadyOrphanedSchemaName := constants.ORPHANED_TENANT_SCHEMA_PREFIX + newTestTenantSchemaName()
+	alreadyOrphanedSchemaName := constants.OrphanedTenantSchemaPrefix + newTestTenantSchemaName()
 
 	if err := schemaManager.OrphanSchema(alreadyOrphanedSchemaName); err == nil {
 		t.Fatal("Expected orphaning an already orphaned schema to fail")
 	}
 	// The guard runs before any statement, so no double prefixed schema can appear.
-	assertSchemaNotExists(t, schemaManager, constants.ORPHANED_TENANT_SCHEMA_PREFIX+alreadyOrphanedSchemaName)
+	assertSchemaNotExists(t, schemaManager, constants.OrphanedTenantSchemaPrefix+alreadyOrphanedSchemaName)
 }
 
 func TestDeleteSchemaIsIdempotent(t *testing.T) {

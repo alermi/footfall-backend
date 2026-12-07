@@ -18,12 +18,12 @@ func AllTenantModels() []any {
 }
 
 const (
-	ColCameraCameraGroupingId = "camera_grouping_id"
-	ColCameraP2pId            = "p2p_id"
+	ColCameraCameraGroupingID = "camera_grouping_id"
+	ColCameraP2PID            = "p2p_id"
 	ColCameraPort             = "port"
-	ColCameraDdnsIdServerAddr = "ddns_id_server_addr"
-	ColCameraP2pType          = "p2p_type"
-	ColCameraOemType          = "oem_type"
+	ColCameraDDNSIDServerAddr = "ddns_id_server_addr"
+	ColCameraP2PType          = "p2p_type"
+	ColCameraOEMType          = "oem_type"
 	ColCameraProtocol         = "protocol"
 )
 
@@ -37,33 +37,33 @@ type CameraCredentials struct {
 type Camera struct {
 	gorm.Model       `json:"-"`
 	ID               uint             `gorm:"primaryKey" json:"id"`
-	CameraGroupingId *uint            `gorm:"column:camera_grouping_id" json:"camera_grouping_id"`
+	CameraGroupingID *uint            `gorm:"column:camera_grouping_id" json:"camera_grouping_id"`
 	CameraGroupings  []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings"`
 	CameraConnectionConfig
 }
 
 type CameraConnectionConfig struct {
-	P2pId string `gorm:"column:p2p_id;not null;index:idx_camera_p2p_id_active,unique,where:deleted_at IS NULL" json:"p2p_id"`
+	P2PID string `gorm:"column:p2p_id;not null;index:idx_camera_p2p_id_active,unique,where:deleted_at IS NULL" json:"p2p_id"`
 	//TODO: Consider uint16 port
 	Port int `gorm:"column:port;not null" json:"port"`
 	//TODO: Add detect type?
-	DdnsIdServerAddr string `gorm:"column:ddns_id_server_addr;not null" json:"ddns_id_server_addr"`
-	P2pType          string `gorm:"column:p2p_type;not null" json:"p2p_type"`
-	OemType          string `gorm:"column:oem_type;not null" json:"oem_type"`
+	DDNSIDServerAddr string `gorm:"column:ddns_id_server_addr;not null" json:"ddns_id_server_addr"`
+	P2PType          string `gorm:"column:p2p_type;not null" json:"p2p_type"`
+	OEMType          string `gorm:"column:oem_type;not null" json:"oem_type"`
 	Protocol         string `gorm:"column:protocol;not null" json:"protocol"`
 }
 
 func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
-	if c.P2pId == "" {
+	if c.P2PID == "" {
 		return errors.New("p2p_id is required")
 	}
 	return
 }
 
 const (
-	ColCameraCameraGroupingCameraId         = "camera_id"
-	ColCameraCameraGroupingCameraGroupingId = "camera_grouping_id"
-	ColCameraDailyCrossCountCameraId        = "camera_id"
+	ColCameraCameraGroupingCameraID         = "camera_id"
+	ColCameraCameraGroupingCameraGroupingID = "camera_grouping_id"
+	ColCameraDailyCrossCountCameraID        = "camera_id"
 	ColCameraDailyCrossCountDate            = "date"
 	ColCameraDailyCrossCountCrossType       = "cross_type"
 	ColCameraDailyCrossCountDetectionType   = "detection_type"
@@ -79,13 +79,13 @@ type CameraDailyCrossCount struct {
 
 	CameraDailyCrossCountKey
 
-	Camera      *Camera       `gorm:"not null;foreignKey:CameraId;constraint:OnDelete:CASCADE"`
+	Camera      *Camera       `gorm:"not null;foreignKey:CameraID;constraint:OnDelete:CASCADE"`
 	HourlyData  pq.Int32Array `gorm:"column:hourly_data;type:integer[]"`
 	IsFinalized bool          `gorm:"column:is_finalized;not null;default:false"`
 }
 
 type CameraDailyCrossCountKey struct {
-	CameraId      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
+	CameraID      uint          `gorm:"column:camera_id;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
 	Date          civil.Date    `gorm:"column:date;type:date;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
 	CrossType     CrossType     `gorm:"column:cross_type;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`
 	DetectionType DetectionType `gorm:"column:detection_type;not null;uniqueIndex:idx_camera_daily_cross_count_unique"`

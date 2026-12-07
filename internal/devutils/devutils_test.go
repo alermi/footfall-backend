@@ -10,7 +10,7 @@ import (
 // The dependencies are zero values on purpose: the check has to refuse before anything touches them.
 func TestClearAllDataRefusesOutsideDevMode(t *testing.T) {
 	t.Setenv("DEV_MODE", "false")
-	if err := ClearAllData(t.Context(), storage.StorageLayer{}); !errors.Is(err, errNotDevMode) {
+	if err := ClearAllData(t.Context(), storage.Layer{}); !errors.Is(err, errNotDevMode) {
 		t.Errorf("Expected errNotDevMode, got: %v", err)
 	}
 }

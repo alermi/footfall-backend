@@ -36,7 +36,7 @@ type CameraClient struct {
 }
 
 // TODO: Probably move the create device outside the constructor
-func NewCameraClient(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConnectionConfig models.CameraConnectionConfig) (*CameraClient, error) {
+func New(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConnectionConfig models.CameraConnectionConfig) (*CameraClient, error) {
 	if deviceCommunicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
@@ -65,7 +65,7 @@ func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraClient) GetCameraConnectionConfig() models.CameraConnectionConfig {
+func (ch *CameraClient) CameraConnectionConfig() models.CameraConnectionConfig {
 	return ch.cameraConnectionConfig
 }
 
@@ -409,7 +409,7 @@ func parseTimeZone(tzStr string) (*time.Location, error) {
 func (ch *CameraClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) (val []int32, err error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return ch.getCrossCountingDailyStats(timeoutContext, date, detectionType, crossType)
+	return ch.crossCountingDailyStats(timeoutContext, date, detectionType, crossType)
 }
 
 type ccSearchParams struct {
@@ -431,7 +431,7 @@ type ccRequestBody struct {
 // TODO: Move this to the device communicator
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
-func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
+func (ch *CameraClient) crossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}

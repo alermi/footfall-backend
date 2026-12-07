@@ -42,12 +42,12 @@ func newTestTenantService(t *testing.T) *TenantService {
 		t.Fatalf("Failed to migrate the tenant schema: %v", err)
 	}
 
-	// Mirrors BootstrapServiceLayer's wiring. Only Infisical is swapped out, for in-memory secrets,
+	// Mirrors Bootstrap's wiring. Only Infisical is swapped out, for in-memory secrets,
 	// because these tests never read a secret.
 	tenantRepository := &storage.TenantRepository{}
 	tenantSecretsFactory := mockTenantSecretsFactory{}
 	cameraActivityServiceFactory := NewCameraActivityServiceFactory(testStore.tenantStore, tenantRepository, tenantSecretsFactory)
-	tenantServiceFactory := NewTenantServiceFactory(tenantRepository, testStore.tenantStore, tenantSecretsFactory, nil, camerastatus.NewCameraStatusMap, cameraActivityServiceFactory)
+	tenantServiceFactory := NewTenantServiceFactory(tenantRepository, testStore.tenantStore, tenantSecretsFactory, nil, camerastatus.NewMap, cameraActivityServiceFactory)
 	tenantService, err := tenantServiceFactory.ForTenant(tenantID)
 	if err != nil {
 		t.Fatalf("Failed to build the tenant service: %v", err)
@@ -87,7 +87,7 @@ func TestInitialization(t *testing.T) {
 			}
 			initializeEndTimestamp := time.Now()
 
-			statusMapEnties := tenantService.GetAllCamerasStatus()
+			statusMapEnties := tenantService.CamerasStatus()
 
 			if len(statusMapEnties) != len(tc.cameraIDs) {
 				t.Errorf("Status map does not contain the same amount of unique entries in the cameras slice")
@@ -260,7 +260,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 
 			// Seeding the status map directly keeps this test free of Postgres. TestInitialization
 			// covers how Initialize fills it.
-			cameraStatusMap := camerastatus.NewCameraStatusMap()
+			cameraStatusMap := camerastatus.NewMap()
 			for _, cameraID := range tc.initCameraIDs {
 				cameraStatusMap.Set(cameraID, camerastatus.StatusUnknown)
 			}
@@ -274,7 +274,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 				t.Fatalf("Expected error: %v, got error: %v", tc.expectError, err)
 			}
 
-			cameraStatuses := tenantService.GetAllCamerasStatus()
+			cameraStatuses := tenantService.CamerasStatus()
 			if len(cameraStatuses) != len(tc.expectedStatuses) {
 				t.Errorf("Expected %d camera statuses, but got %d", len(tc.expectedStatuses), len(cameraStatuses))
 			}
@@ -347,7 +347,7 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
 			}
 
-			cameras, err := tenantService.GetAllCamerasIncludingGroupings(t.Context())
+			cameras, err := tenantService.CamerasIncludingGroupings(t.Context())
 			if err != nil {
 				t.Fatalf("Failed to get the cameras: %v", err)
 			}
@@ -406,7 +406,7 @@ func TestAddCameraToGrouping(t *testing.T) {
 				return
 			}
 
-			cameras, err := tenantService.GetAllCamerasIncludingGroupings(t.Context())
+			cameras, err := tenantService.CamerasIncludingGroupings(t.Context())
 			if err != nil {
 				t.Fatalf("Failed to get the cameras: %v", err)
 			}
@@ -417,7 +417,7 @@ func TestAddCameraToGrouping(t *testing.T) {
 	}
 }
 
-func TestGetAllCamerasIncludingGroupings(t *testing.T) {
+func TestCamerasIncludingGroupings(t *testing.T) {
 	tests := []struct {
 		testName           string
 		cameraIDs          []uint
@@ -471,7 +471,7 @@ func TestGetAllCamerasIncludingGroupings(t *testing.T) {
 			testutils.SoftDeleteCameras(t, store, tenantID, tc.deletedCameraIDs)
 			testutils.SoftDeleteGroupings(t, store, tenantID, tc.deletedGroupingIDs)
 
-			cameras, err := tenantService.GetAllCamerasIncludingGroupings(t.Context())
+			cameras, err := tenantService.CamerasIncludingGroupings(t.Context())
 			if err != nil {
 				t.Fatalf("Failed to get the cameras: %v", err)
 			}

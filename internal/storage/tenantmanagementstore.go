@@ -57,11 +57,11 @@ func (t *TenantManagementStore) WithTenantManagementTxOnBaseTx(ctx context.Conte
 	return fn(tenantManagementTx{db: tx})
 }
 
-func (t *TenantManagementStore) GetTenantManagementSchemaName() string {
+func (t *TenantManagementStore) TenantManagementSchemaName() string {
 	return t.tenantManagementSchemaName
 }
 
-func GetSchemaNameFromTenantID(tenantID uuid.UUID) (string, error) {
+func SchemaNameFromTenantID(tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tenantID is nil")
 	}

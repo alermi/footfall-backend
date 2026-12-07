@@ -116,10 +116,10 @@ func newTestTenantManagementService(t *testing.T, migrator dbMigrator, folders s
 		testStore.schemaManager,
 		migrator,
 		testStore.baseStore,
-		auth.NewMockAuthService(),
+		auth.NewMockService(),
 	)
 
-	managementSchemaName := testStore.tenantManagementStore.GetTenantManagementSchemaName()
+	managementSchemaName := testStore.tenantManagementStore.TenantManagementSchemaName()
 	managementSchemaExists, err := testStore.schemaManager.CheckSchemaExists(managementSchemaName)
 	if err != nil {
 		t.Fatalf("Failed to check tenant management schema existence: %v", err)
@@ -410,11 +410,11 @@ func TestTenantAndOrphanedSchemaListsAreDisjoint(t *testing.T) {
 		t.Fatalf("Failed to orphan the schema: %v", err)
 	}
 
-	tenantSchemas, err := tenantManagementService.GetAllTenantSchemas()
+	tenantSchemas, err := tenantManagementService.TenantSchemas()
 	if err != nil {
 		t.Fatalf("Failed to get all tenant schemas: %v", err)
 	}
-	orphanedSchemas, err := tenantManagementService.GetAllOrphanedTenantSchemas()
+	orphanedSchemas, err := tenantManagementService.OrphanedTenantSchemas()
 	if err != nil {
 		t.Fatalf("Failed to get all orphaned tenant schemas: %v", err)
 	}

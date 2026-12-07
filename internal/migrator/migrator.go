@@ -54,7 +54,7 @@ func openScopedDBToSchema(schemaName string) (*sql.DB, error) {
 type DBMigrator struct{}
 
 func (m *DBMigrator) MigrateTenantSchema(ctx context.Context, tenantID uuid.UUID) error {
-	schemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	schemaName, err := storage.SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return fmt.Errorf("could not derive the schema name for tenant %s: %w", tenantID, err)
 	}

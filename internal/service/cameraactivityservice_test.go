@@ -59,7 +59,7 @@ func (m *mockActivityRepository) UpsertCameraDailyCrossCounts(tx storage.TenantT
 	return nil
 }
 
-func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+func (m *mockActivityRepository) CameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	//Left off: adjusting tests for the finalized/non finalized counts
 	// Also gotta add tests to make sure we dont re-fetch the finalized counts
 	// Also gotta make sure we calculate the finalization correctly
@@ -80,7 +80,7 @@ func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.Ten
 	return results, nil
 }
 
-func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+func (m *mockActivityRepository) FinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	results := make([]models.CameraDailyCrossCount, 0, 10)
 
 	for _, currCount := range m.counts {
@@ -100,7 +100,7 @@ func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx st
 	return results, nil
 }
 
-func (m *mockActivityRepository) getTotalNumberOfCountsStored() int {
+func (m *mockActivityRepository) totalNumberOfCountsStored() int {
 	return len(m.counts)
 }
 
@@ -114,7 +114,7 @@ func NewMockTenantSecretsStorage() *mockTenantSecretsStorage {
 	}
 }
 
-func (m *mockTenantSecretsStorage) GetCameraCredentials(p2pID string) (models.CameraCredentials, error) {
+func (m *mockTenantSecretsStorage) CameraCredentials(p2pID string) (models.CameraCredentials, error) {
 	if cred, ok := m.credentials[p2pID]; ok {
 		return models.CameraCredentials{Username: cred.Username, Password: cred.Password}, nil
 	}
@@ -180,7 +180,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * len(models.AllCrossTypes) * len(models.AllDetectionTypes)
-	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	totalStoredCounts := mockActivityRepository.totalNumberOfCountsStored()
 	if totalStoredCounts != numExpectedStoredDates {
 		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
 	}
@@ -279,7 +279,7 @@ func TestLargeDateRangeFetch(t *testing.T) {
 
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * 2
-	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	totalStoredCounts := mockActivityRepository.totalNumberOfCountsStored()
 	if totalStoredCounts != numExpectedStoredDates {
 		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
 	}
@@ -343,7 +343,7 @@ func (c *mockClientFactory) NewCameraClient(ctx context.Context, cameraConnectio
 	return client, nil
 }
 
-func (c *mockClientFactory) getTotalFetchCount() int {
+func (c *mockClientFactory) totalFetchCount() int {
 	c.createdClientMutex.Lock()
 	defer c.createdClientMutex.Unlock()
 	total := 0
@@ -355,7 +355,7 @@ func (c *mockClientFactory) getTotalFetchCount() int {
 	return total
 }
 
-func (c *mockClientFactory) getNumClientsCreated() int {
+func (c *mockClientFactory) numClientsCreated() int {
 	c.createdClientMutex.Lock()
 	defer c.createdClientMutex.Unlock()
 	return len(c.createdClients)
@@ -373,7 +373,7 @@ type mockClient struct {
 	mu         sync.Mutex
 }
 
-func (m *mockClient) GetCameraConnectionConfig() models.CameraConnectionConfig     { return m.camera }
+func (m *mockClient) CameraConnectionConfig() models.CameraConnectionConfig        { return m.camera }
 func (m *mockClient) Connect(ctx context.Context, username, password string) error { return nil }
 func (m *mockClient) Disconnect(ctx context.Context) error                         { return nil }
 func (m *mockClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
@@ -428,13 +428,13 @@ func TestFetchWithEOFRetry(t *testing.T) {
 
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * 2
-	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	totalStoredCounts := mockActivityRepository.totalNumberOfCountsStored()
 	if totalStoredCounts != numExpectedStoredDates {
 		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
 	}
 
-	if clientFactory.getNumClientsCreated() != 1 {
-		t.Errorf("Expected to have created one client, but created %d", clientFactory.getNumClientsCreated())
+	if clientFactory.numClientsCreated() != 1 {
+		t.Errorf("Expected to have created one client, but created %d", clientFactory.numClientsCreated())
 	}
 
 	for i := 0; i < numDays; i++ {
@@ -550,16 +550,16 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 
 	numDays := endDate.DaysSince(startDate)
 	numExpectedStoredDates := numDays * 2
-	totalStoredCounts := mockActivityRepository.getTotalNumberOfCountsStored()
+	totalStoredCounts := mockActivityRepository.totalNumberOfCountsStored()
 	if totalStoredCounts != numExpectedStoredDates {
 		t.Errorf("Expected %d stored counts, but found %d", numExpectedStoredDates, totalStoredCounts)
 	}
-	if clientFactory.getTotalFetchCount() != expectedFetchCount {
-		t.Errorf("Expected %d fetch counts, but found %d", expectedFetchCount, clientFactory.getTotalFetchCount())
+	if clientFactory.totalFetchCount() != expectedFetchCount {
+		t.Errorf("Expected %d fetch counts, but found %d", expectedFetchCount, clientFactory.totalFetchCount())
 	}
 
-	if clientFactory.getNumClientsCreated() != 1 {
-		t.Errorf("Expected to have created one client, but created %d", clientFactory.getNumClientsCreated())
+	if clientFactory.numClientsCreated() != 1 {
+		t.Errorf("Expected to have created one client, but created %d", clientFactory.numClientsCreated())
 	}
 
 	for _, currCount := range mockActivityRepository.counts {

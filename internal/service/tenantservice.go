@@ -24,12 +24,12 @@ type TenantServiceFactory struct {
 	tenantSecretsFactory         storage.TenantSecretsFactory
 	activityFetcher              ActivityFetcher
 	cameraStatusMapProvider      CameraStatusMapProvider
-	tenantCameraStatusMaps       map[uuid.UUID]*camerastatus.CameraStatusMap //TODO: Clear elements from this map when a tenant is deleted
+	tenantCameraStatusMaps       map[uuid.UUID]*camerastatus.Map //TODO: Clear elements from this map when a tenant is deleted
 	tenantCameraStatusMapsMutex  sync.Mutex
 	cameraActivityServiceFactory *CameraActivityServiceFactory
 }
 
-type CameraStatusMapProvider = func() *camerastatus.CameraStatusMap
+type CameraStatusMapProvider = func() *camerastatus.Map
 
 func NewTenantServiceFactory(
 	tenantRepository tenantRepository,
@@ -45,7 +45,7 @@ func NewTenantServiceFactory(
 		tenantSecretsFactory:         tenantSecretsFactory,
 		activityFetcher:              activityFetcher,
 		cameraStatusMapProvider:      cameraStatusMapProvider,
-		tenantCameraStatusMaps:       map[uuid.UUID]*camerastatus.CameraStatusMap{},
+		tenantCameraStatusMaps:       map[uuid.UUID]*camerastatus.Map{},
 		tenantCameraStatusMapsMutex:  sync.Mutex{},
 		cameraActivityServiceFactory: cameraActivityServiceFactory,
 	}
@@ -83,16 +83,16 @@ func (s *TenantServiceFactory) ForTenant(tenantID uuid.UUID) (*TenantService, er
 }
 
 type tenantRepository interface {
-	GetAllCameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
-	GetAllCameras(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCamerasIncludingGroupings(tx storage.TenantTx) ([]models.Camera, error)
-	GetAllCameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
+	CameraGroups(tx storage.TenantTx) ([]models.CameraGrouping, error)
+	Cameras(tx storage.TenantTx) ([]models.Camera, error)
+	CamerasIncludingGroupings(tx storage.TenantTx) ([]models.Camera, error)
+	CameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
 	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
-	GetCameraByID(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
-	GetCameraByIDIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
+	CameraByID(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
+	CameraByIDIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
 }
 
@@ -107,11 +107,11 @@ type TenantService struct {
 	tenantSecrets         storage.TenantSecrets
 	activityFetcher       ActivityFetcher
 	cameraActivityService cameraActivityService
-	cameraStatusMap       *camerastatus.CameraStatusMap
+	cameraStatusMap       *camerastatus.Map
 }
 
 func (ts *TenantService) Initialize(ctx context.Context) error {
-	cameras, err := ts.GetAllCameras(ctx)
+	cameras, err := ts.Cameras(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to initialize tenant service: %w", err)
 	}
@@ -121,12 +121,12 @@ func (ts *TenantService) Initialize(ctx context.Context) error {
 	return nil
 }
 
-func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.CameraGrouping, error) {
+func (ts *TenantService) CameraGroups(ctx context.Context) ([]models.CameraGrouping, error) {
 	var groupings []models.CameraGrouping
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		groupings, err = ts.tenantRepository.GetAllCameraGroups(tx)
+		groupings, err = ts.tenantRepository.CameraGroups(tx)
 		return err
 	}); err != nil {
 		return nil, err
@@ -135,12 +135,12 @@ func (ts *TenantService) GetAllCameraGroups(ctx context.Context) ([]models.Camer
 	return groupings, nil
 }
 
-func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, error) {
+func (ts *TenantService) Cameras(ctx context.Context) ([]models.Camera, error) {
 	var cameras []models.Camera
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		cameras, err = ts.tenantRepository.GetAllCameras(tx)
+		cameras, err = ts.tenantRepository.Cameras(tx)
 		return err
 	}); err != nil {
 		return nil, err
@@ -149,12 +149,12 @@ func (ts *TenantService) GetAllCameras(ctx context.Context) ([]models.Camera, er
 	return cameras, nil
 }
 
-func (ts *TenantService) GetAllCamerasIncludingGroupings(ctx context.Context) ([]models.Camera, error) {
+func (ts *TenantService) CamerasIncludingGroupings(ctx context.Context) ([]models.Camera, error) {
 	var cameras []models.Camera
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		cameras, err = ts.tenantRepository.GetAllCamerasIncludingGroupings(tx)
+		cameras, err = ts.tenantRepository.CamerasIncludingGroupings(tx)
 		return err
 	}); err != nil {
 		return nil, err
@@ -163,11 +163,11 @@ func (ts *TenantService) GetAllCamerasIncludingGroupings(ctx context.Context) ([
 	return cameras, nil
 }
 
-func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Context, groupingID uint, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+func (ts *TenantService) CameraGroupDailyCrossCountsInRange(ctx context.Context, groupingID uint, queryStartDate civil.Date, queryEndDate civil.Date) ([]models.CameraDailyCrossCount, error) {
 	var crossCounts []models.CameraDailyCrossCount
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		crossCounts, err = ts.tenantRepository.GetAllCameraGroupDailyCrossCountsInRange(tx, groupingID, queryStartDate, queryEndDate)
+		crossCounts, err = ts.tenantRepository.CameraGroupDailyCrossCountsInRange(tx, groupingID, queryStartDate, queryEndDate)
 		return err
 	}); err != nil {
 		return nil, err
@@ -175,8 +175,8 @@ func (ts *TenantService) GetAllCameraGroupDailyCrossCountsInRange(ctx context.Co
 	return crossCounts, nil
 }
 
-// func (ts *TenantService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
-// 	return ts.cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
+// func (ts *TenantService) CameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+// 	return ts.cameraActivityService.CameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 // }
 
 func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) (*models.CameraGrouping, error) {
@@ -194,7 +194,7 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 }
 
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) (*models.Camera, error) {
-	comp := compensator.NewCompensator(3)
+	comp := compensator.New(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -221,9 +221,9 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 			}
 		}
 		// Read back because inserting the links doesn't load the groupings, and callers get the
-		// camera the way GetAllCamerasIncludingGroupings lists it.
+		// camera the way CamerasIncludingGroupings lists it.
 		var err error
-		createdCamera, err = ts.tenantRepository.GetCameraByIDIncludingGroupings(tx, camera.ID)
+		createdCamera, err = ts.tenantRepository.CameraByIDIncludingGroupings(tx, camera.ID)
 		if err != nil {
 			return fmt.Errorf(`could not read back the created camera: %w`, err)
 		}
@@ -268,14 +268,14 @@ type ModifyCameraRequest struct {
 
 // TODO: Currently this can overwrite valid changes on rollback as a race condition. Fix this in the future.
 func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modifyCameraReq ModifyCameraRequest) error {
-	comp := compensator.NewCompensator(2)
+	comp := compensator.New(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 
-	originalCamera, err := ts.GetCameraByID(ctx, cameraID)
+	originalCamera, err := ts.CameraByID(ctx, cameraID)
 	if err != nil {
 		return fmt.Errorf("error getting camera while modifying: %w", err)
 	}
@@ -301,7 +301,7 @@ func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modify
 	}
 
 	if modifyCameraReq.Credentials != nil {
-		originalCredentials, err := ts.tenantSecrets.GetCameraCredentials(originalCamera.P2PID)
+		originalCredentials, err := ts.tenantSecrets.CameraCredentials(originalCamera.P2PID)
 		if err != nil {
 			return fmt.Errorf("error getting camera credentials while modifying: %w", err)
 		}
@@ -319,19 +319,19 @@ func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modify
 	return nil
 }
 func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error {
-	comp := compensator.NewCompensator(2)
+	comp := compensator.New(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 
-	camera, err := ts.GetCameraByID(ctx, cameraID)
+	camera, err := ts.CameraByID(ctx, cameraID)
 	if err != nil {
 		return fmt.Errorf("error getting camera while removing: %w", err)
 	}
 
-	credentials, err := ts.tenantSecrets.GetCameraCredentials(camera.P2PID)
+	credentials, err := ts.tenantSecrets.CameraCredentials(camera.P2PID)
 	if err != nil {
 		return fmt.Errorf("error getting camera credentials while removing: %w", err)
 	}
@@ -363,11 +363,11 @@ func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials 
 	return ts.activityFetcher.CheckCameraConnection(ctx, credentials, config)
 }
 
-func (ts *TenantService) GetCameraByID(ctx context.Context, cameraID uint) (*models.Camera, error) {
+func (ts *TenantService) CameraByID(ctx context.Context, cameraID uint) (*models.Camera, error) {
 	var camera *models.Camera
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		camera, err = ts.tenantRepository.GetCameraByID(tx, cameraID)
+		camera, err = ts.tenantRepository.CameraByID(tx, cameraID)
 		return err
 	}); err != nil {
 		return nil, err
@@ -431,7 +431,7 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	startDate := civil.DateOf(time.Now()).AddDays(-7)
 	endDate := civil.DateOf(time.Now()).AddDays(1)
 
-	cameras, err := ts.GetAllCameras(ctx)
+	cameras, err := ts.Cameras(ctx)
 	if err != nil {
 		return fmt.Errorf("error while fetching cameras: %w", err)
 	}
@@ -443,8 +443,8 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	return ts.FillMissingCameraCCActivity(ctx, fetchRequest)
 }
 
-func (ts *TenantService) GetAllCamerasStatus() map[uint]camerastatus.CameraStatus {
-	return ts.cameraStatusMap.GetAll()
+func (ts *TenantService) CamerasStatus() map[uint]camerastatus.CameraStatus {
+	return ts.cameraStatusMap.Snapshot()
 }
 
 func (ts *TenantService) BuildUniformActivityFetchParams(
@@ -467,7 +467,7 @@ func (ts *TenantService) BuildUniformActivityFetchParams(
 				})
 			}
 		}
-		credentials, err := ts.tenantSecrets.GetCameraCredentials(camera.P2PID)
+		credentials, err := ts.tenantSecrets.CameraCredentials(camera.P2PID)
 		if err != nil {
 			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials for camera %d (p2p_id: %s): %w", camera.ID, camera.P2PID, err)
 		}

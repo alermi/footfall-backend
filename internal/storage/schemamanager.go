@@ -105,7 +105,7 @@ func (s *SchemaManager) OrphanSchema(schemaName string) error {
 	return fmt.Errorf("failed to orphan schema: %w", err)
 }
 
-func (s *SchemaManager) GetAllSchemas() ([]string, error) {
+func (s *SchemaManager) Schemas() ([]string, error) {
 	var schemas []string
 	if err := s.db.Raw(`SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog', 'information_schema', 'pg_toast')`).Scan(&schemas).Error; err != nil {
 		slog.Error("Error getting all schemas", "error", err)

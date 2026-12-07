@@ -206,7 +206,7 @@ func createDevice(ctx context.Context) (uintptr, error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKCreateDeviceCallTimeout)
 	defer cancel()
 
-	deviceID, err := createDeviceTimeoutHelper(timeoutContext, getCreateDeviceFunction())
+	deviceID, err := createDeviceTimeoutHelper(timeoutContext, createDeviceFunction())
 	if err != nil {
 		slog.Error("Error on CreateDevice", "error", err)
 		return 0, err
@@ -224,7 +224,7 @@ func destroyDevice(ctx context.Context, deviceID uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKDestroyDeviceCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getDestroyDeviceFunction(deviceID))
+	err := timeoutHelper(timeoutContext, destroyDeviceFunction(deviceID))
 	if err != nil {
 		slog.Error("Error on DestroyDevice", "deviceID", deviceID, "error", err)
 		return err
@@ -249,7 +249,7 @@ func deviceLogin(ctx context.Context, deviceID uintptr, callback cameraclient.Co
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKLoginCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getLoginFunction(deviceID, adapterCallbacks[deviceID], ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, deviceID))
+	err := timeoutHelper(timeoutContext, loginFunction(deviceID, adapterCallbacks[deviceID], ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, deviceID))
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "deviceID", deviceID, "error", err)
 		//TODO: Consider cleaning the adapter callback here. However, we need to make sure that the callback is not used after this point when the login fails..
@@ -268,7 +268,7 @@ func deviceLogout(ctx context.Context, deviceID uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKLogoutCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, getLogoutFunction(deviceID))
+	err := timeoutHelper(timeoutContext, logoutFunction(deviceID))
 
 	if adapterCallbacks[deviceID] != nil {
 		slog.Debug("Deleting adapter callback at device logout", "deviceID", deviceID)
@@ -283,28 +283,28 @@ func deviceLogout(ctx context.Context, deviceID uintptr) error {
 	return nil
 }
 
-func getLoginFunction(deviceID uintptr, callback ConnectionCallbackGo, ipOrID string, port int, username string, password string, ddnsIDServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) func() error {
+func loginFunction(deviceID uintptr, callback ConnectionCallbackGo, ipOrID string, port int, username string, password string, ddnsIDServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) func() error {
 	return func() error {
 		errNum := rssdkadapter.Rs_device_login_wrapper(deviceID, callback, ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, userParam)
 		return mapRSErrorToError(errNum)
 	}
 }
 
-func getDestroyDeviceFunction(deviceID uintptr) func() error {
+func destroyDeviceFunction(deviceID uintptr) func() error {
 	return func() error {
 		errNum := rssdkadapter.Rs_destroy_device(deviceID)
 		return mapRSErrorToError(errNum)
 	}
 }
 
-func getLogoutFunction(deviceID uintptr) func() error {
+func logoutFunction(deviceID uintptr) func() error {
 	return func() error {
 		errNum := rssdkadapter.Rs_device_logout_wrapper(deviceID)
 		return mapRSErrorToError(errNum)
 	}
 }
 
-func getCreateDeviceFunction() func() (uintptr, error) {
+func createDeviceFunction() func() (uintptr, error) {
 	return func() (uintptr, error) {
 		deviceID := rssdkadapter.Rs_create_device()
 		if deviceID == 0 {

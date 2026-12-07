@@ -8,14 +8,14 @@ import (
 	"time"
 )
 
-type StorageDependencies struct {
+type Dependencies struct {
 	DBConfig                   config.DatabaseConfig
 	AppConfig                  config.AppConfig
 	InfisicalConfig            config.InfisicalConfig
 	TenantManagementSchemaName string
 }
 
-type StorageLayer struct {
+type Layer struct {
 	sqlDB                      *sql.DB
 	BaseStore                  *BaseStore
 	TenantStore                *TenantStore
@@ -26,19 +26,19 @@ type StorageLayer struct {
 	SecretsStorage             *SecretsStorage
 }
 
-func (s *StorageLayer) Close() error {
+func (s *Layer) Close() error {
 	return s.sqlDB.Close()
 }
 
-func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (StorageLayer, error) {
+func Bootstrap(ctx context.Context, deps Dependencies) (Layer, error) {
 	db, err := OpenPostgres(deps.DBConfig.DSN)
 	if err != nil {
-		return StorageLayer{}, fmt.Errorf("could not create gorm connection: %v", err)
+		return Layer{}, fmt.Errorf("could not create gorm connection: %v", err)
 	}
 
 	sqlDB, err := db.DB()
 	if err != nil {
-		return StorageLayer{}, fmt.Errorf("could not get underlying database connection: %v", err)
+		return Layer{}, fmt.Errorf("could not get underlying database connection: %v", err)
 	}
 	sqlDB.SetConnMaxLifetime(time.Hour)
 	sqlDB.SetMaxIdleConns(10)
@@ -48,34 +48,34 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	baseStore, err := NewBaseStore(baseDB)
 	if err != nil {
 		sqlDB.Close()
-		return StorageLayer{}, fmt.Errorf("could not create base store: %v", err)
+		return Layer{}, fmt.Errorf("could not create base store: %v", err)
 	}
 	tenantRepository := &TenantRepository{}
 	tenantStore, err := NewTenantStore(baseDB)
 	if err != nil {
 		sqlDB.Close()
-		return StorageLayer{}, fmt.Errorf("could not create tenant store: %v", err)
+		return Layer{}, fmt.Errorf("could not create tenant store: %v", err)
 	}
 
 	tenantManagementRepository := &TenantManagementRepository{}
 	tenantManagementStore, err := NewTenantManagementStore(baseDB, deps.TenantManagementSchemaName)
 	if err != nil {
 		sqlDB.Close()
-		return StorageLayer{}, fmt.Errorf("could not create tenant management store: %v", err)
+		return Layer{}, fmt.Errorf("could not create tenant management store: %v", err)
 	}
 
 	schemaManager, err := NewSchemaManager(baseDB, deps.AppConfig.DevMode)
 	if err != nil {
 		sqlDB.Close()
-		return StorageLayer{}, fmt.Errorf("could not create schema manager: %v", err)
+		return Layer{}, fmt.Errorf("could not create schema manager: %v", err)
 	}
 	secretsStorage, err := NewSecretsStorage(ctx, deps.InfisicalConfig)
 	if err != nil {
 		sqlDB.Close()
-		return StorageLayer{}, fmt.Errorf("could not create secrets storage: %v", err)
+		return Layer{}, fmt.Errorf("could not create secrets storage: %v", err)
 	}
 
-	return StorageLayer{
+	return Layer{
 		sqlDB:                      sqlDB,
 		BaseStore:                  baseStore,
 		TenantStore:                tenantStore,
@@ -87,18 +87,18 @@ func BootstrapStorageLayer(ctx context.Context, deps StorageDependencies) (Stora
 	}, nil
 }
 
-func BootstrapStorageLayerFromEnv(ctx context.Context) (StorageLayer, error) {
+func BootstrapFromEnv(ctx context.Context) (Layer, error) {
 	dbConfig, err := config.LoadDatabaseConfig()
 	if err != nil {
-		return StorageLayer{}, err
+		return Layer{}, err
 	}
 	infisicalConfig, err := config.LoadInfisicalConfig()
 	if err != nil {
-		return StorageLayer{}, err
+		return Layer{}, err
 	}
 	appConfig := config.LoadAppConfig()
 
-	return BootstrapStorageLayer(ctx, StorageDependencies{
+	return Bootstrap(ctx, Dependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,

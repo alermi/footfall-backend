@@ -12,7 +12,7 @@ import (
 
 type TenantSecrets interface {
 	StoreCameraCredentials(p2pID string, credentials models.CameraCredentials) error
-	GetCameraCredentials(p2pID string) (models.CameraCredentials, error)
+	CameraCredentials(p2pID string) (models.CameraCredentials, error)
 	UpdateCameraCredentials(p2pID string, credentials models.CameraCredentials) error
 	DeleteCameraCredentials(p2pID string) error
 }
@@ -67,7 +67,7 @@ func (s *TenantSecretsStorage) StoreCameraCredentials(p2pID string, credentials 
 	if credentials.Password == "" {
 		return errors.New("password is required")
 	}
-	path := s.getTenantFolderpath()
+	path := s.tenantFolderPath()
 	credentialJSON, err := json.Marshal(credentials)
 	if err != nil {
 		return errors.New("failed to convert credentials to json")
@@ -79,12 +79,12 @@ func (s *TenantSecretsStorage) StoreCameraCredentials(p2pID string, credentials 
 	return nil
 }
 
-func (s *TenantSecretsStorage) GetCameraCredentials(p2pID string) (models.CameraCredentials, error) {
+func (s *TenantSecretsStorage) CameraCredentials(p2pID string) (models.CameraCredentials, error) {
 	if p2pID == "" {
 		return models.CameraCredentials{}, errors.New("p2pID is required")
 	}
-	path := s.getTenantFolderpath()
-	jsonBlob, err := s.secretsStorage.getSecret(p2pID, path)
+	path := s.tenantFolderPath()
+	jsonBlob, err := s.secretsStorage.secret(p2pID, path)
 	if err != nil {
 		return models.CameraCredentials{}, fmt.Errorf("could not get secrets from infisical: %w", err)
 	}
@@ -114,7 +114,7 @@ func (s *TenantSecretsStorage) UpdateCameraCredentials(p2pID string, credentials
 	if credentials.Password == "" {
 		return errors.New("password is required")
 	}
-	path := s.getTenantFolderpath()
+	path := s.tenantFolderPath()
 	credentialJSON, err := json.Marshal(credentials)
 	if err != nil {
 		return fmt.Errorf("failed to convert credentials to json: %w", err)
@@ -130,9 +130,9 @@ func (s *TenantSecretsStorage) DeleteCameraCredentials(p2pID string) error {
 	if p2pID == "" {
 		return errors.New("p2pID is required")
 	}
-	return s.secretsStorage.deleteSecret(p2pID, s.getTenantFolderpath())
+	return s.secretsStorage.deleteSecret(p2pID, s.tenantFolderPath())
 }
 
-func (s *TenantSecretsStorage) getTenantFolderpath() string {
+func (s *TenantSecretsStorage) tenantFolderPath() string {
 	return "/" + s.TenantID.String()
 }

@@ -56,7 +56,7 @@ func TestMigrateTenantSchemaAppliesToTenantSchemaOnly(t *testing.T) {
 	tenantMigrator := DBMigrator{}
 
 	tenantID := uuid.New()
-	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	tenantSchemaName, err := storage.SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		t.Fatalf("Failed to derive the tenant schema name: %v", err)
 	}

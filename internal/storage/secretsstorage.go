@@ -56,7 +56,7 @@ func (s *SecretsStorage) DeleteTenantFolder(tenantID uuid.UUID) error {
 	return s.DeleteFolderByName(tenantID.String(), "/")
 }
 
-func (s *SecretsStorage) GetAllFoldersInPath(path string) ([]models.Folder, error) {
+func (s *SecretsStorage) FoldersInPath(path string) ([]models.Folder, error) {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 
@@ -175,7 +175,7 @@ func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 	return err
 }
 
-func (s *SecretsStorage) getSecret(key, path string) (string, error) {
+func (s *SecretsStorage) secret(key, path string) (string, error) {
 	if err := validateInfisicalKey(key); err != nil {
 		return "", err
 	}

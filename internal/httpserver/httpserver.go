@@ -23,7 +23,7 @@ func NewServer(
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET "+ROUTE_HEALTH, healthCheckHandler)
+	mux.Handle("GET "+ROUTE_HEALTH, routeHandler(healthCheckHandler))
 
 	authenticatedMux := http.NewServeMux()
 	addRoutes(authenticatedMux, tenantManagementService, tenantServiceFactory, cameraActivityServiceFactory)

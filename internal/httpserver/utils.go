@@ -9,46 +9,27 @@ import (
 	"strconv"
 )
 
-func WriteHTTPError(w http.ResponseWriter, statusCode int, errorMessage string) {
-	http.Error(w, errorMessage, statusCode)
-}
-
-func WriteHTTPUnauthorizedError(w http.ResponseWriter) {
-	WriteHTTPError(w, http.StatusUnauthorized, "unauthorized")
-}
-
-func WriteHTTPForbiddenError(w http.ResponseWriter) {
-	WriteHTTPError(w, http.StatusForbidden, "forbidden")
-}
-
-func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+func decodeJSONBody(r *http.Request, dst any) error {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		slog.Warn("Error reading request body", "error", err)
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			WriteHTTPError(w, http.StatusRequestEntityTooLarge, "request body too large")
-			return false
+			return newHTTPError(http.StatusRequestEntityTooLarge, "request body too large", err)
 		}
-		WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
-		return false
+		return badRequest("invalid request body", err)
 	}
 	if err := json.Unmarshal(body, dst); err != nil {
-		slog.Warn("Error parsing request body", "error", err)
-		WriteHTTPError(w, http.StatusBadRequest, "invalid request body")
-		return false
+		return badRequest("invalid request body", err)
 	}
-	return true
+	return nil
 }
 
-func parseIDPathValue(w http.ResponseWriter, r *http.Request, name string) (uint, bool) {
+func parseIDPathValue(r *http.Request, name string) (uint, error) {
 	id, err := strconv.ParseUint(r.PathValue(name), 10, strconv.IntSize)
 	if err != nil {
-		slog.Warn("Invalid path parameter", "name", name, "error", err)
-		WriteHTTPError(w, http.StatusBadRequest, "invalid "+name)
-		return 0, false
+		return 0, badRequest("invalid "+name, err)
 	}
-	return uint(id), true
+	return uint(id), nil
 }
 
 func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {
@@ -63,13 +44,12 @@ type httpBodyWithMessage struct {
 	Message string `json:"message"`
 }
 
-func WriteHTTPResponseMessage(w http.ResponseWriter, message string, statusCode int) {
+func WriteHTTPResponseMessage(w http.ResponseWriter, message string, statusCode int) error {
 	bodyStruct := httpBodyWithMessage{Message: message}
 	body, err := json.Marshal(bodyStruct)
 	if err != nil {
-		slog.Error("Failed to write HTTP response with message", "error", err)
-		WriteHTTPError(w, http.StatusInternalServerError, "internal unknown error")
-		return
+		return internalServerError("internal unknown error", err)
 	}
 	WriteHTTPResponse(w, body, statusCode)
+	return nil
 }

@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/alermi/footfall-backend/internal/constants"
 	"github.com/alermi/footfall-backend/internal/service"
 	"log/slog"
@@ -39,26 +40,22 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
-				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
-				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
+				WriteHTTPError(w, r, badRequest("tenant ID is invalid", nil))
 				return
 			}
 			clerkOrgID, err := tenantManagementService.GetClerkOrgIdByTenantID(r.Context(), tenantID)
 			if err != nil {
-				slog.Error("Error getting clerk org ID by tenant ID", "error", err)
-				WriteHTTPError(w, http.StatusInternalServerError, "error getting clerk org ID by tenant ID")
+				WriteHTTPError(w, r, internalServerError("error getting clerk org ID by tenant ID", err))
 				return
 			}
 			//TODO: Make sure this works when clerkOrgID is empty as it will be for the system admin login before there is an actual user has been created
 			userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 			if err != nil {
-				slog.Error("Error checking user access to clerk organization", "error", err)
-				WriteHTTPError(w, http.StatusInternalServerError, "error checking user access")
+				WriteHTTPError(w, r, internalServerError("error checking user access", err))
 				return
 			}
 			if !userHasAccess {
-				slog.Warn("User does not have access to clerk organization", "clerk_org_id", clerkOrgID)
-				WriteHTTPForbiddenError(w)
+				WriteHTTPError(w, r, forbidden(fmt.Errorf("user does not have access to clerk organization %q", clerkOrgID)))
 				return
 			}
 
@@ -73,30 +70,25 @@ func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantMana
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			tenantID := getTenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
-				slog.Warn("Tenant ID is invalid", "tenant_id", tenantID.String())
-				WriteHTTPError(w, http.StatusBadRequest, "tenant ID is invalid")
+				WriteHTTPError(w, r, badRequest("tenant ID is invalid", nil))
 				return
 			}
 			tenantExists, err := tenantManagementService.CheckIfTenantExists(r.Context(), tenantID)
 			if err != nil {
-				slog.Error("Error checking if tenant exists", "error", err)
-				WriteHTTPError(w, http.StatusInternalServerError, "Error checking if tenant exists")
+				WriteHTTPError(w, r, internalServerError("Error checking if tenant exists", err))
 				return
 			}
 			if !tenantExists {
-				slog.Warn("Tenant does not exist", "tenant_id", tenantID.String())
-				WriteHTTPError(w, http.StatusNotFound, "Tenant does not exist")
+				WriteHTTPError(w, r, notFound("Tenant does not exist", fmt.Errorf("tenant %s", tenantID)))
 				return
 			}
 			userCanCreateOrg, err := CheckUserCanCreateOrgForTenant(r, tenantID)
 			if err != nil {
-				slog.Error("Error checking if user can create org for tenant", "error", err)
-				WriteHTTPError(w, http.StatusInternalServerError, "Error checking if user can create org for tenant")
+				WriteHTTPError(w, r, internalServerError("Error checking if user can create org for tenant", err))
 				return
 			}
 			if !userCanCreateOrg {
-				slog.Warn("User does not have permission to create org for tenant", "tenant_id", tenantID.String())
-				WriteHTTPForbiddenError(w)
+				WriteHTTPError(w, r, forbidden(fmt.Errorf("user does not have permission to create org for tenant %s", tenantID)))
 				return
 			}
 			r = r.WithContext(context.WithValue(r.Context(), tenantIdContextKey{}, tenantID))
@@ -118,7 +110,7 @@ func createRecoverMiddleware() func(http.Handler) http.Handler {
 			defer func() {
 				if rec := recover(); rec != nil {
 					slog.Error("panic recovered in HTTP handler", "panic", rec, "stack", string(debug.Stack()))
-					WriteHTTPError(w, http.StatusInternalServerError, "internal server error")
+					WriteHTTPError(w, r, internalServerError("internal server error", nil))
 				}
 			}()
 			next.ServeHTTP(w, r)

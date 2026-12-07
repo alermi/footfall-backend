@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/alermi/footfall-backend/internal/constants"
@@ -17,15 +16,6 @@ import (
 
 	"cloud.google.com/go/civil"
 )
-
-func logFDs(label string) int {
-	entries, err := os.ReadDir("/proc/self/fd")
-	if err != nil {
-		return -1
-	}
-	slog.Debug("FD count", "label", label, "count", len(entries))
-	return len(entries)
-}
 
 const (
 	ApiPathSystemConfigDateTimeGet = "/API/SystemConfig/DateTime/Get"
@@ -47,7 +37,6 @@ type CameraClient struct {
 
 // TODO: Probably move the create device outside the constructor
 func NewCameraClient(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConnectionConfig models.CameraConnectionConfig) (*CameraClient, error) {
-	fdBefore := logFDs("NewCameraClient_start")
 	if deviceCommunicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
@@ -58,26 +47,17 @@ func NewCameraClient(ctx context.Context, deviceCommunicator DeviceCommunicator,
 	if err != nil {
 		return nil, fmt.Errorf("failed to create a communicator device: %w", err)
 	}
-	fdAfterCreate := logFDs("NewCameraClient_after_CreateDevice")
 	httpClient := &http.Client{
 		Timeout: constants.HTTP_CLIENT_TIMEOUT,
 	}
-	fdAfterHttp := logFDs("NewCameraClient_after_HttpClient")
-	slog.Info("NewCameraClient FD delta", "create_device_delta", fdAfterCreate-fdBefore, "http_client_delta", fdAfterHttp-fdAfterCreate)
 	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: deviceCommunicator, deviceId: deviceId, channelName: "", httpClient: httpClient}, nil
 }
 
 func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
-	fdBefore := logFDs("DestroyDevice_start")
 	// Close idle HTTP connections before destroying device
 	ch.httpClient.CloseIdleConnections()
-	fdAfterHttpClose := logFDs("DestroyDevice_after_CloseIdleConnections")
 
 	destroyDeviceErr := ch.communicator.DestroyDevice(ctx, ch.deviceId)
-	fdAfterDestroy := logFDs("DestroyDevice_after_destroy")
-
-	slog.Info("DestroyDevice FD delta", "http_close_delta", fdAfterHttpClose-fdBefore, "device_destroy_delta", fdAfterDestroy-fdAfterHttpClose)
-
 	if destroyDeviceErr != nil {
 		slog.Error("Error on DestroyDevice", "error", destroyDeviceErr)
 		return destroyDeviceErr

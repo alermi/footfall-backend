@@ -52,7 +52,6 @@ func (s *SecretsStorage) CreateTenantFolder(tenantId uuid.UUID) error {
 	return s.createSecretFolder(tenantId.String(), "/")
 }
 
-// TODO: Get rid of this clear!
 func (s *SecretsStorage) DeleteTenantFolder(tenantId uuid.UUID) error {
 	return s.DeleteFolderByName(tenantId.String(), "/")
 }
@@ -90,6 +89,7 @@ func (s *SecretsStorage) DeleteFolderByName(folderName, path string) error {
 	return nil
 }
 
+// TODO: Refuse outside dev mode, as SchemaManager.DeleteSchema does. Today only ClearAllData's check guards this.
 func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
@@ -106,8 +106,6 @@ func (s *SecretsStorage) DeleteFolderByID(folderId, path string) error {
 	slog.Info("Folder deleted successfully", "folderId", folderId)
 	return nil
 }
-
-//TODO: Find out if we need to close the client
 
 func validateInfisicalKey(key string) error {
 	if key == "" {
@@ -168,7 +166,6 @@ func (s *SecretsStorage) createSecretFolder(name string, path string) error {
 	s.infisicalMutex.Lock()
 	defer s.infisicalMutex.Unlock()
 
-	//TODO: Check what happens if this already exists
 	_, err := s.infisicalClient.Folders().Create(infisical.CreateFolderOptions{
 		Name:        name,
 		Path:        path,

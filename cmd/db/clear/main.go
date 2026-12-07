@@ -11,7 +11,6 @@ import (
 
 func main() {
 	slog.Info("Clearing database...")
-	//TODO: Make other dangerous code paths to check for this
 	appConfig := config.LoadAppConfig()
 
 	if !appConfig.DevMode {

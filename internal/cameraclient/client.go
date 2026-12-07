@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/constants"
-	"github.com/alermi/footfall-backend/internal/models"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/models"
 
 	"cloud.google.com/go/civil"
 )
@@ -93,7 +94,6 @@ func (ch *CameraClient) Connect(ctx context.Context, username string, password s
 	defer cancel()
 	loginChannel := make(chan LoginResponse, 1)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
-	//TODO: Reconsider initializing the context here
 	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceId, connectionCallbackFunc, ch.cameraConnectionConfig.P2pId, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DdnsIdServerAddr, ch.cameraConnectionConfig.P2pType, ch.cameraConnectionConfig.OemType, ch.cameraConnectionConfig.Protocol)
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "error", err)
@@ -123,19 +123,14 @@ func (ch *CameraClient) Connect(ctx context.Context, username string, password s
 			return errors.New("no channels found")
 		}
 
-		//TODO: Figure out the channel
-
 		//TODO: Remove
 		if len(channels) > 1 {
-			// log.Println("WARNING: More than one channel found: " + fmt.Sprint(channels))
 			return errors.New("more than one channel found")
 		}
 
-		//TODO: Are we even supposed to send this to all channels? What even are channels?
 		//TODO: Handle if there are more than one channel and if it is not CH1
 		channel := channels[0]
 
-		// for _, channel := range channels {
 		ch.channelName = channel.Channel
 
 		if ch.channelName != "CH1" {
@@ -156,7 +151,6 @@ type LoginResponse struct {
 func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
-		//TODO: Check if SDK is still initialized and we are still logged in
 		if err := json.Unmarshal([]byte(param), &connectionResponse); err != nil {
 			slog.Error("Error parsing main JSON in connection callback func", "error", err)
 			loginChannel <- LoginResponse{
@@ -455,11 +449,9 @@ type ccRequestBody struct {
 }
 
 // TODO: Move this to the device communicator
-// TODO: Maybe change channel to int? What are the possibilities?
 // TODO: Dealing with time. Reconsider time zones when done
 // TODO: Make sure these parameters that are passed in make sense
 func (ch *CameraClient) getCrossCountingDailyStats(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType) ([]int32, error) {
-	//TODO: Check if SDK is still initialized and we are still logged in
 	if ch.connectionInfo == nil {
 		return nil, errors.New("connection info is nil")
 	}

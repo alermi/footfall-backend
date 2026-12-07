@@ -147,7 +147,6 @@ func removeTenantManagementSchema(schemaManager *storage.SchemaManager, tenantMa
 	return nil
 }
 
-// TODO: Remove this function
 func removeAllTenantSchemas(tenantManagementService *service.TenantManagementService, schemaManager *storage.SchemaManager) error {
 	tenantSchemas, err := tenantManagementService.GetAllTenantSchemas()
 	if err != nil {
@@ -171,7 +170,6 @@ func removeAllTenantSchemas(tenantManagementService *service.TenantManagementSer
 	return nil
 }
 
-// TODO: Delete
 func removeAllTenantSecretFolders(secretsStorage *storage.SecretsStorage) error {
 	folders, err := secretsStorage.GetAllFoldersInPath("/")
 	if err != nil {

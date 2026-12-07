@@ -32,8 +32,8 @@ type CameraCredentials struct {
 	Password string
 }
 
-// TODO: Set index? and other gorm tags
-// TODO: Set character limit to strings
+// TODO: Limit the string columns' lengths with a migration in internal/migrator. The schema comes
+// from the migrations, not these GORM tags.
 type Camera struct {
 	gorm.Model       `json:"-"`
 	ID               uint             `gorm:"primaryKey" json:"id"`

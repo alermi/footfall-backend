@@ -156,7 +156,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 
 }
 
-//TODO: This is flapping. Find a way to avoid it
+// TODO: Flaky. Before uncommenting, rewrite with SDKAdapter and testutils.RequireCamera; SDKWrapper no longer exists.
 // func TestSingleCameraMultipleDevicesMultipleSerialLogins(t *testing.T) {
 // 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 // 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
@@ -204,7 +204,6 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	select {
 // 	case err := <-loginChannel2:
 // 		if err != nil {
-// 			//TODO: This is flapping. Find a way to avoid it
 // 			t.Fatalf("Error on DeviceLogin 2: %v", err)
 // 		}
 // 	case <-loginTimeout:
@@ -227,7 +226,7 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 // 	}
 // }
 
-// TODO: This test might flap. Find a way to avoid it
+// TODO: Might be flaky. Before uncommenting, rewrite with SDKAdapter and testutils.RequireCamera.
 // func TestSingleCameraSingleDeviceMultipleSerialLogins(t *testing.T) {
 // 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 // 	username1, _ := os.LookupEnv("TEST_USERNAME_1")
@@ -287,7 +286,8 @@ func TestSingleDeviceMultipleLogouts(t *testing.T) {
 
 // }
 
-//TODO: Uncomment and find a way to possibly avoid the crash that happens in this test
+// TODO: The second DestroyDevice crashes the SDK. Before uncommenting, avoid that and rewrite with
+// SDKAdapter and testutils.RequireCamera.
 // func TestSingleDeviceMultipleDestroys(t *testing.T) {
 // 	id1, _ := os.LookupEnv("TEST_P2P_ID_1")
 // 	username1, _ := os.LookupEnv("TEST_USERNAME_1")

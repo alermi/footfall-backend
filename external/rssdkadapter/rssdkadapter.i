@@ -77,7 +77,6 @@ static std::string PointerToString(const void* ptr) {
 
 
 %{
-    //TODO: Decide if this should be thread_local or not
     static std::map<void*, ConnectionCallbackAbstract*> handler_map;
     static std::mutex handler_map_mutex;
     static void handler_helper(const char* param, void* user_param) {
@@ -92,8 +91,6 @@ static std::string PointerToString(const void* ptr) {
         handler_map_mutex.unlock();
         cb->handle(param, user_param);
     }
-    // TODO: Multi threading task
-    // If desired, handler_ptr above could be changed to a thread-local variable in order to make thread-safe
 
     static void RSNET_CALL alarm_callback_fun(const char* alarm_type, const char* param, void* user_param) {
         if(alarm_type == NULL) {
@@ -113,8 +110,6 @@ static std::string PointerToString(const void* ptr) {
     }
 %}
 
-//TODO: Read the memory nuances in https://www.swig.org/Doc3.0/Go.html#Go_director_classes (23.4.7.7 Memory management with runtime.SetFinalizer)
-// Currently there is probably a memory leak in the callback function
 %inline %{
 rs_error_code rs_device_login_wrapper(device_id deviceId,
                                     ConnectionCallbackAbstract* connection_callback,
@@ -148,7 +143,6 @@ rs_error_code rs_device_login_wrapper(device_id deviceId,
     std::string param = Json::writeString(writer, value);
 
     handler_map_mutex.lock();
-    //TODO: Check if there is an existing entry
     ConnectionCallbackAbstract* existingCallback = handler_map[user_param];
     if (existingCallback) {
         std::ostringstream oss;

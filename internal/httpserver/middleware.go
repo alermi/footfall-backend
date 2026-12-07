@@ -53,7 +53,6 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 				WriteHTTPError(w, r, internalServerError("error getting clerk org ID by tenant ID", err))
 				return
 			}
-			//TODO: Make sure this works when clerkOrgID is empty as it will be for the system admin login before there is an actual user has been created
 			userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 			if err != nil {
 				WriteHTTPError(w, r, internalServerError("error checking user access", err))

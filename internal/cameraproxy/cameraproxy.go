@@ -327,7 +327,6 @@ func (af *CameraProxy) fetchSingleCameraActivityData(ctx context.Context,
 					fetchErrorMutex.Unlock()
 					return
 				}
-				// TODO: Validate the inputs including the array length
 				fetchResponsesMutex.Lock()
 				activities = append(activities,
 					fetchedActivity{

@@ -81,7 +81,6 @@ func (m *mockActivityRepository) GetCameraDailyCrossCountsInRange(tx storage.Ten
 }
 
 func (m *mockActivityRepository) GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
-	//TODO
 	results := make([]models.CameraDailyCrossCount, 0, 10)
 
 	for _, currCount := range m.counts {

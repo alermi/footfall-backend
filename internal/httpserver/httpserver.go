@@ -27,6 +27,12 @@ func NewServer(
 
 	authenticatedMux := http.NewServeMux()
 	addRoutes(authenticatedMux, tenantManagementService, tenantServiceFactory, cameraActivityServiceFactory)
+	// ServeMux's own 404 and 405 replies are plain text, with no hook to change them, and clients read the code from a
+	// JSON body. This route matches every request the others don't, so the mux never sends either reply: a wrong method
+	// on an existing path gets this 404 instead of a 405.
+	authenticatedMux.Handle("/", routeHandler(func(w http.ResponseWriter, r *http.Request) error {
+		return notFound("route not found", nil)
+	}))
 
 	var authenticatedHandler http.Handler = authenticatedMux
 	authenticatedHandler = userInformationMiddleware(authenticatedHandler)

@@ -229,3 +229,26 @@ func TestRequestBodyLimit(t *testing.T) {
 		t.Fatalf("Expected only the valid request to create a grouping, found %d groupings", len(groupings))
 	}
 }
+
+func TestUnmatchedRequestsGetJSONNotFound(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	requests := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodGet, path: "/no-such-route"},
+		// A wrong method on an existing path gets a 404 too: the API sends no 405s.
+		{method: http.MethodPut, path: ROUTE_CAMERAS},
+	}
+	for _, req := range requests {
+		t.Run(req.method+" "+req.path, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, req.method, req.path, "")
+			if status != http.StatusNotFound {
+				t.Fatalf("Expected status %d, got %d: %s", http.StatusNotFound, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "not_found" {
+				t.Errorf("Expected error code %q, got %s", "not_found", body)
+			}
+		})
+	}
+}

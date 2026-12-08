@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"os"
+
 	"github.com/alermi/footfall-backend/internal/cameraclient"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
-	"log/slog"
-	"os"
 )
 
 func main() {

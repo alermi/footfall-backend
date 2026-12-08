@@ -3,12 +3,13 @@ package rssdkwrapper
 import (
 	"context"
 	"errors"
-	"github.com/alermi/footfall-backend/external/rssdkadapter"
-	"github.com/alermi/footfall-backend/internal/cameraclient"
-	"github.com/alermi/footfall-backend/internal/constants"
 	"log/slog"
 	"runtime/debug"
 	"sync"
+
+	"github.com/alermi/footfall-backend/external/rssdkadapter"
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/constants"
 )
 
 func mapRSErrorToError(rsErrorCode int) error {

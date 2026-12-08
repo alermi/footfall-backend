@@ -2,9 +2,10 @@ package devutils
 
 import (
 	"errors"
+	"testing"
+
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/storage"
-	"testing"
 )
 
 // The dependencies are zero values on purpose: the check has to refuse before anything touches them.

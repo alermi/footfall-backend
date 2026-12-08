@@ -2,11 +2,12 @@ package scheduler
 
 import (
 	"context"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/service"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
 )
 
 func fetchAllTenantsCCActivity(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {

@@ -3,10 +3,11 @@ package storage
 import (
 	"context"
 	"errors"
-	"github.com/alermi/footfall-backend/internal/constants"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+
+	"github.com/alermi/footfall-backend/internal/constants"
 )
 
 type TenantManagementTx interface {

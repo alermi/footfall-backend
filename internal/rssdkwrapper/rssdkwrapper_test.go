@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/cameraclient"
-	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 	"time"
+
+	"github.com/alermi/footfall-backend/internal/cameraclient"
+	"github.com/alermi/footfall-backend/internal/testutils"
 )
 
 func TestSingleCameraEndToEnd(t *testing.T) {

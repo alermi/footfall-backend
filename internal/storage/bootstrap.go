@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/config"
 	"time"
+
+	"github.com/alermi/footfall-backend/internal/config"
 )
 
 type Dependencies struct {

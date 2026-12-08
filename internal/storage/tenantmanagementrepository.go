@@ -3,12 +3,13 @@ package storage
 import (
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/models"
 	"log/slog"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 var ErrTenantNotFound = errors.New("tenant not found")

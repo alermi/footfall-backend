@@ -2,13 +2,14 @@ package service
 
 import (
 	"context"
+	"testing"
+
+	"github.com/google/uuid"
+
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/constants"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"github.com/alermi/footfall-backend/internal/testutils"
-	"testing"
-
-	"github.com/google/uuid"
 )
 
 // testStorage holds the Postgres-backed pieces the service tests need. It is built directly rather

@@ -8,13 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/clerk/clerk-sdk-go/v2"
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/clerk/clerk-sdk-go/v2/invitation"
 	"github.com/clerk/clerk-sdk-go/v2/organization"
-	"github.com/google/uuid"
-
-	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/user"
+	"github.com/google/uuid"
 )
 
 // Service defines the interface for authentication and authorization operations

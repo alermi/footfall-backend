@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/migrator"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"github.com/alermi/footfall-backend/internal/testutils"
-
-	"github.com/google/uuid"
 )
 
 // schemaBuilder creates a scratch schema and returns its name. The name is returned even when the

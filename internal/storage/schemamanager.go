@@ -1,15 +1,15 @@
 package storage
 
 import (
+	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/constants"
 	"log/slog"
 	"strings"
 
-	"errors"
-
 	"github.com/lib/pq"
 	"gorm.io/gorm"
+
+	"github.com/alermi/footfall-backend/internal/constants"
 )
 
 type SQLExecutor interface {

@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"os"
+
 	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/devutils"
 	"github.com/alermi/footfall-backend/internal/storage"
-	"log/slog"
-	"os"
 )
 
 func main() {

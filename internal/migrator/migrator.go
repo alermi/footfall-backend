@@ -6,14 +6,15 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/migrator/tenant"
-	"github.com/alermi/footfall-backend/internal/migrator/tenantmanagement"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
+
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/migrator/tenant"
+	"github.com/alermi/footfall-backend/internal/migrator/tenantmanagement"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 // migrateSchema is shared by every domain, so its errors stay domain agnostic. Callers name the

@@ -1,9 +1,10 @@
 package httpserver
 
 import (
+	"net/http"
+
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/service"
-	"net/http"
 )
 
 // The limit wraps the whole mux, so a route's own MaxBytesReader can lower it but not raise it.

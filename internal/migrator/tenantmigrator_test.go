@@ -3,14 +3,15 @@ package migrator
 import (
 	"context"
 	"errors"
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/storage"
-	"github.com/alermi/footfall-backend/internal/testutils"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 	"gorm.io/gorm"
+
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 )
 
 func tableExistsInSchema(t *testing.T, db *gorm.DB, schemaName string, tableName string) bool {

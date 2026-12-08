@@ -1,9 +1,10 @@
 package cameraproxy
 
 import (
-	"github.com/alermi/footfall-backend/internal/models"
 	"strings"
 	"testing"
+
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 func TestCheckCameraConnection_ErrorDoesNotLeakCredentials(t *testing.T) {

@@ -3,12 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/alermi/footfall-backend/internal/cameraclient"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/rssdkwrapper"
 	"github.com/alermi/footfall-backend/internal/testutils"
-	"testing"
-	"time"
 )
 
 func TestSingleDeviceConnectAndDisconnect(t *testing.T) {

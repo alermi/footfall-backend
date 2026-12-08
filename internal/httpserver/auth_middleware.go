@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/auth"
 	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/auth"
 )
 
 type userAuthInformationContextKey struct{}

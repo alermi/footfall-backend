@@ -1,12 +1,13 @@
 package testutils
 
 import (
-	"github.com/alermi/footfall-backend/internal/constants"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/constants"
 )
 
 func SendRequestToServer(server *httptest.Server, method, endpoint, body string, tenantID uuid.UUID) (*http.Response, error) {

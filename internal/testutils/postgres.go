@@ -3,12 +3,13 @@ package testutils
 import (
 	"context"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 func CreateScratchTenantSchema(ctx context.Context, tenantID uuid.UUID, baseDB storage.BaseDB) (string, error) {

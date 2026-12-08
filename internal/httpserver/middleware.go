@@ -47,7 +47,7 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 			clerkOrgID, err := tenantManagementService.ClerkOrgIDByTenantID(r.Context(), tenantID)
 			if err != nil {
 				if errors.Is(err, storage.ErrTenantNotFound) {
-					WriteHTTPError(w, r, notFound("Tenant does not exist", err))
+					WriteHTTPError(w, r, notFound("tenant does not exist", err))
 					return
 				}
 				WriteHTTPError(w, r, internalServerError("error getting clerk org ID by tenant ID", err))
@@ -79,16 +79,16 @@ func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantMana
 			}
 			tenantExists, err := tenantManagementService.CheckIfTenantExists(r.Context(), tenantID)
 			if err != nil {
-				WriteHTTPError(w, r, internalServerError("Error checking if tenant exists", err))
+				WriteHTTPError(w, r, internalServerError("error checking if tenant exists", err))
 				return
 			}
 			if !tenantExists {
-				WriteHTTPError(w, r, notFound("Tenant does not exist", fmt.Errorf("tenant %s", tenantID)))
+				WriteHTTPError(w, r, notFound("tenant does not exist", fmt.Errorf("tenant %s", tenantID)))
 				return
 			}
 			userCanCreateOrg, err := CheckUserCanCreateOrgForTenant(r, tenantID)
 			if err != nil {
-				WriteHTTPError(w, r, internalServerError("Error checking if user can create org for tenant", err))
+				WriteHTTPError(w, r, internalServerError("error checking if user can create org for tenant", err))
 				return
 			}
 			if !userCanCreateOrg {

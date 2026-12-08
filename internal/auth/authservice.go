@@ -97,7 +97,7 @@ func (c *ClerkService) BuildUserAuthInformationFromRequestContext(ctx context.Co
 		return nil, fmt.Errorf("error getting user from request: %w", err)
 	}
 	slog.Debug("Processing authentication for user ID", "user_id", usr.ID)
-	organizationIDs, err := fetchUserOrganizationIDs(ctx, usr.ID)
+	organizationIDs, err := userOrganizationIDs(ctx, usr.ID)
 	if err != nil {
 		return nil, fmt.Errorf("error getting organization IDs for user: %w", err)
 	}
@@ -193,7 +193,7 @@ func (c *ClerkService) RevokeInvite(ctx context.Context, invitationID string) er
 	}
 	return nil
 }
-func fetchUserOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
+func userOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
 	slog.Debug("Fetching organization memberships for user", "user_id", userID)
 	memberships, err := user.ListOrganizationMemberships(ctx, userID, &user.ListOrganizationMembershipsParams{})
 	if err != nil {
@@ -208,12 +208,12 @@ func fetchUserOrganizationIDs(ctx context.Context, userID string) ([]string, err
 	return organizationIDs, nil
 }
 
-func checkIfUserIsSystemAdmin(userOrganizationIDs []string, systemAdminOrganizationID string) bool {
-	return checkIfUserIsMemberOfOrganization(userOrganizationIDs, systemAdminOrganizationID)
+func checkIfUserIsSystemAdmin(orgIDs []string, systemAdminOrganizationID string) bool {
+	return checkIfUserIsMemberOfOrganization(orgIDs, systemAdminOrganizationID)
 }
 
-func checkIfUserIsMemberOfOrganization(userOrganizationIDs []string, organizationID string) bool {
-	for _, userOrganizationID := range userOrganizationIDs {
+func checkIfUserIsMemberOfOrganization(orgIDs []string, organizationID string) bool {
+	for _, userOrganizationID := range orgIDs {
 		if userOrganizationID == organizationID {
 			return true
 		}

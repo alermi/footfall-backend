@@ -206,7 +206,13 @@ func createDevice(ctx context.Context) (uintptr, error) {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKCreateDeviceCallTimeout)
 	defer cancel()
 
-	deviceID, err := createDeviceTimeoutHelper(timeoutContext, createDeviceFunction())
+	deviceID, err := createDeviceTimeoutHelper(timeoutContext, func() (uintptr, error) {
+		deviceID := rssdkadapter.Rs_create_device()
+		if deviceID == 0 {
+			return 0, errors.New("could not create device.")
+		}
+		return deviceID, nil
+	})
 	if err != nil {
 		slog.Error("Error on CreateDevice", "error", err)
 		return 0, err
@@ -224,7 +230,9 @@ func destroyDevice(ctx context.Context, deviceID uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKDestroyDeviceCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, destroyDeviceFunction(deviceID))
+	err := timeoutHelper(timeoutContext, func() error {
+		return mapRSErrorToError(rssdkadapter.Rs_destroy_device(deviceID))
+	})
 	if err != nil {
 		slog.Error("Error on DestroyDevice", "deviceID", deviceID, "error", err)
 		return err
@@ -244,12 +252,15 @@ func deviceLogin(ctx context.Context, deviceID uintptr, callback cameraclient.Co
 		deleteConnectionCallbackGo(adapterCallbacks[deviceID])
 		adapterCallbacks[deviceID] = nil
 	}
-	adapterCallbacks[deviceID] = NewConnectionCallbackGo(callback)
+	adapterCallback := NewConnectionCallbackGo(callback)
+	adapterCallbacks[deviceID] = adapterCallback
 
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKLoginCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, loginFunction(deviceID, adapterCallbacks[deviceID], ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, deviceID))
+	err := timeoutHelper(timeoutContext, func() error {
+		return mapRSErrorToError(rssdkadapter.Rs_device_login_wrapper(deviceID, adapterCallback, ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, deviceID))
+	})
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "deviceID", deviceID, "error", err)
 		//TODO: Consider cleaning the adapter callback here. However, we need to make sure that the callback is not used after this point when the login fails..
@@ -268,7 +279,9 @@ func deviceLogout(ctx context.Context, deviceID uintptr) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.SDKLogoutCallTimeout)
 	defer cancel()
 
-	err := timeoutHelper(timeoutContext, logoutFunction(deviceID))
+	err := timeoutHelper(timeoutContext, func() error {
+		return mapRSErrorToError(rssdkadapter.Rs_device_logout_wrapper(deviceID))
+	})
 
 	if adapterCallbacks[deviceID] != nil {
 		slog.Debug("Deleting adapter callback at device logout", "deviceID", deviceID)
@@ -281,37 +294,6 @@ func deviceLogout(ctx context.Context, deviceID uintptr) error {
 	}
 	slog.Info("DeviceLogout called successfully", "deviceID", deviceID)
 	return nil
-}
-
-func loginFunction(deviceID uintptr, callback ConnectionCallbackGo, ipOrID string, port int, username string, password string, ddnsIDServerAddr string, p2pType string, oemType string, protocol string, userParam uintptr) func() error {
-	return func() error {
-		errNum := rssdkadapter.Rs_device_login_wrapper(deviceID, callback, ipOrID, port, username, password, ddnsIDServerAddr, p2pType, oemType, protocol, userParam)
-		return mapRSErrorToError(errNum)
-	}
-}
-
-func destroyDeviceFunction(deviceID uintptr) func() error {
-	return func() error {
-		errNum := rssdkadapter.Rs_destroy_device(deviceID)
-		return mapRSErrorToError(errNum)
-	}
-}
-
-func logoutFunction(deviceID uintptr) func() error {
-	return func() error {
-		errNum := rssdkadapter.Rs_device_logout_wrapper(deviceID)
-		return mapRSErrorToError(errNum)
-	}
-}
-
-func createDeviceFunction() func() (uintptr, error) {
-	return func() (uintptr, error) {
-		deviceID := rssdkadapter.Rs_create_device()
-		if deviceID == 0 {
-			return 0, errors.New("could not create device.")
-		}
-		return deviceID, nil
-	}
 }
 
 // TODO: Combine the two timeout functions into one. They are almost identical

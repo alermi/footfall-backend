@@ -77,18 +77,18 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		queryStartDate, err := civil.ParseDate(startDateStr)
 		if err != nil {
-			return badRequest("Invalid start_date format. Use YYYY-MM-DD", err)
+			return badRequest("invalid start_date format, use YYYY-MM-DD", err)
 		}
 
 		queryEndDate, err := civil.ParseDate(endDateStr)
 		if err != nil {
-			return badRequest("Invalid end_date format. Use YYYY-MM-DD", err)
+			return badRequest("invalid end_date format, use YYYY-MM-DD", err)
 		}
 		//TODO: Set a reasonable limit on the date range
 		numDates := queryEndDate.DaysSince(queryStartDate)
 
 		if numDates <= 0 {
-			return badRequest("Invalid date range", fmt.Errorf("start_date %s, end_date %s", queryStartDate, queryEndDate))
+			return badRequest("invalid date range", fmt.Errorf("start_date %s, end_date %s", queryStartDate, queryEndDate))
 		}
 
 		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
@@ -206,7 +206,7 @@ func getOrganizationTenantHandler(tenantManagementService *service.TenantManagem
 
 		userHasAccess, err := CheckUserAccessToClerkOrganization(r, clerkOrgID)
 		if err != nil {
-			return internalServerError("Error checking user access", err)
+			return internalServerError("error checking user access", err)
 		}
 		if !userHasAccess {
 			return forbidden(fmt.Errorf("user does not have access to organization %q", clerkOrgID))
@@ -406,7 +406,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			if errors.Is(err, storage.ErrCameraNotFound) {
 				return notFound("camera not found", err)
 			}
-			return internalServerError("Failed to remove camera", err)
+			return internalServerError("failed to remove camera", err)
 		}
 		return writeHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
 	}
@@ -550,12 +550,12 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
 		if err != nil {
-			return badRequest("Invalid start_date format. Use YYYY-MM-DD", err)
+			return badRequest("invalid start_date format, use YYYY-MM-DD", err)
 		}
 
 		endDate, err := civil.ParseDate(fetchReq.EndDate)
 		if err != nil {
-			return badRequest("Invalid end_date format. Use YYYY-MM-DD", err)
+			return badRequest("invalid end_date format, use YYYY-MM-DD", err)
 		}
 
 		if endDate.DaysSince(startDate) < 0 {
@@ -621,7 +621,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
 			//TODO: Specify if this failure was due to an existing invite
-			return internalServerError("Failed to create the invitation.", err)
+			return internalServerError("failed to create the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
 	}
@@ -637,7 +637,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
 		if err != nil {
 			//TODO: Specify the error cause/type
-			return internalServerError("Failed to revoke the invitation.", err)
+			return internalServerError("failed to revoke the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
 	}
@@ -656,7 +656,7 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 
 		clerkOrgID, err := tenantManagementService.CreateClerkOrganizationForTenant(r.Context(), tenantID, userAuthInfo.ClerkUserID)
 		if err != nil {
-			return internalServerError("Failed to create the organization.", err)
+			return internalServerError("failed to create the organization", err)
 		}
 		resp := map[string]string{
 			"message":      "Organization created successfully",

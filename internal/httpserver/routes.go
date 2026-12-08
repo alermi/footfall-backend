@@ -1,7 +1,6 @@
 package httpserver
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -202,12 +201,7 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			})
 		}
 
-		body, err := json.Marshal(response)
-		if err != nil {
-			return internalServerError("Error encoding JSON response", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, response, http.StatusOK)
 	}
 }
 
@@ -231,12 +225,7 @@ func getOrganizationTenantHandler(tenantManagementService *service.TenantManagem
 			return internalServerError("could not fetch tenant for the organization", err)
 		}
 
-		body, err := json.Marshal(tenant)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, tenant, http.StatusOK)
 	}
 }
 
@@ -256,12 +245,7 @@ func getCameraGroupingsHandler(tenantServiceFactory *service.TenantServiceFactor
 			return internalServerError("could not fetch camera groups", err)
 		}
 
-		body, err := json.Marshal(cameraGroupings)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, cameraGroupings, http.StatusOK)
 	}
 }
 
@@ -296,11 +280,9 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 
 		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
 		cameraGrouping.Cameras = []models.Camera{}
-		body, err := json.Marshal(cameraGrouping)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
+		if err := encodeJSONResponse(w, cameraGrouping, http.StatusCreated); err != nil {
+			return err
 		}
-		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
 		return nil
 	}
@@ -393,11 +375,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return internalServerError("could not create camera", err)
 		}
 
-		body, err := json.Marshal(camera)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
+		if err := encodeJSONResponse(w, camera, http.StatusCreated); err != nil {
+			return err
 		}
-		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
 		return nil
 	}
@@ -419,12 +399,7 @@ func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) route
 			return internalServerError("could not fetch cameras", err)
 		}
 
-		body, err := json.Marshal(cameras)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, cameras, http.StatusOK)
 	}
 }
 
@@ -451,7 +426,7 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			}
 			return internalServerError("Failed to remove camera", err)
 		}
-		return WriteHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
+		return writeHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
 	}
 }
 
@@ -510,7 +485,7 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			}
 			return internalServerError("unable to update", fmt.Errorf("camera %d: %w", cameraID, err))
 		}
-		return WriteHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
+		return writeHTTPResponseMessage(w, "Updated successfully", http.StatusOK)
 	}
 }
 
@@ -520,12 +495,7 @@ func getAllTenantsHandler(tenantManagementService *service.TenantManagementServi
 		if err != nil {
 			return internalServerError("could not fetch tenants", err)
 		}
-		body, err := json.Marshal(tenants)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, tenants, http.StatusOK)
 	}
 }
 
@@ -554,11 +524,9 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 			return internalServerError("could not create tenant", err)
 		}
 
-		body, err := json.Marshal(tenant)
-		if err != nil {
-			return internalServerError("error encoding JSON response", err)
+		if err := encodeJSONResponse(w, tenant, http.StatusCreated); err != nil {
+			return err
 		}
-		WriteHTTPResponse(w, body, http.StatusCreated)
 		slog.Info("Tenant created successfully", "tenant", tenant)
 		return nil
 	}
@@ -636,7 +604,7 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		if err != nil {
 			return internalServerError("could not fetch missing activity data", err)
 		}
-		if err := WriteHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
+		if err := writeHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
 			return err
 		}
 		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraID)
@@ -652,12 +620,7 @@ func healthCheckHandler(w http.ResponseWriter, r *http.Request) error {
 		Status:  "healthy",
 		Service: "footfall-backend",
 	}
-	body, err := json.Marshal(bodyStruct)
-	if err != nil {
-		return internalServerError("cannot build healthy status object", err)
-	}
-	WriteHTTPResponse(w, body, http.StatusOK)
-	return nil
+	return encodeJSONResponse(w, bodyStruct, http.StatusOK)
 }
 
 type InviteUserRequest struct {
@@ -686,7 +649,7 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 			//TODO: Specify if this failure was due to an existing invite
 			return internalServerError("Failed to create the invitation.", err)
 		}
-		return WriteHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
+		return writeHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
 	}
 }
 
@@ -702,7 +665,7 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 			//TODO: Specify the error cause/type
 			return internalServerError("Failed to revoke the invitation.", err)
 		}
-		return WriteHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
+		return writeHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
 	}
 }
 
@@ -725,12 +688,7 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 			"message":      "Organization created successfully",
 			"clerk_org_id": clerkOrgID,
 		}
-		body, err := json.Marshal(resp)
-		if err != nil {
-			return internalServerError("Failed to encode response.", err)
-		}
-		WriteHTTPResponse(w, body, http.StatusCreated)
-		return nil
+		return encodeJSONResponse(w, resp, http.StatusCreated)
 	}
 }
 
@@ -746,12 +704,6 @@ func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory)
 		}
 
 		cameraStatuses := tenantService.CamerasStatus()
-		body, err := json.Marshal(cameraStatuses)
-		if err != nil {
-			return internalServerError("could not parse camera status", err)
-		}
-
-		WriteHTTPResponse(w, body, http.StatusOK)
-		return nil
+		return encodeJSONResponse(w, cameraStatuses, http.StatusOK)
 	}
 }

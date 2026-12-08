@@ -88,5 +88,5 @@ func WriteHTTPError(w http.ResponseWriter, r *http.Request, err error) {
 
 	// json.Marshal fails only on values it can't encode, and httpErrorBody holds only strings.
 	body, _ := json.Marshal(httpErrorBody{Code: httpErr.code, Message: httpErr.message})
-	WriteHTTPResponse(w, body, httpErr.status)
+	writeHTTPResponse(w, body, httpErr.status)
 }

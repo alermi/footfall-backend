@@ -32,7 +32,7 @@ func parseIDPathValue(r *http.Request, name string) (uint, error) {
 	return uint(id), nil
 }
 
-func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {
+func writeHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	if _, err := w.Write(body); err != nil {
@@ -40,16 +40,21 @@ func WriteHTTPResponse(w http.ResponseWriter, body []byte, statusCode int) {
 	}
 }
 
+// Marshal before writing so an encode failure can still become an error response.
+// json.Encoder on w would already have sent the status by then.
+func encodeJSONResponse(w http.ResponseWriter, value any, statusCode int) error {
+	body, err := json.Marshal(value)
+	if err != nil {
+		return internalServerError("could not encode the response", err)
+	}
+	writeHTTPResponse(w, body, statusCode)
+	return nil
+}
+
 type httpBodyWithMessage struct {
 	Message string `json:"message"`
 }
 
-func WriteHTTPResponseMessage(w http.ResponseWriter, message string, statusCode int) error {
-	bodyStruct := httpBodyWithMessage{Message: message}
-	body, err := json.Marshal(bodyStruct)
-	if err != nil {
-		return internalServerError("internal unknown error", err)
-	}
-	WriteHTTPResponse(w, body, statusCode)
-	return nil
+func writeHTTPResponseMessage(w http.ResponseWriter, message string, statusCode int) error {
+	return encodeJSONResponse(w, httpBodyWithMessage{Message: message}, statusCode)
 }

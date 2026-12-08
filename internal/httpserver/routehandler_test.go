@@ -21,7 +21,7 @@ func TestRouteHandler(t *testing.T) {
 		{
 			name: "success",
 			handler: func(w http.ResponseWriter, r *http.Request) error {
-				return WriteHTTPResponseMessage(w, "created", http.StatusCreated)
+				return writeHTTPResponseMessage(w, "created", http.StatusCreated)
 			},
 			wantStatus: http.StatusCreated,
 			wantBody:   map[string]string{"message": "created"},

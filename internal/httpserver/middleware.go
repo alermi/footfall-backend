@@ -111,6 +111,19 @@ func TenantIDFromRequestContext(r *http.Request) (uuid.UUID, error) {
 	}
 	return tenantID, nil
 }
+
+func tenantServiceForRequest(r *http.Request, tenantServiceFactory *service.TenantServiceFactory) (*service.TenantService, error) {
+	tenantID, err := TenantIDFromRequestContext(r)
+	if err != nil {
+		return nil, err
+	}
+	tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+	if err != nil {
+		return nil, internalServerError("could not build tenant service", err)
+	}
+	return tenantService, nil
+}
+
 func createRecoverMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

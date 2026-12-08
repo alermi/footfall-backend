@@ -20,13 +20,13 @@ import (
 
 func main() {
 	ctx := context.Background()
-	storageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	storageLayer, err := storage.BootstrapFromEnv(ctx)
 	if err != nil {
 		slog.Error("Error on bootstrap storage", "error", err)
 		os.Exit(1)
 	}
 	defer storageLayer.Close()
-	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+	serviceLayer, err := service.Bootstrap(ctx, service.Dependencies{
 		AuthService:                nil,
 		BaseStore:                  storageLayer.BaseStore,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
@@ -36,7 +36,7 @@ func main() {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		ActivityFetcher:            nil,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)
@@ -50,7 +50,7 @@ func main() {
 	}
 	slog.Info("Tenant management schema migrated successfully")
 
-	allTenants, err := serviceLayer.TenantManagementService.GetAllTenants(ctx)
+	allTenants, err := serviceLayer.TenantManagementService.Tenants(ctx)
 	if err != nil {
 		slog.Error("Error on get all tenants", "error", err)
 		os.Exit(1)

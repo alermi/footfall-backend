@@ -88,7 +88,7 @@ func (sf *CameraSubprocessProxy) CheckCameraConnection(ctx context.Context, cred
 
 type CameraActivityClient interface {
 	DestroyDevice(ctx context.Context) error
-	GetCameraConnectionConfig() models.CameraConnectionConfig
+	CameraConnectionConfig() models.CameraConnectionConfig
 	Connect(ctx context.Context, username string, password string) error
 	Disconnect(ctx context.Context) error
 	FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, detectionType models.DetectionType, crossType models.CrossType, timeout time.Duration) ([]int32, error)

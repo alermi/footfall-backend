@@ -30,7 +30,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	storageLayer, err := storage.BootstrapStorageLayer(context.Background(), storage.StorageDependencies{
+	storageLayer, err := storage.Bootstrap(context.Background(), storage.Dependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,

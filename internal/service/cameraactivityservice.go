@@ -40,7 +40,7 @@ func (f *CameraActivityServiceFactory) ForTenant(tenantID uuid.UUID) (*CameraAct
 }
 
 type tenantSecretsStorage interface {
-	GetCameraCredentials(p2pID string) (models.CameraCredentials, error)
+	CameraCredentials(p2pID string) (models.CameraCredentials, error)
 }
 
 type tenantStore interface {
@@ -48,8 +48,8 @@ type tenantStore interface {
 }
 
 type cameraActivityRepository interface {
-	GetCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
-	GetFinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
+	CameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
+	FinalizedCameraDailyCrossCountsInRange(tx storage.TenantTx, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error)
 	UpsertCameraDailyCrossCounts(tx storage.TenantTx, data []models.CameraDailyCrossCount) error
 }
 
@@ -69,11 +69,11 @@ func NewCameraActivityService(tenantID uuid.UUID, tenantStore tenantStore, camer
 	return &CameraActivityService{tenantID, tenantStore, cameraActivityRepository, tenantSecrets}
 }
 
-func (am *CameraActivityService) GetCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+func (am *CameraActivityService) CameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	var crossCounts []models.CameraDailyCrossCount
 	if err := am.tenantStore.WithTenantTx(ctx, am.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		crossCounts, err = am.cameraActivityRepository.GetCameraDailyCrossCountsInRange(tx, cameraID, startDate, endDate, crossType, detectionType)
+		crossCounts, err = am.cameraActivityRepository.CameraDailyCrossCountsInRange(tx, cameraID, startDate, endDate, crossType, detectionType)
 		return err
 	}); err != nil {
 		return nil, err
@@ -81,11 +81,11 @@ func (am *CameraActivityService) GetCameraDailyCrossCountsInRange(ctx context.Co
 	return crossCounts, nil
 }
 
-func (am *CameraActivityService) GetFinalizedCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
+func (am *CameraActivityService) FinalizedCameraDailyCrossCountsInRange(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]models.CameraDailyCrossCount, error) {
 	var crossCounts []models.CameraDailyCrossCount
 	if err := am.tenantStore.WithTenantTx(ctx, am.tenantID, func(tx storage.TenantTx) error {
 		var err error
-		crossCounts, err = am.cameraActivityRepository.GetFinalizedCameraDailyCrossCountsInRange(tx, cameraID, startDate, endDate, crossType, detectionType)
+		crossCounts, err = am.cameraActivityRepository.FinalizedCameraDailyCrossCountsInRange(tx, cameraID, startDate, endDate, crossType, detectionType)
 		return err
 	}); err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func (am *CameraActivityService) upsertCameraDailyCrossCounts(ctx context.Contex
 
 // End Date exclusive, start date inclusive
 func (am *CameraActivityService) findFinalizedDates(ctx context.Context, cameraID uint, startDate civil.Date, endDate civil.Date, crossType models.CrossType, detectionType models.DetectionType) ([]civil.Date, error) {
-	foundCounts, err := am.GetFinalizedCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
+	foundCounts, err := am.FinalizedCameraDailyCrossCountsInRange(ctx, cameraID, startDate, endDate, crossType, detectionType)
 	if err != nil {
 		return nil, err
 	}

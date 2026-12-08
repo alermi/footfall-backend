@@ -13,11 +13,11 @@ import (
 
 type userAuthInformationContextKey struct{}
 
-func WithHeaderAuthorization(authService auth.AuthService) func(http.Handler) http.Handler {
+func WithHeaderAuthorization(authService auth.Service) func(http.Handler) http.Handler {
 	return authService.WithHeaderAuthorization()
 }
 
-func WithUserInformation(authService auth.AuthService) func(http.Handler) http.Handler {
+func WithUserInformation(authService auth.Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestUser, err := authService.BuildUserAuthInformationFromRequestContext(r.Context())
@@ -35,7 +35,7 @@ func WithUserInformation(authService auth.AuthService) func(http.Handler) http.H
 func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
+			userAuthInformation, err := UserAuthInformationFromRequestContext(r)
 			if err != nil {
 				WriteHTTPError(w, r, err)
 				return
@@ -52,7 +52,7 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 // This requires the WithUserInformation middleware to have been called before
 // TODO: Test that a WithTenantID route answers 403 to a caller outside the tenant's org.
 func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID string) (bool, error) {
-	userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
+	userAuthInformation, err := UserAuthInformationFromRequestContext(r)
 	if err != nil {
 		slog.Error("Error getting user auth information from request context", "error", err)
 		return false, errors.New("user access could not be verified")
@@ -77,7 +77,7 @@ func CheckUserCanCreateOrgForTenant(r *http.Request, tenantID uuid.UUID) (bool, 
 	if tenantID == uuid.Nil {
 		return false, fmt.Errorf("tenant ID is nil")
 	}
-	userAuthInformation, err := GetUserAuthInformationFromRequestContext(r)
+	userAuthInformation, err := UserAuthInformationFromRequestContext(r)
 	if err != nil {
 		slog.Error("Error getting user auth information from request context", "error", err)
 		return false, errors.New("user access could not be verified")
@@ -98,7 +98,7 @@ func CheckUserCanCreateOrgForTenant(r *http.Request, tenantID uuid.UUID) (bool, 
 // The information is missing only when a route is registered without WithUserInformation, which is a
 // server bug. So the error isn't an httpError, and callers that return it answer with a 500 rather
 // than a 4xx that blames the client.
-func GetUserAuthInformationFromRequestContext(r *http.Request) (*auth.UserAuthInformation, error) {
+func UserAuthInformationFromRequestContext(r *http.Request) (*auth.UserAuthInformation, error) {
 	userAuthInformation, ok := r.Context().Value(userAuthInformationContextKey{}).(*auth.UserAuthInformation)
 	if !ok {
 		return nil, errors.New("user auth information not found in request context")

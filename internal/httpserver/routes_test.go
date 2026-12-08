@@ -48,22 +48,22 @@ type tenantTestServer struct {
 	server       *httptest.Server
 	tenantID     uuid.UUID
 	clerkOrgID   string
-	storageLayer storage.StorageLayer
-	authService  *auth.MockAuthService
+	storageLayer storage.Layer
+	authService  *auth.MockService
 }
 
 func newTenantTestServer(t *testing.T) tenantTestServer {
 	t.Helper()
 	ctx := t.Context()
 
-	storageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	storageLayer, err := storage.BootstrapFromEnv(ctx)
 	if err != nil {
 		t.Fatalf("Failed to bootstrap the storage layer: %v", err)
 	}
 	t.Cleanup(func() { _ = storageLayer.Close() })
 
-	authService := auth.NewMockAuthService()
-	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+	authService := auth.NewMockService()
+	serviceLayer, err := service.Bootstrap(ctx, service.Dependencies{
 		AuthService:                authService,
 		BaseStore:                  storageLayer.BaseStore,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
@@ -73,7 +73,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		ActivityFetcher:            fakeCameraFetcher{},
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
 		t.Fatalf("Failed to bootstrap the service layer: %v", err)

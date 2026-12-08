@@ -9,7 +9,7 @@ import (
 )
 
 // newTestSchemaManager builds the smallest SchemaManager that can reach Postgres. It deliberately
-// avoids BootstrapStorageLayerFromEnv, which also constructs SecretsStorage and would drag Infisical
+// avoids BootstrapFromEnv, which also constructs SecretsStorage and would drag Infisical
 // into tests that only touch schemas. DevMode comes from DEV_MODE so DeleteSchema cannot run
 // against a non-dev database.
 func newTestSchemaManager(t *testing.T) *SchemaManager {

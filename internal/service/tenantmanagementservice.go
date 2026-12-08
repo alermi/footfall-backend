@@ -31,15 +31,15 @@ type secretsFolderStore interface {
 
 type tenantManagementRepository interface {
 	CreateTenant(tx storage.TenantManagementTx, tenantID uuid.UUID, tenantName string) (*models.Tenant, error)
-	GetAllTenants(tx storage.TenantManagementTx) ([]models.Tenant, error)
-	GetTenantByID(tx storage.TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error)
-	GetTenantByClerkOrgID(tx storage.TenantManagementTx, clerkOrgID string) (*models.Tenant, error)
-	GetClerkOrgIDByTenantID(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
-	GetClerkOrgIDByTenantIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	Tenants(tx storage.TenantManagementTx) ([]models.Tenant, error)
+	TenantByID(tx storage.TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error)
+	TenantByClerkOrgID(tx storage.TenantManagementTx, clerkOrgID string) (*models.Tenant, error)
+	ClerkOrgIDByTenantID(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	ClerkOrgIDByTenantIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
 	CheckIfTenantExists(tx storage.TenantManagementTx, tenantID uuid.UUID) (bool, error)
 	SetClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID, clerkOrgID string) error
 	ClearClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
-	GetInitialInviteIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
+	InitialInviteIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
 	SetInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID, invitationID string) error
 }
 
@@ -52,7 +52,7 @@ type TenantManagementService struct {
 	schemaManager              *storage.SchemaManager
 	dbMigrator                 dbMigrator
 	baseStore                  *storage.BaseStore
-	authService                auth.AuthService
+	authService                auth.Service
 }
 
 func NewTenantManagementService(
@@ -62,7 +62,7 @@ func NewTenantManagementService(
 	schemaManager *storage.SchemaManager,
 	dbMigrator dbMigrator,
 	baseStore *storage.BaseStore,
-	authService auth.AuthService,
+	authService auth.Service,
 ) *TenantManagementService {
 	return &TenantManagementService{
 		tenantManagementRepository: tenantManagementRepository,
@@ -79,7 +79,7 @@ func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName s
 	if tenantName == "" {
 		return nil, fmt.Errorf("tenant name is empty")
 	}
-	comp := compensator.NewCompensator(2)
+	comp := compensator.New(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -114,14 +114,14 @@ func (t *TenantManagementService) CreateTenant(ctx context.Context, tenantName s
 }
 
 func (t *TenantManagementService) createTenantSchema(ctx context.Context, tenantID uuid.UUID) (string, error) {
-	comp := compensator.NewCompensator(1)
+	comp := compensator.New(1)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 
-	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	tenantSchemaName, err := storage.SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return "", err
 	}
@@ -173,7 +173,7 @@ func (t *TenantManagementService) MigrateTenantSchema(ctx context.Context, tenan
 // the schema behind, which is why finding one already there is not an error: re-running this is how
 // you recover.
 func (t *TenantManagementService) MigrateTenantManagementSchema(ctx context.Context) error {
-	schemaName := t.tenantManagementStore.GetTenantManagementSchemaName()
+	schemaName := t.tenantManagementStore.TenantManagementSchemaName()
 	exists, err := t.schemaManager.CheckSchemaExists(schemaName)
 	if err != nil {
 		return fmt.Errorf("could not check whether the tenant management schema exists: %w", err)
@@ -188,18 +188,18 @@ func (t *TenantManagementService) MigrateTenantManagementSchema(ctx context.Cont
 	return t.dbMigrator.MigrateTenantManagementSchema(ctx, schemaName)
 }
 
-func (t *TenantManagementService) GetAllTenantSchemas() ([]string, error) {
-	return t.getSchemasWithPrefix(constants.TenantSchemaPrefix)
+func (t *TenantManagementService) TenantSchemas() ([]string, error) {
+	return t.schemasWithPrefix(constants.TenantSchemaPrefix)
 }
 
-// GetAllOrphanedTenantSchemas returns the tenant schemas that a failed creation renamed out of the
-// way. They are disjoint from GetAllTenantSchemas, which only matches the live tenant_ prefix.
-func (t *TenantManagementService) GetAllOrphanedTenantSchemas() ([]string, error) {
-	return t.getSchemasWithPrefix(constants.OrphanedTenantSchemaPrefix + constants.TenantSchemaPrefix)
+// OrphanedTenantSchemas returns the tenant schemas that a failed creation renamed out of the
+// way. They are disjoint from TenantSchemas, which only matches the live tenant_ prefix.
+func (t *TenantManagementService) OrphanedTenantSchemas() ([]string, error) {
+	return t.schemasWithPrefix(constants.OrphanedTenantSchemaPrefix + constants.TenantSchemaPrefix)
 }
 
-func (t *TenantManagementService) getSchemasWithPrefix(prefix string) ([]string, error) {
-	schemas, err := t.schemaManager.GetAllSchemas()
+func (t *TenantManagementService) schemasWithPrefix(prefix string) ([]string, error) {
+	schemas, err := t.schemaManager.Schemas()
 	if err != nil {
 		slog.Error("Error getting all schemas", "error", err)
 		return nil, err
@@ -213,11 +213,11 @@ func (t *TenantManagementService) getSchemasWithPrefix(prefix string) ([]string,
 	return matchingSchemas, nil
 }
 
-func (t *TenantManagementService) GetAllTenants(ctx context.Context) ([]models.Tenant, error) {
+func (t *TenantManagementService) Tenants(ctx context.Context) ([]models.Tenant, error) {
 	var tenants []models.Tenant
 	if err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		var err error
-		tenants, err = t.tenantManagementRepository.GetAllTenants(tx)
+		tenants, err = t.tenantManagementRepository.Tenants(tx)
 		return err
 	}); err != nil {
 		slog.Error("Error fetching all tenants", "error", err)
@@ -226,11 +226,11 @@ func (t *TenantManagementService) GetAllTenants(ctx context.Context) ([]models.T
 	return tenants, nil
 }
 
-func (t *TenantManagementService) GetTenantByClerkOrgID(ctx context.Context, clerkOrgID string) (*models.Tenant, error) {
+func (t *TenantManagementService) TenantByClerkOrgID(ctx context.Context, clerkOrgID string) (*models.Tenant, error) {
 	var tenant *models.Tenant
 	if err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		var err error
-		tenant, err = t.tenantManagementRepository.GetTenantByClerkOrgID(tx, clerkOrgID)
+		tenant, err = t.tenantManagementRepository.TenantByClerkOrgID(tx, clerkOrgID)
 		return err
 	}); err != nil {
 		slog.Error("Error fetching tenant by clerk id", "error", err)
@@ -239,11 +239,11 @@ func (t *TenantManagementService) GetTenantByClerkOrgID(ctx context.Context, cle
 	return tenant, nil
 }
 
-func (t *TenantManagementService) GetClerkOrgIDByTenantID(ctx context.Context, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementService) ClerkOrgIDByTenantID(ctx context.Context, tenantID uuid.UUID) (string, error) {
 	var clerkOrgID string
 	if err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
 		var err error
-		clerkOrgID, err = t.tenantManagementRepository.GetClerkOrgIDByTenantID(tx, tenantID)
+		clerkOrgID, err = t.tenantManagementRepository.ClerkOrgIDByTenantID(tx, tenantID)
 		return err
 	}); err != nil {
 		// Any caller can send an unknown tenant ID, so logging that at Error would let clients flood the level.
@@ -270,7 +270,7 @@ func (t *TenantManagementService) CheckIfTenantExists(ctx context.Context, tenan
 
 func (t *TenantManagementService) associateTenantWithClerkOrgInternal(ctx context.Context, tenantID uuid.UUID, clerkOrgID string, comp *compensator.Compensator) error {
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		currTenantClerkOrgID, err := t.tenantManagementRepository.GetClerkOrgIDByTenantIDForUpdate(tx, tenantID)
+		currTenantClerkOrgID, err := t.tenantManagementRepository.ClerkOrgIDByTenantIDForUpdate(tx, tenantID)
 		if err != nil {
 			return fmt.Errorf("failed to get Clerk org ID from database: %w", err)
 		}
@@ -299,7 +299,7 @@ func (t *TenantManagementService) associateTenantWithClerkOrgInternal(ctx contex
 }
 
 func (t *TenantManagementService) AssociateTenantWithClerkOrg(ctx context.Context, tenantID uuid.UUID, clerkOrgID string) error {
-	comp := compensator.NewCompensator(2)
+	comp := compensator.New(2)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -322,7 +322,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	if emailAddress == "" {
 		return fmt.Errorf("email address is empty")
 	}
-	comp := compensator.NewCompensator(1)
+	comp := compensator.New(1)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
@@ -330,7 +330,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 	}()
 
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
+		initialInviteID, err := t.tenantManagementRepository.InitialInviteIDForUpdate(tx, tenantID)
 		if err != nil {
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
@@ -366,14 +366,14 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 		return fmt.Errorf("tenant ID is nil")
 	}
 
-	comp := compensator.NewCompensator(1)
+	comp := compensator.New(1)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		initialInviteID, err := t.tenantManagementRepository.GetInitialInviteIDForUpdate(tx, tenantID)
+		initialInviteID, err := t.tenantManagementRepository.InitialInviteIDForUpdate(tx, tenantID)
 		if err != nil {
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
@@ -419,7 +419,7 @@ func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.C
 
 	//Initial check for valid tenant. This will be re-checked when associating, but if we pass in an invalid tenantID, we should fail early.
 	err := t.tenantManagementStore.WithTenantManagementTx(ctx, func(tx storage.TenantManagementTx) error {
-		tenant, err := t.tenantManagementRepository.GetTenantByID(tx, tenantID)
+		tenant, err := t.tenantManagementRepository.TenantByID(tx, tenantID)
 		if err != nil {
 			return fmt.Errorf("failed to get tenant: %w", err)
 		}
@@ -436,7 +436,7 @@ func (t *TenantManagementService) CreateClerkOrganizationForTenant(ctx context.C
 		return "", fmt.Errorf("failed to create clerk org for tenant: %w", err)
 	}
 
-	comp := compensator.NewCompensator(1)
+	comp := compensator.New(1)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)

@@ -10,7 +10,7 @@ import (
 const maxRequestBodyBytes = 64 << 10
 
 func NewServer(
-	authService auth.AuthService,
+	authService auth.Service,
 	tenantManagementService *service.TenantManagementService,
 	tenantServiceFactory *service.TenantServiceFactory,
 	cameraActivityServiceFactory *service.CameraActivityServiceFactory,

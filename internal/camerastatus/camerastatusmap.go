@@ -55,18 +55,18 @@ type CameraStatus struct {
 	LastUpdated time.Time
 }
 
-type CameraStatusMap struct {
+type Map struct {
 	statusMap map[uint]CameraStatus
 	mu        sync.RWMutex
 }
 
-func NewCameraStatusMap() *CameraStatusMap {
-	return &CameraStatusMap{
+func NewMap() *Map {
+	return &Map{
 		statusMap: map[uint]CameraStatus{},
 		mu:        sync.RWMutex{},
 	}
 }
-func (c *CameraStatusMap) Set(cameraID uint, state State) {
+func (c *Map) Set(cameraID uint, state State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.statusMap[cameraID] = CameraStatus{
@@ -76,13 +76,13 @@ func (c *CameraStatusMap) Set(cameraID uint, state State) {
 	}
 }
 
-func (c *CameraStatusMap) Remove(cameraID uint) {
+func (c *Map) Remove(cameraID uint) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.statusMap, cameraID)
 }
 
-func (c *CameraStatusMap) Get(cameraID uint) (CameraStatus, bool) {
+func (c *Map) Get(cameraID uint) (CameraStatus, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	status, ok := c.statusMap[cameraID]
@@ -104,7 +104,7 @@ func checkIdle(status CameraStatus) CameraStatus {
 	return status
 }
 
-func (c *CameraStatusMap) GetAll() map[uint]CameraStatus {
+func (c *Map) Snapshot() map[uint]CameraStatus {
 	c.mu.RLock()
 	cameraStatuses := maps.Clone(c.statusMap)
 	c.mu.RUnlock()

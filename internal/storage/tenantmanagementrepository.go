@@ -46,7 +46,7 @@ func (t *TenantManagementRepository) DeleteTenant(tx TenantManagementTx, tenantI
 	return nil
 }
 
-func (t *TenantManagementRepository) GetAllTenants(tx TenantManagementTx) ([]models.Tenant, error) {
+func (t *TenantManagementRepository) Tenants(tx TenantManagementTx) ([]models.Tenant, error) {
 	var tenants []models.Tenant
 	if err := tx.Gorm().Find(&tenants).Error; err != nil {
 		slog.Error("Error getting all tenants", "error", err)
@@ -98,7 +98,7 @@ func (t *TenantManagementRepository) ClearClerkOrgID(tx TenantManagementTx, tena
 	return nil
 }
 
-func (t *TenantManagementRepository) GetClerkOrgIDByTenantID(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementRepository) ClerkOrgIDByTenantID(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
@@ -115,7 +115,7 @@ func (t *TenantManagementRepository) GetClerkOrgIDByTenantID(tx TenantManagement
 	}
 	return *tenant.ClerkOrganizationID, nil
 }
-func (t *TenantManagementRepository) GetClerkOrgIDByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementRepository) ClerkOrgIDByTenantIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Clerk Org ID with empty tenantID")
 	}
@@ -130,7 +130,7 @@ func (t *TenantManagementRepository) GetClerkOrgIDByTenantIDForUpdate(tx TenantM
 	return *tenant.ClerkOrganizationID, nil
 }
 
-func (t *TenantManagementRepository) GetTenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {
+func (t *TenantManagementRepository) TenantByClerkOrgID(tx TenantManagementTx, clerkOrgID string) (*models.Tenant, error) {
 	if clerkOrgID == "" {
 		return nil, errors.New("tried getting tenant with empty Clerk Org ID")
 	}
@@ -164,7 +164,7 @@ func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, t
 	return nil
 }
 
-func (t *TenantManagementRepository) GetInitialInviteIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
+func (t *TenantManagementRepository) InitialInviteIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Sent Initial Invite with empty tenantID")
 	}
@@ -191,7 +191,7 @@ func (t *TenantManagementRepository) CheckIfTenantExists(tx TenantManagementTx, 
 	return true, nil
 }
 
-func (t *TenantManagementRepository) GetTenantByID(tx TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error) {
+func (t *TenantManagementRepository) TenantByID(tx TenantManagementTx, tenantID uuid.UUID) (*models.Tenant, error) {
 	if tenantID == uuid.Nil {
 		return nil, errors.New("tried getting tenant with empty tenantID")
 	}

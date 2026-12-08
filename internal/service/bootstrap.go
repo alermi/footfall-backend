@@ -8,7 +8,7 @@ import (
 	"github.com/alermi/footfall-backend/internal/storage"
 )
 
-type ServiceDependencies struct {
+type Dependencies struct {
 	BaseStore                  *storage.BaseStore
 	TenantStore                *storage.TenantStore
 	TenantRepository           *storage.TenantRepository
@@ -17,17 +17,17 @@ type ServiceDependencies struct {
 	SchemaManager              *storage.SchemaManager
 	SecretsStorage             *storage.SecretsStorage
 	ActivityFetcher            ActivityFetcher
-	AuthService                auth.AuthService
+	AuthService                auth.Service
 	CameraStatusMapProvider    CameraStatusMapProvider
 }
 
-type ServiceLayer struct {
+type Layer struct {
 	TenantServiceFactory         *TenantServiceFactory
 	TenantManagementService      *TenantManagementService
 	CameraActivityServiceFactory *CameraActivityServiceFactory
 }
 
-func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (ServiceLayer, error) {
+func Bootstrap(ctx context.Context, deps Dependencies) (Layer, error) {
 	dbMigrator := &migrator.DBMigrator{}
 
 	tenantManagementService := NewTenantManagementService(deps.TenantManagementRepository,
@@ -40,7 +40,7 @@ func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (Servi
 	)
 	tenantSecretsFactory, err := storage.NewTenantSecretsStorageFactory(deps.SecretsStorage)
 	if err != nil {
-		return ServiceLayer{}, err
+		return Layer{}, err
 	}
 	cameraActivityServiceFactory := NewCameraActivityServiceFactory(deps.TenantStore, deps.TenantRepository, tenantSecretsFactory)
 	tenantServiceFactory := NewTenantServiceFactory(deps.TenantRepository,
@@ -51,7 +51,7 @@ func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (Servi
 		cameraActivityServiceFactory,
 	)
 
-	return ServiceLayer{
+	return Layer{
 		TenantServiceFactory:         tenantServiceFactory,
 		TenantManagementService:      tenantManagementService,
 		CameraActivityServiceFactory: cameraActivityServiceFactory,
@@ -59,14 +59,14 @@ func BootstrapServiceLayer(ctx context.Context, deps ServiceDependencies) (Servi
 }
 
 func InitializeTestTenantManagementSchema(ctx context.Context) error {
-	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	testStorageLayer, err := storage.BootstrapFromEnv(ctx)
 	if err != nil {
 		return err
 	}
 	defer testStorageLayer.Close()
 
-	testServiceLayer, err := BootstrapServiceLayer(ctx, ServiceDependencies{
-		AuthService:                auth.NewMockAuthService(),
+	testServiceLayer, err := Bootstrap(ctx, Dependencies{
+		AuthService:                auth.NewMockService(),
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
 		TenantManagementStore:      testStorageLayer.TenantManagementStore,
@@ -75,7 +75,7 @@ func InitializeTestTenantManagementSchema(ctx context.Context) error {
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
 		ActivityFetcher:            nil,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
 		return err

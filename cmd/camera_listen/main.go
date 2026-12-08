@@ -33,13 +33,13 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	authServiceConfig := auth.AuthServiceConfig{
+	authServiceConfig := auth.ServiceConfig{
 		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
 		ClerkSecretKey:            authConfig.ClerkSecretKey,
 		InviteRedirectURL:         authConfig.InviteRedirectURL,
 	}
 
-	authService, err := auth.NewClerkAuthService(authServiceConfig)
+	authService, err := auth.NewClerkService(authServiceConfig)
 	if err != nil {
 		slog.Error("Error initializing auth service", "error", err)
 		os.Exit(1)
@@ -57,7 +57,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+	storageLayer, err := storage.Bootstrap(ctx, storage.Dependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,
@@ -71,7 +71,7 @@ func main() {
 
 	cameraProxy := &cameraproxy.CameraSubprocessProxy{}
 
-	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+	serviceLayer, err := service.Bootstrap(ctx, service.Dependencies{
 		AuthService:                authService,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
 		TenantManagementStore:      storageLayer.TenantManagementStore,
@@ -81,14 +81,14 @@ func main() {
 		TenantStore:                storageLayer.TenantStore,
 		BaseStore:                  storageLayer.BaseStore,
 		ActivityFetcher:            cameraProxy,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)
 		os.Exit(1)
 	}
 
-	allTenants, err := serviceLayer.TenantManagementService.GetAllTenants(ctx)
+	allTenants, err := serviceLayer.TenantManagementService.Tenants(ctx)
 	if err != nil {
 		slog.Error("Error while retrieving tenants on initialization", "error", err)
 		os.Exit(1)

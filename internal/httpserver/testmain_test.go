@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 // run exists so deferred cleanup executes before os.Exit, which skips defers.
 func run(m *testing.M) int {
 	ctx := context.Background()
-	storageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	storageLayer, err := storage.BootstrapFromEnv(ctx)
 	if err != nil {
 		slog.Error("Error on bootstrap test storage", "error", err)
 		return 1

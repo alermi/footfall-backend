@@ -40,7 +40,7 @@ func newTestTenantSecrets(t *testing.T) TenantSecrets {
 
 func assertCameraCredentials(t *testing.T, tenantSecrets TenantSecrets, p2pID string, want models.CameraCredentials) {
 	t.Helper()
-	got, err := tenantSecrets.GetCameraCredentials(p2pID)
+	got, err := tenantSecrets.CameraCredentials(p2pID)
 	if err != nil {
 		t.Fatalf("Failed to read the credentials: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestTenantSecretsStorageStoresUpdatesAndDeletesCameraCredentials(t *testing
 	if err := tenantSecrets.DeleteCameraCredentials(p2pID); err != nil {
 		t.Fatalf("Failed to delete the credentials: %v", err)
 	}
-	if _, err := tenantSecrets.GetCameraCredentials(p2pID); err == nil {
+	if _, err := tenantSecrets.CameraCredentials(p2pID); err == nil {
 		t.Fatal("Expected reading deleted credentials to fail")
 	}
 }

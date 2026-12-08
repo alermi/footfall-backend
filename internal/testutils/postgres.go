@@ -22,7 +22,7 @@ func CreateScratchTenantSchema(ctx context.Context, tenantID uuid.UUID, baseDB s
 	if err != nil {
 		return "", fmt.Errorf("failed to create schema manager for creating scratch tenant: %w", err)
 	}
-	schemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	schemaName, err := storage.SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return "", fmt.Errorf("failed to get name for scratch tenant: %w", err)
 	}

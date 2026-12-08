@@ -28,18 +28,18 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 	fixture2 := testutils.RequireCamera(t, 2)
 
 	ctx := context.Background()
-	authService := auth.NewMockAuthService()
+	authService := auth.NewMockService()
 
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 
-	testStorageLayer, err := storage.BootstrapStorageLayerFromEnv(ctx)
+	testStorageLayer, err := storage.BootstrapFromEnv(ctx)
 	if err != nil {
 		t.Fatalf("Error on bootstrap test storage layer: %v", err)
 	}
 
 	defer testStorageLayer.Close()
 
-	testServiceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+	testServiceLayer, err := service.Bootstrap(ctx, service.Dependencies{
 		AuthService:                authService,
 		BaseStore:                  testStorageLayer.BaseStore,
 		TenantManagementRepository: testStorageLayer.TenantManagementRepository,
@@ -49,7 +49,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		TenantRepository:           testStorageLayer.TenantRepository,
 		TenantStore:                testStorageLayer.TenantStore,
 		ActivityFetcher:            activityFetcher,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 
 	if err != nil {
@@ -133,7 +133,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-01-01")
 		endDate, _ := civil.ParseDate("2025-02-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[0].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.CameraDailyCrossCountsInRange(ctx, seeded[0].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 1 range query error (%s): %v", crossType, err)
 			}
@@ -159,7 +159,7 @@ func TestHandleFetchMissingDatesConcurrencyDifferentCameras(t *testing.T) {
 		startDate, _ := civil.ParseDate("2025-02-01")
 		endDate, _ := civil.ParseDate("2025-03-01")
 		for _, crossType := range []models.CrossType{models.CrossTypeIn, models.CrossTypeOut} {
-			counts, err := cameraActivityService.GetCameraDailyCrossCountsInRange(ctx, seeded[1].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
+			counts, err := cameraActivityService.CameraDailyCrossCountsInRange(ctx, seeded[1].Camera.ID, startDate, endDate, crossType, models.DetectionTypePerson)
 			if err != nil {
 				t.Fatalf("tenant 2 range query error (%s): %v", crossType, err)
 			}

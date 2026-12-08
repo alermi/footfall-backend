@@ -41,7 +41,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	storageLayer, err := storage.BootstrapStorageLayer(ctx, storage.StorageDependencies{
+	storageLayer, err := storage.Bootstrap(ctx, storage.Dependencies{
 		DBConfig:                   dbConfig,
 		AppConfig:                  appConfig,
 		InfisicalConfig:            infisicalConfig,
@@ -59,7 +59,7 @@ func main() {
 		slog.Error("Failed to load auth config", "error", err)
 		os.Exit(1)
 	}
-	authService, err := auth.NewClerkAuthService(auth.AuthServiceConfig{
+	authService, err := auth.NewClerkService(auth.ServiceConfig{
 		SystemAdminOrganizationID: authConfig.SystemAdminOrganizationID,
 		ClerkSecretKey:            authConfig.ClerkSecretKey,
 	})
@@ -68,7 +68,7 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("Clerk SDK initialized")
-	serviceLayer, err := service.BootstrapServiceLayer(ctx, service.ServiceDependencies{
+	serviceLayer, err := service.Bootstrap(ctx, service.Dependencies{
 		AuthService:                authService,
 		BaseStore:                  storageLayer.BaseStore,
 		TenantManagementRepository: storageLayer.TenantManagementRepository,
@@ -78,7 +78,7 @@ func main() {
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
 		ActivityFetcher:            nil,
-		CameraStatusMapProvider:    camerastatus.NewCameraStatusMap,
+		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
 		slog.Error("Error on bootstrap service", "error", err)

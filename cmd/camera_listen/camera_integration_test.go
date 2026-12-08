@@ -26,7 +26,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2PType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraClient, err := cameraclient.NewCameraClient(ctx, deviceCommunicator, cameraConnectionConfig)
+	cameraClient, err := cameraclient.New(ctx, deviceCommunicator, cameraConnectionConfig)
 	if err != nil {
 		t.Fatalf("could not create a new camera client: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraClient1, err := cameraclient.NewCameraClient(ctx, deviceCommunicator, camera1)
+		cameraClient1, err := cameraclient.New(ctx, deviceCommunicator, camera1)
 		if err != nil {
 			done <- fmt.Errorf("could not create a new camera client: %v", err)
 			return
@@ -112,7 +112,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 
 	go func() {
 		var returnErr error
-		cameraClient2, err := cameraclient.NewCameraClient(ctx, deviceCommunicator, camera2)
+		cameraClient2, err := cameraclient.New(ctx, deviceCommunicator, camera2)
 		if err != nil {
 			done <- fmt.Errorf("could not create a new camera client: %v", err)
 			return

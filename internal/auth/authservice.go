@@ -17,8 +17,8 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/user"
 )
 
-// AuthService defines the interface for authentication and authorization operations
-type AuthService interface {
+// Service defines the interface for authentication and authorization operations
+type Service interface {
 	WithHeaderAuthorization() func(http.Handler) http.Handler
 	BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error)
 	SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
@@ -47,26 +47,26 @@ type UserAuthInformation struct {
 	ClerkOrganizationIDs []string
 	PublicMetadata       UserPublicMetadata
 }
-type ClerkAuthService struct {
+type ClerkService struct {
 	systemAdminOrganizationID string
 	inviteRedirectURL         string
 }
 
-var _ AuthService = (*ClerkAuthService)(nil)
+var _ Service = (*ClerkService)(nil)
 
-type AuthServiceConfig struct {
+type ServiceConfig struct {
 	SystemAdminOrganizationID string
 	ClerkSecretKey            string
 	InviteRedirectURL         string
 }
 
-func NewClerkAuthService(config AuthServiceConfig) (*ClerkAuthService, error) {
+func NewClerkService(config ServiceConfig) (*ClerkService, error) {
 	if config.ClerkSecretKey == "" || config.SystemAdminOrganizationID == "" {
 		return nil, errors.New("incomplete auth config")
 	}
 	clerk.SetKey(config.ClerkSecretKey)
 
-	clerkAuthService := &ClerkAuthService{
+	clerkAuthService := &ClerkService{
 		systemAdminOrganizationID: config.SystemAdminOrganizationID,
 		inviteRedirectURL:         config.InviteRedirectURL,
 	}
@@ -75,11 +75,11 @@ func NewClerkAuthService(config AuthServiceConfig) (*ClerkAuthService, error) {
 
 }
 
-func (c *ClerkAuthService) WithHeaderAuthorization() func(http.Handler) http.Handler {
+func (c *ClerkService) WithHeaderAuthorization() func(http.Handler) http.Handler {
 	return clerkhttp.WithHeaderAuthorization()
 }
 
-func (c *ClerkAuthService) getClerkUserFromRequestContext(ctx context.Context) (*clerk.User, error) {
+func (c *ClerkService) clerkUserFromRequestContext(ctx context.Context) (*clerk.User, error) {
 	claims, ok := clerk.SessionClaimsFromContext(ctx)
 	if !ok {
 		return nil, errors.New("unauthorized")
@@ -91,13 +91,13 @@ func (c *ClerkAuthService) getClerkUserFromRequestContext(ctx context.Context) (
 	}
 	return usr, nil
 }
-func (c *ClerkAuthService) BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error) {
-	usr, err := c.getClerkUserFromRequestContext(ctx)
+func (c *ClerkService) BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error) {
+	usr, err := c.clerkUserFromRequestContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error getting user from request: %w", err)
 	}
 	slog.Debug("Processing authentication for user ID", "user_id", usr.ID)
-	organizationIDs, err := getUserOrganizationIDs(ctx, usr.ID)
+	organizationIDs, err := userOrganizationIDs(ctx, usr.ID)
 	if err != nil {
 		return nil, fmt.Errorf("error getting organization IDs for user: %w", err)
 	}
@@ -112,7 +112,7 @@ func (c *ClerkAuthService) BuildUserAuthInformationFromRequestContext(ctx contex
 	return &UserAuthInformation{ClerkUserID: usr.ID, IsSystemAdmin: isSysAdmin, ClerkOrganizationIDs: organizationIDs, PublicMetadata: userPublicMetadata}, nil
 }
 
-func (c *ClerkAuthService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+func (c *ClerkService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
 	if clerkOrgID == "" {
 		return errors.New("clerkOrgID cannot be empty")
 	}
@@ -142,18 +142,18 @@ func (c *ClerkAuthService) setTenantIDOfClerkOrg(ctx context.Context, clerkOrgID
 	return nil
 }
 
-func (c *ClerkAuthService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
+func (c *ClerkService) AttachTenantIDToClerkOrg(ctx context.Context, clerkOrgID string, tenantID uuid.UUID) error {
 	if tenantID == uuid.Nil {
 		return errors.New("tenantID cannot be nil when attaching tenant to clerk org")
 	}
 	return c.setTenantIDOfClerkOrg(ctx, clerkOrgID, tenantID)
 }
 
-func (c *ClerkAuthService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error {
+func (c *ClerkService) ClearTenantIDFromClerkOrg(ctx context.Context, clerkOrgID string) error {
 	return c.setTenantIDOfClerkOrg(ctx, clerkOrgID, uuid.Nil)
 }
 
-func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+func (c *ClerkService) SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tenantID cannot be nil when sending org creation invite")
 	}
@@ -183,7 +183,7 @@ func (c *ClerkAuthService) SendOrgCreationInvite(ctx context.Context, emailAddre
 	return inv.ID, nil
 }
 
-func (c *ClerkAuthService) RevokeInvite(ctx context.Context, invitationID string) error {
+func (c *ClerkService) RevokeInvite(ctx context.Context, invitationID string) error {
 	if invitationID == "" {
 		return errors.New("invitationID cannot be empty when revoking invite")
 	}
@@ -193,7 +193,7 @@ func (c *ClerkAuthService) RevokeInvite(ctx context.Context, invitationID string
 	}
 	return nil
 }
-func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
+func userOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
 	slog.Debug("Fetching organization memberships for user", "user_id", userID)
 	memberships, err := user.ListOrganizationMemberships(ctx, userID, &user.ListOrganizationMembershipsParams{})
 	if err != nil {
@@ -208,12 +208,12 @@ func getUserOrganizationIDs(ctx context.Context, userID string) ([]string, error
 	return organizationIDs, nil
 }
 
-func checkIfUserIsSystemAdmin(userOrganizationIDs []string, systemAdminOrganizationID string) bool {
-	return checkIfUserIsMemberOfOrganization(userOrganizationIDs, systemAdminOrganizationID)
+func checkIfUserIsSystemAdmin(orgIDs []string, systemAdminOrganizationID string) bool {
+	return checkIfUserIsMemberOfOrganization(orgIDs, systemAdminOrganizationID)
 }
 
-func checkIfUserIsMemberOfOrganization(userOrganizationIDs []string, organizationID string) bool {
-	for _, userOrganizationID := range userOrganizationIDs {
+func checkIfUserIsMemberOfOrganization(orgIDs []string, organizationID string) bool {
+	for _, userOrganizationID := range orgIDs {
 		if userOrganizationID == organizationID {
 			return true
 		}
@@ -221,9 +221,9 @@ func checkIfUserIsMemberOfOrganization(userOrganizationIDs []string, organizatio
 	return false
 }
 
-func (c *ClerkAuthService) ClearUserCreateOrgPermission(ctx context.Context) error {
+func (c *ClerkService) ClearUserCreateOrgPermission(ctx context.Context) error {
 	//This re-fetches the user from clerk using the user id in context. The metadata should be up to date
-	clerkUser, err := c.getClerkUserFromRequestContext(ctx)
+	clerkUser, err := c.clerkUserFromRequestContext(ctx)
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,7 @@ func (c *ClerkAuthService) ClearUserCreateOrgPermission(ctx context.Context) err
 	return nil
 }
 
-func (c *ClerkAuthService) CreateClerkOrganization(ctx context.Context, creatorID string, tenantID uuid.UUID, orgName string) (string, error) {
+func (c *ClerkService) CreateClerkOrganization(ctx context.Context, creatorID string, tenantID uuid.UUID, orgName string) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", fmt.Errorf("tenant ID is nil")
 	}
@@ -287,7 +287,7 @@ func (c *ClerkAuthService) CreateClerkOrganization(ctx context.Context, creatorI
 	return clerkOrg.ID, nil
 }
 
-func (c *ClerkAuthService) DeleteClerkOrganization(ctx context.Context, clerkOrgID string) error {
+func (c *ClerkService) DeleteClerkOrganization(ctx context.Context, clerkOrgID string) error {
 	if clerkOrgID == "" {
 		return fmt.Errorf("clerk organization ID is empty")
 	}

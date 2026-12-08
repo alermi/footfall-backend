@@ -37,7 +37,7 @@ func (ts *TenantStore) WithTenantTx(ctx context.Context, tenantID uuid.UUID, fn 
 		return errors.New("fn is nil")
 	}
 
-	tenantSchemaName, err := GetSchemaNameFromTenantID(tenantID)
+	tenantSchemaName, err := SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (ts *TenantStore) WithTenantTxOnBaseTx(ctx context.Context, baseTx BaseTx, 
 		return errors.New("baseTx is nil or baseTx.Gorm() is nil")
 	}
 
-	tenantSchemaName, err := GetSchemaNameFromTenantID(tenantID)
+	tenantSchemaName, err := SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		return err
 	}

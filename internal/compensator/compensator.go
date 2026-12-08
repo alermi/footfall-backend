@@ -11,7 +11,7 @@ type Compensator struct {
 	success   bool
 }
 
-func NewCompensator(initialCapacity int) *Compensator {
+func New(initialCapacity int) *Compensator {
 	if initialCapacity < 0 {
 		slog.Warn("initial capacity cannot be negative")
 		initialCapacity = 0

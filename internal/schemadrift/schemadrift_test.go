@@ -43,7 +43,7 @@ func TestSchemaDrift(t *testing.T) {
 				// Unlike the testutils helpers, the migrator does not create the schema it targets:
 				// in production the tenant creation flow commits it first.
 				tenantID := uuid.New()
-				schemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+				schemaName, err := storage.SchemaNameFromTenantID(tenantID)
 				if err != nil {
 					return "", err
 				}

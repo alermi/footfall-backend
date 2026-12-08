@@ -18,7 +18,7 @@ import (
 
 type tenantIDContextKey struct{}
 
-func getTenantIDFromRequest(r *http.Request) uuid.UUID {
+func tenantIDFromRequest(r *http.Request) uuid.UUID {
 	stringTenantID := r.Header.Get(constants.TenantIDHeader)
 	// A route that names its tenant in the path ignores the header, so the access check can't run
 	// against a different tenant than the one the URL names.
@@ -39,12 +39,12 @@ func getTenantIDFromRequest(r *http.Request) uuid.UUID {
 func WithTenantID(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tenantID := getTenantIDFromRequest(r)
+			tenantID := tenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
 				WriteHTTPError(w, r, badRequest("tenant ID is invalid", nil))
 				return
 			}
-			clerkOrgID, err := tenantManagementService.GetClerkOrgIDByTenantID(r.Context(), tenantID)
+			clerkOrgID, err := tenantManagementService.ClerkOrgIDByTenantID(r.Context(), tenantID)
 			if err != nil {
 				if errors.Is(err, storage.ErrTenantNotFound) {
 					WriteHTTPError(w, r, notFound("Tenant does not exist", err))
@@ -72,7 +72,7 @@ func WithTenantID(tenantManagementService *service.TenantManagementService) func
 func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantManagementService) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tenantID := getTenantIDFromRequest(r)
+			tenantID := tenantIDFromRequest(r)
 			if tenantID == uuid.Nil {
 				WriteHTTPError(w, r, badRequest("tenant ID is invalid", nil))
 				return
@@ -104,7 +104,7 @@ func WithTenantIDForClerkOrgCreation(tenantManagementService *service.TenantMana
 // The tenant ID is missing only when a route is registered without WithTenantID or
 // WithTenantIDForClerkOrgCreation, which is a server bug. So the error isn't an httpError, and handlers
 // that return it answer with a 500 rather than a 4xx that blames the client.
-func GetTenantIDFromRequestContext(r *http.Request) (uuid.UUID, error) {
+func TenantIDFromRequestContext(r *http.Request) (uuid.UUID, error) {
 	tenantID, ok := r.Context().Value(tenantIDContextKey{}).(uuid.UUID)
 	if !ok || tenantID == uuid.Nil {
 		return uuid.Nil, errors.New("tenant id not found in request context")

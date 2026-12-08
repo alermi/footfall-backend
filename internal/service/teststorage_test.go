@@ -12,7 +12,7 @@ import (
 )
 
 // testStorage holds the Postgres-backed pieces the service tests need. It is built directly rather
-// than through storage.BootstrapStorageLayerFromEnv, which also constructs SecretsStorage and would
+// than through storage.BootstrapFromEnv, which also constructs SecretsStorage and would
 // drag Infisical into the very tests the secretsFolderStore seam exists to keep it out of.
 type testStorage struct {
 	baseStore                  *storage.BaseStore
@@ -55,7 +55,7 @@ func newTestStorage(t *testing.T) testStorage {
 
 func tenantSchemaNames(t *testing.T, tenantID uuid.UUID) (tenantSchemaName string, orphanedSchemaName string) {
 	t.Helper()
-	tenantSchemaName, err := storage.GetSchemaNameFromTenantID(tenantID)
+	tenantSchemaName, err := storage.SchemaNameFromTenantID(tenantID)
 	if err != nil {
 		t.Fatalf("Failed to derive the tenant schema name: %v", err)
 	}

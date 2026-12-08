@@ -10,7 +10,7 @@ import (
 )
 
 func fetchAllTenantsCCActivity(ctx context.Context, tenantManagementService *service.TenantManagementService, tenantServiceFactory *service.TenantServiceFactory) {
-	allTenants, err := tenantManagementService.GetAllTenants(ctx)
+	allTenants, err := tenantManagementService.Tenants(ctx)
 	if err != nil {
 		slog.Error("Error while fetching tenants. Quitting fetch", "error", err)
 		return

@@ -6,13 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/auth"
-	"github.com/alermi/footfall-backend/internal/cameraproxy"
-	"github.com/alermi/footfall-backend/internal/camerastatus"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/service"
-	"github.com/alermi/footfall-backend/internal/storage"
-	"github.com/alermi/footfall-backend/internal/testutils"
 	"io"
 	"maps"
 	"net/http"
@@ -22,6 +15,14 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/cameraproxy"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 )
 
 var _ service.ActivityFetcher = fakeCameraFetcher{}

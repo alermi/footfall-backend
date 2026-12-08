@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/models"
 	"log/slog"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 type TenantSecrets interface {

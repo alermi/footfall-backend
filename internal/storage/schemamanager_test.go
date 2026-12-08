@@ -1,11 +1,12 @@
 package storage
 
 import (
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/constants"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/constants"
 )
 
 // newTestSchemaManager builds the smallest SchemaManager that can reach Postgres. It deliberately

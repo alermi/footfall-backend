@@ -4,16 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/constants"
-	"github.com/alermi/footfall-backend/internal/service"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
+	"net/http"
 	"runtime/debug"
 	"strings"
 
 	"github.com/google/uuid"
 
-	"net/http"
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 type tenantIDContextKey struct{}

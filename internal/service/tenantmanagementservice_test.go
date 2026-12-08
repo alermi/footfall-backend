@@ -4,16 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/auth"
-	"github.com/alermi/footfall-backend/internal/constants"
-	"github.com/alermi/footfall-backend/internal/migrator"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"slices"
 	"sync"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/auth"
+	"github.com/alermi/footfall-backend/internal/constants"
+	"github.com/alermi/footfall-backend/internal/migrator"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 var _ dbMigrator = (*mockTenantMigrator)(nil)

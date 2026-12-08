@@ -3,12 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/alermi/footfall-backend/internal/cameraproxy"
-	"github.com/alermi/footfall-backend/internal/camerastatus"
-	"github.com/alermi/footfall-backend/internal/migrator"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/storage"
-	"github.com/alermi/footfall-backend/internal/testutils"
 	"maps"
 	"reflect"
 	"slices"
@@ -17,6 +11,13 @@ import (
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/cameraproxy"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/migrator"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 )
 
 var _ storage.TenantSecretsFactory = mockTenantSecretsFactory{}

@@ -4,11 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/cameraproxy"
-	"github.com/alermi/footfall-backend/internal/camerastatus"
-	"github.com/alermi/footfall-backend/internal/compensator"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"slices"
 	"sync"
@@ -16,6 +11,12 @@ import (
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/cameraproxy"
+	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/compensator"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 type TenantServiceFactory struct {

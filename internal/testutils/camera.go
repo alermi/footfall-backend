@@ -1,8 +1,9 @@
 package testutils
 
 import (
-	"github.com/alermi/footfall-backend/internal/config"
 	"testing"
+
+	"github.com/alermi/footfall-backend/internal/config"
 )
 
 func RequireCamera(t *testing.T, number int) config.CameraFixture {

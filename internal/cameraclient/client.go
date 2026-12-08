@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"time"
 
+	"cloud.google.com/go/civil"
+
 	"github.com/alermi/footfall-backend/internal/constants"
 	"github.com/alermi/footfall-backend/internal/models"
-
-	"cloud.google.com/go/civil"
 )
 
 const (

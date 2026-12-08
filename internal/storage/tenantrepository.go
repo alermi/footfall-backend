@@ -3,11 +3,12 @@ package storage
 import (
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/models"
 
 	"cloud.google.com/go/civil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 var (

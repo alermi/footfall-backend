@@ -4,15 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/service"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"log/slog"
 	"net/http"
 	"net/mail"
 	"slices"
 
 	"cloud.google.com/go/civil"
+
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/service"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 // Path parameter names

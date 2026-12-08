@@ -7,11 +7,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/alermi/footfall-backend/internal/config"
-
 	"github.com/google/uuid"
 	infisical "github.com/infisical/go-sdk"
 	"github.com/infisical/go-sdk/packages/models"
+
+	"github.com/alermi/footfall-backend/internal/config"
 )
 
 type SecretsStorage struct {

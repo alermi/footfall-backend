@@ -3,6 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
 	"github.com/alermi/footfall-backend/internal/camerastatus"
@@ -11,12 +18,6 @@ import (
 	"github.com/alermi/footfall-backend/internal/scheduler"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
-	"log/slog"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
 )
 
 func main() {

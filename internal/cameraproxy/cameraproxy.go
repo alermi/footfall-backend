@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/alermi/footfall-backend/internal/models"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -14,6 +13,8 @@ import (
 	"time"
 
 	"cloud.google.com/go/civil"
+
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 const workerBinaryPath = "/app/camera_proxy_worker"

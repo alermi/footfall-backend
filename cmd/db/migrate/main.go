@@ -11,11 +11,12 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"os"
+
 	"github.com/alermi/footfall-backend/internal/camerastatus"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
-	"log/slog"
-	"os"
 )
 
 func main() {

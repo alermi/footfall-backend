@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/camerastatus"
 	"github.com/alermi/footfall-backend/internal/migrator"

@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"cloud.google.com/go/civil"
+	"github.com/google/uuid"
+
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
 	"github.com/alermi/footfall-backend/internal/constants"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/storage"
-
-	"cloud.google.com/go/civil"
-	"github.com/google/uuid"
 )
 
 type CameraActivityServiceFactory struct {

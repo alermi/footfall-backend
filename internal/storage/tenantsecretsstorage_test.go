@@ -1,11 +1,12 @@
 package storage
 
 import (
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/models"
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
 )
 
 // newTestTenantSecrets gives the test its own tenant folder. Deleting the folder deletes the secrets in it too, so the

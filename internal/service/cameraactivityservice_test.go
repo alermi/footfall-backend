@@ -3,10 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/alermi/footfall-backend/internal/cameraproxy"
-	"github.com/alermi/footfall-backend/internal/config"
-	"github.com/alermi/footfall-backend/internal/models"
-	"github.com/alermi/footfall-backend/internal/storage"
 	"io"
 	"slices"
 	"sync"
@@ -15,6 +11,11 @@ import (
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
+
+	"github.com/alermi/footfall-backend/internal/cameraproxy"
+	"github.com/alermi/footfall-backend/internal/config"
+	"github.com/alermi/footfall-backend/internal/models"
+	"github.com/alermi/footfall-backend/internal/storage"
 )
 
 func doCountEntriesClash(count1 models.CameraDailyCrossCount, count2 models.CameraDailyCrossCount) bool {

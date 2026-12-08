@@ -67,11 +67,6 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 
 func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		tenantID, err := TenantIDFromRequestContext(r)
-		if err != nil {
-			return err
-		}
-
 		groupingID, err := parseIDPathValue(r, PathParamCameraGroupingID)
 		if err != nil {
 			return err
@@ -96,9 +91,9 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 			return badRequest("Invalid date range", fmt.Errorf("start_date %s, end_date %s", queryStartDate, queryEndDate))
 		}
 
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
-			return internalServerError("could not build tenant service", err)
+			return err
 		}
 
 		dailyCrossCounts, err := tenantService.CameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
@@ -231,13 +226,9 @@ func getOrganizationTenantHandler(tenantManagementService *service.TenantManagem
 
 func getCameraGroupingsHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		cameraGroupings, err := tenantService.CameraGroups(r.Context())
@@ -268,9 +259,9 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 		if err != nil {
 			return err
 		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
-			return internalServerError("could not build tenant service", err)
+			return err
 		}
 
 		cameraGrouping, err := tenantService.CreateCameraGrouping(r.Context(), cameraGroupingReq.Name)
@@ -359,9 +350,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			Protocol:         cameraReq.Protocol,
 		}
 
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
-			return internalServerError("could not build tenant service", err)
+			return err
 		}
 		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
 			return newHTTPError(http.StatusBadRequest, codeCameraConnectionFailed, "could not connect to camera", err)
@@ -385,13 +376,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 
 func getCamerasHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		cameras, err := tenantService.CamerasIncludingGroupings(r.Context())
@@ -410,14 +397,9 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			return err
 		}
 
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		if err = tenantService.RemoveCamera(r.Context(), cameraID); err != nil {
@@ -437,13 +419,9 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			return err
 		}
 
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		type CameraPatchRequest struct {
@@ -565,13 +543,9 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 			return badRequest("invalid detection_type", nil)
 		}
 
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		startDate, err := civil.ParseDate(fetchReq.StartDate)
@@ -694,13 +668,9 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 
 func getCamerasStatusHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		tenantID, err := TenantIDFromRequestContext(r)
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
-		}
-		tenantService, err := tenantServiceFactory.ForTenant(tenantID)
-		if err != nil {
-			return internalServerError("could not build tenant service", err)
 		}
 
 		cameraStatuses := tenantService.CamerasStatus()

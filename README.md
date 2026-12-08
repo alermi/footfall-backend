@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/alermi/footfall-backend/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/alermi/footfall-backend/actions/workflows/test.yml)
 
-footfall-backend is a multi-tenant Go API that collects counts of crossings from IP cameras. For each camera and day it stores hourly counts of `Cross In` and `Cross Out`, for `Person` and `Motion` detection. A camera can be in any number of camera groupings, and a grouping can hold any number of cameras. Clients read the activity of a grouping's cameras through `GET /camera-groupings/{camera_grouping_id}/daily-activity`.
+footfall-backend is a multi-tenant Go API that collects counts of crossings from IP cameras. For each camera and day it stores hourly counts of `Cross In` and `Cross Out`, for `Person` and `Motion` detection. A camera can be in any number of camera groupings, and a grouping can hold any number of cameras. Clients read the activity of a grouping's cameras through `GET /camera-groupings/{camera_grouping_id}/daily-activity`. [`api/openapi.yaml`](api/openapi.yaml) documents every route, with its parameters, bodies and errors.
 
 ## Getting started
 

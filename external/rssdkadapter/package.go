@@ -1,3 +1,5 @@
+//go:build !norssdk
+
 package rssdkadapter
 
 // #cgo CFLAGS: -I${SRCDIR}/bin

@@ -32,9 +32,11 @@ A request carries a Clerk session token. The API verifies it and gets the user's
 
 A scheduler in the API process runs every 10 minutes, for every tenant. It reads the tenant's cameras from Postgres and their credentials from Infisical, then starts one `camera_proxy_worker`. The worker loads the RaySharp SDK, connects to the cameras and returns their counts, and the API stores them in the tenant's schema. Each run covers the last 7 days and today. A day fetched when it is 2 or more days old is marked final and isn't fetched again.
 
+RaySharp is the camera vendor. Its SDK is proprietary software and isn't in this repo. [Getting started](#getting-started) shows how to run without it: the API still runs, and it can't log in to a camera.
+
 ## Design decisions
 
-- **The camera SDK runs in a separate process for each call.** It is closed-source C++ reached through SWIG and cgo. `internal/cameraproxy` starts `camera_proxy_worker` with `exec.CommandContext` for each fetch or connection check, and only that worker loads the SDK. A problem inside the SDK stays out of the API process, the OS reclaims whatever the SDK held when the worker exits, and cancelling the context kills a stuck worker. Credentials go over stdin, so they stay out of process listings.
+- **The camera SDK runs in a separate process for each call.** It is closed-source C++ reached through SWIG and cgo, and it isn't in this repo. [Getting started](#getting-started) covers a build without it. `internal/cameraproxy` starts `camera_proxy_worker` with `exec.CommandContext` for each fetch or connection check, and only that worker loads the SDK. A problem inside the SDK stays out of the API process, the OS reclaims whatever the SDK held when the worker exits, and cancelling the context kills a stuck worker. Credentials go over stdin, so they stay out of process listings.
 
 - **One Postgres schema per tenant.** Tenant tables have no tenant column, so no query has to filter by tenant. Tenant data is reached only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`, which point `search_path` at the tenant's schema with `SET LOCAL`. That setting lasts only for the transaction, so a pooled connection can't carry one tenant's path into another request.
 
@@ -54,25 +56,29 @@ A scheduler in the API process runs every 10 minutes, for every tenant. It reads
 
 Other Linux distributions, and WSL2 with its own Docker Engine, should work like Ubuntu but haven't been tried; see [Linux and WSL](#linux-and-wsl).
 
+The camera SDK is built for x86-64 only, so Apple Silicon and Windows on ARM can't run a build that includes it. `CAMERA_SDK=no-rssdk` doesn't use that SDK. That build hasn't been tried on ARM.
+
 ### Not supported
 
-- ARM machines, such as Apple Silicon Macs and Windows on ARM: the camera SDK is built for x86-64 only
 - A Windows checkout used from WSL through `/mnt/c`: WSL can't read the files `make setup` writes there
 
 ### Prerequisites
 
 - Git and GNU Make
 - Docker Desktop, or Docker Engine on Linux, with Compose 2.20 or later and buildx
-- Read access to the camera SDK image, `ghcr.io/alermi/rssdk` (see [Camera SDK](#camera-sdk))
-- A Clerk development instance with Organizations turned on, and an organization in it for system admins (see [System admins](#system-admins)). Up to two more are optional, one for each dev tenant: a tenant without one is seeded unlinked, so only system admins can reach it
+- A Clerk development instance with Organizations turned on, and an organization in it for system admins (see [System admins](#system-admins)). Up to two more are optional, one for each dev tenant: a tenant without one is seeded unlinked, so only system admins can reach it. The tests don't use Clerk, so those values can stay blank when you only run the tests
+
+You don't need the camera SDK to build, run, or test the API. You need it to log in to a camera. It isn't in this repo; [Camera SDK](#camera-sdk) explains building with it and without it.
 
 ### Steps
 
-1. Run `docker login ghcr.io` with a token that can read the SDK image (see [Camera SDK](#camera-sdk)). `make setup` works without it, but `make dev` needs it.
-2. Copy the env template: `cp .env.example .env` works in PowerShell, Git Bash and on Linux. In cmd, use `copy .env.example .env`.
+1. Copy the env template: `cp .env.example .env` works in PowerShell, Git Bash and on Linux. In cmd, use `copy .env.example .env`.
+2. Set `CAMERA_SDK=no-rssdk` in `.env` if you don't have the camera SDK. That builds the app without the private image it would otherwise download, and connecting to a camera fails. If you have access to the private image `ghcr.io/alermi/rssdk`, leave `CAMERA_SDK` blank and run `docker login ghcr.io` with a token that can read it (see [Camera SDK](#camera-sdk)).
 3. Fill in the Clerk values in `.env`. Its comments say where each one comes from.
 4. Run `make setup`. It starts the dev Infisical, sets it up and writes the app's identity to `.env.generated.infisical-client`. It leaves the dev infra running, and running it again changes nothing.
 5. Run `make dev`.
+
+To run the tests and nothing else, stop after step 2 and run `make test`. The Clerk values can stay blank. With `CAMERA_SDK=no-rssdk`, the camera tests are skipped.
 
 ### Linux and WSL
 
@@ -121,29 +127,16 @@ The passwords in the local files are throwaway credentials for containers that o
 
 ## Camera SDK
 
-The RaySharp camera SDK is proprietary, so its libraries and headers aren't in this repo. The Dockerfile's `rssdk` stage copies them from the private image `ghcr.io/alermi/rssdk`.
+The app logs in to a camera with the RaySharp SDK. RaySharp is the camera vendor. The SDK is proprietary, so its libraries and headers aren't in this repo. A build that includes it copies them from the private image `ghcr.io/alermi/rssdk`.
 
-- With access to that image, run `docker login ghcr.io` once with a classic token that has `read:packages`. Every target then builds as usual.
-- Without access, bring your own copy of the SDK and replace the stage with it:
+- Without access to that image, set `CAMERA_SDK=no-rssdk` in `.env`, as [Getting started](#getting-started) does. The app builds and runs with a stand-in for the SDK: the camera tests are skipped, and adding a camera fails with `camera_connection_failed`. `make check` doesn't need the SDK. `make prod-sim` does, because it builds the production image and that image ships the SDK libraries.
 
-  ```sh
-  docker build --build-context rssdk=path/to/sdk --target runtime .
-  ```
-
-  The folder needs the same layout as the image:
-
-  ```
-  RSMedia.h
-  RSParameter.h
-  RSSDKWrapper.h
-  bin/    the SDK's .so files, libjson-c.so.5.1.0, and OpenSSL 1.1's libssl.so.1.1 and libcrypto.so.1.1
-  ```
-
-  The SDK needs OpenSSL 1.1, which Debian bookworm no longer ships. The `make` targets don't pass `--build-context`, so they always use the image.
+  To run only the tests, copy `.env.example` to `.env`, set `CAMERA_SDK=no-rssdk` in it, and run `make test`. The Clerk values can stay blank, because the tests don't use Clerk.
+- With access to the image, run `docker login ghcr.io` once with a classic token that has `read:packages`, and leave `CAMERA_SDK` blank. Every target then builds with the SDK, and the app can log in to a camera.
 
 ## Production rehearsal
 
-`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
+`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. It builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
 
 - Dev and prod-sim run one at a time: starting either replaces the other's app.
 - `make test` and starting over also remove prod-sim, along with the infra it runs on.

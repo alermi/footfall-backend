@@ -6,6 +6,8 @@ services:
             context: .
             dockerfile: Dockerfile
             target: dev
+            args:
+                CAMERA_SDK: ${CAMERA_SDK:-rssdk}
         command: sh -c "./clear && ./migrate && ./seed && air"
         # Later files win, so stale Infisical values in an older .env can't override the generated ones
         env_file:

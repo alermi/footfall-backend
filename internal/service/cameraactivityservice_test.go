@@ -13,9 +13,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
-	"github.com/alermi/footfall-backend/internal/config"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/storage"
+	"github.com/alermi/footfall-backend/internal/testutils"
 )
 
 func doCountEntriesClash(count1 models.CameraDailyCrossCount, count2 models.CameraDailyCrossCount) bool {
@@ -135,13 +135,7 @@ func (m *mockTenantSecretsStorage) DeleteCameraCredentials(p2pID string) error {
 	return nil
 }
 func TestFetchingAllDetectionTypes(t *testing.T) {
-	fixture, err := config.LoadCameraFixture(1)
-	if err != nil {
-		t.Fatalf("Failed to load camera 1 config: %v", err)
-	}
-	if !fixture.IsConfigured() {
-		t.Skip("skipping test because camera 1 config is missing")
-	}
+	fixture := testutils.RequireCamera(t, 1)
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2025, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 15}
@@ -233,13 +227,7 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 }
 
 func TestLargeDateRangeFetch(t *testing.T) {
-	fixture, err := config.LoadCameraFixture(1)
-	if err != nil {
-		t.Fatalf("Failed to load camera 1 config: %v", err)
-	}
-	if !fixture.IsConfigured() {
-		t.Skip("skipping test because camera 1 config is missing")
-	}
+	fixture := testutils.RequireCamera(t, 1)
 	activityFetcher := &cameraproxy.CameraSubprocessProxy{}
 	startDate := civil.Date{Year: 2024, Month: 1, Day: 1}
 	endDate := civil.Date{Year: 2025, Month: 1, Day: 1}

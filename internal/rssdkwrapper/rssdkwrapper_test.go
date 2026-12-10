@@ -1,3 +1,5 @@
+//go:build !norssdk
+
 package rssdkwrapper
 
 import (

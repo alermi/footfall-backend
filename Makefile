@@ -32,11 +32,17 @@ copy-swig:
 .env.generated.infisical-client:
 	$(error .env.generated.infisical-client is missing: run make setup first)
 
+# A build that can't pull the SDK image stops with Docker's bare 401, so the targets that build the app say what to
+# do about it. echo, && and || work alike in sh and in cmd, which Make uses on Windows when sh isn't on the PATH.
+# Those build lines start with @, or Make would print this text before every build.
+NO_SDK_HINT := (echo Could not build. If the error above names ghcr.io/alermi/rssdk, this machine cannot pull the camera SDK. && \
+	echo To build without it, put CAMERA_SDK=no-rssdk in .env, as README.md explains. && exit 1)
+
 setup: .env .env.generated.infisical-server
 	docker compose -f compose-infra.yaml run --rm --build setup-infisical-client
 
 dev: .env .env.generated.infisical-client
-	docker compose -f compose-dev.yaml build footfall-backend
+	@docker compose -f compose-dev.yaml build footfall-backend || $(NO_SDK_HINT)
 	docker compose -f compose-dev.yaml up -d --no-build footfall-backend
 	docker compose -f compose-dev.yaml logs -f footfall-backend
 
@@ -60,25 +66,31 @@ test-down:
 # verbosity comes from -json, and gotestsum decides what to print.
 # testname = one line per test; use --format pkgname for one line per package.
 GOTESTSUM := gotestsum --format testname --junitfile /app/internal/test-report.xml
+TEST_BUILD := docker compose -f compose-it.yaml build footfall-backend || $(NO_SDK_HINT)
 
 test: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm footfall-backend \
+	@$(TEST_BUILD)
+	docker compose -f compose-it.yaml run --rm footfall-backend \
 		$(GOTESTSUM) -- -short -p 1 ./...
 
 test-race: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm footfall-backend \
+	@$(TEST_BUILD)
+	docker compose -f compose-it.yaml run --rm footfall-backend \
 		$(GOTESTSUM) -- -short -timeout=30m -p 1 -race ./...
 
 test-long: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm footfall-backend \
+	@$(TEST_BUILD)
+	docker compose -f compose-it.yaml run --rm footfall-backend \
 		$(GOTESTSUM) -- -timeout=30m -p 1 ./...
 
 test-race-long: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm footfall-backend \
+	@$(TEST_BUILD)
+	docker compose -f compose-it.yaml run --rm footfall-backend \
 		$(GOTESTSUM) -- -timeout=30m -p 1 -race ./...
 
 test-coverage: .env .env.generated.infisical-server test-down
-	docker compose -f compose-it.yaml run --build --rm footfall-backend sh -c \
+	@$(TEST_BUILD)
+	docker compose -f compose-it.yaml run --rm footfall-backend sh -c \
 		"$(GOTESTSUM) -- -short -p 1 -coverprofile=/app/internal/coverage.out ./... && go tool cover -html=/app/internal/coverage.out -o /app/internal/coverage.html"
 
 # Debug tests with Delve on port 2345
@@ -88,8 +100,9 @@ test-coverage: .env .env.generated.infisical-server test-down
 DEBUG_COMPOSE := docker compose -f compose-it.yaml -f compose.debug.yaml
 
 debug-test: .env .env.generated.infisical-server test-down
+	@$(DEBUG_COMPOSE) build footfall-backend || $(NO_SDK_HINT)
 	$(DEBUG_COMPOSE) up --build test-postgres test-infisical -d
-	$(DEBUG_COMPOSE) run --build --rm --service-ports footfall-backend \
+	$(DEBUG_COMPOSE) run --rm --service-ports footfall-backend \
 		dlv test --listen=:2345 --headless=true --api-version=2 --log $(PKG) -- -test.v -test.timeout=30m
 
 debug-down:

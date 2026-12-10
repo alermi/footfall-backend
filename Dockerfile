@@ -1,17 +1,27 @@
 # syntax=docker/dockerfile:1.6
+
+# CAMERA_SDK=no-rssdk builds without the camera SDK, for machines that can't pull its image. BuildKit builds
+# only the stages a target needs, so the private image is never pulled then.
+ARG CAMERA_SDK=rssdk
+
 # The RaySharp SDK is proprietary, so its libraries and headers come from a private image instead of the repo
 FROM ghcr.io/alermi/rssdk:1 AS rssdk
 
-FROM golang:1.25.14-bookworm AS base
+FROM golang:1.25.14-bookworm AS base-common
 
 RUN apt-get update && \
     apt-get install -y build-essential make gcc wget git g++ swig libcurl4-openssl-dev jq && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy the source code. Note the slash at the end, as explained in
-# https://docs.docker.com/reference/dockerfile/#copy
 WORKDIR /app
 
+ENV CGO_ENABLED=1
+ENV GOOS=linux
+
+FROM base-common AS base-rssdk
+
+# Copy the source code. Note the slash at the end, as explained in
+# https://docs.docker.com/reference/dockerfile/#copy
 # Copy only the SDK first to maximize cache for SWIG step
 COPY external/rssdkadapter/ external/rssdkadapter/
 COPY --from=rssdk / external/rssdkadapter/
@@ -21,8 +31,11 @@ RUN ln -s /app/external/rssdkadapter/bin/libjson-c.so.5.1.0 /app/external/rssdka
 RUN swig -go -cgo -c++ -intgosize 64 -module rssdkadapter /app/external/rssdkadapter/rssdkadapter.i
 ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin
 
-ENV CGO_ENABLED=1
-ENV GOOS=linux
+# The norssdk tag builds internal/rssdkwrapper's stub in place of the code that needs the SDK
+FROM base-common AS base-no-rssdk
+ENV GOFLAGS=-tags=norssdk
+
+FROM base-${CAMERA_SDK} AS base
 
 # ----------------------------
 # Dev target (Air)
@@ -58,7 +71,9 @@ RUN go build -o ./migrate ./cmd/db/migrate
 # ----------------------------
 # Check target (goimports + go vet)
 # ----------------------------
-FROM base AS check
+# goimports and go vet don't need the SDK, so make check works on machines that can't pull its image.
+# vet then skips the real rssdkwrapper.go, but the test targets still compile it with the SDK.
+FROM base-no-rssdk AS check
 WORKDIR /app
 RUN go install golang.org/x/tools/cmd/goimports@v0.30.0
 COPY go.mod go.sum ./
@@ -121,6 +136,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates libcurl4 wget && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+# A no-rssdk build has no bin/ to copy, so production can't be built without the SDK
 COPY --from=build /app/external/rssdkadapter/bin/ external/rssdkadapter/bin/
 COPY --from=build /app/camera_listen /app/camera_proxy_worker /app/migrate ./
 ENV LD_LIBRARY_PATH=/app/external/rssdkadapter/bin

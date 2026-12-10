@@ -4,6 +4,8 @@ services:
             context: .
             dockerfile: Dockerfile
             target: test
+            args:
+                CAMERA_SDK: ${CAMERA_SDK:-rssdk}
         entrypoint: ["/app/scripts/infisical-bootstrap.sh"]
         env_file:
             - .env

@@ -8,6 +8,9 @@ import (
 
 func RequireCamera(t *testing.T, number int) config.CameraFixture {
 	t.Helper()
+	if !hasCameraSDK {
+		t.Skip("skipping test because this build has no camera SDK")
+	}
 	fixture, err := config.LoadCameraFixture(number)
 	if err != nil {
 		t.Fatalf("Failed to load camera %d config: %v", number, err)

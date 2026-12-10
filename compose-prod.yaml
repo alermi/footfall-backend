@@ -4,6 +4,10 @@ services:
             context: .
             dockerfile: Dockerfile
             target: runtime
+            # Literal, so a CAMERA_SDK value in Coolify cannot select the stub. Coolify passes app
+            # variables through as build args, and the Dockerfile default would follow that value.
+            args:
+                CAMERA_SDK: rssdk
         # Coolify builds this image, then removes the old container, then runs `up`. So `up` reuses the
         # image instead of rebuilding during the outage, and never looks the unnamespaced name up in a registry.
         image: footfall-backend:latest
@@ -48,6 +52,9 @@ services:
             context: .
             dockerfile: Dockerfile
             target: runtime
+            # Same pin as footfall-backend: both services build footfall-backend:latest.
+            args:
+                CAMERA_SDK: rssdk
         # Coolify builds this image, then removes the old container, then runs `up`. So `up` reuses the
         # image instead of rebuilding during the outage, and never looks the unnamespaced name up in a registry.
         image: footfall-backend:latest

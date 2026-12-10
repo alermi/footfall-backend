@@ -28,7 +28,7 @@ On Windows without Docker Desktop, do the same inside a WSL2 distro, and clone a
 
 The app logs in to a camera with the RaySharp SDK. RaySharp is the camera vendor. The SDK is proprietary, so its libraries and headers aren't in this repo. A build that includes it copies them from the private image `ghcr.io/alermi/rssdk`.
 
-- Without access to that image, set `CAMERA_SDK=no-rssdk` in `.env`, as [Getting started](../README.md#getting-started) does. The app builds and runs with a stand-in for the SDK: the camera tests are skipped, and adding a camera fails with `camera_connection_failed`. `make check` doesn't need the SDK. `make prod-sim` does, because it builds the production image and that image ships the SDK libraries.
+- Without access to that image, set `CAMERA_SDK=no-rssdk` in `.env`, as [Getting started](../README.md#getting-started) does. The app builds and runs with a stand-in for the SDK: the tests that need a real camera connection are skipped, and adding a camera fails with `camera_connection_failed`. `make check` doesn't need the SDK. `make prod-sim` does, because it builds the production image and that image ships the SDK libraries.
 
   To run only the tests, copy `.env.example` to `.env`, set `CAMERA_SDK=no-rssdk` in it, and run `make test`. The Clerk values can stay blank, because the tests don't use Clerk.
 - With access to the image, run `docker login ghcr.io` once with a classic token that has `read:packages`, and leave `CAMERA_SDK` blank. `make dev`, the test targets, and `make prod-sim` then build with the SDK, and the app can log in to a camera. `make setup` and `make check` don't need it.
@@ -70,7 +70,7 @@ The passwords in the local files are throwaway credentials for containers that o
 
 ## Production rehearsal
 
-`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. It builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
+`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. It builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. It also needs the Clerk values and `make setup`, as in the README's [Run the dev server](../README.md#run-the-dev-server). `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
 
 - Dev and prod-sim run one at a time: starting either replaces the other's app.
 - `make test` and starting over also remove prod-sim, along with the infra it runs on.

@@ -6,21 +6,28 @@ footfall-backend is a multi-tenant Go API that collects counts of crossings from
 
 ## Getting started
 
-### Prerequisites
+You need Git, GNU Make, and Docker Desktop or Docker Engine on Linux, with Compose 2.20 or later and buildx, on one of the [supported platforms](docs/development.md#platforms).
 
-- Git and GNU Make
-- Docker Desktop, or Docker Engine on Linux, with Compose 2.20 or later and buildx, on one of the [supported platforms](docs/development.md#platforms)
-- A Clerk development instance with Organizations turned on, and an organization in it for system admins (see [Design decisions](#design-decisions)). The tests don't use Clerk, so those values can stay blank when you only run the tests
-
-### Steps
+### Run the tests
 
 1. Copy the env template: `cp .env.example .env` works in PowerShell, Git Bash and on Linux. In cmd, use `copy .env.example .env`.
-2. Set `CAMERA_SDK=no-rssdk` in `.env` unless you can pull the camera SDK's private image. The app then builds without the SDK, and connecting to a camera fails. [Camera SDK](docs/development.md#camera-sdk) explains building with it.
-3. Fill in the Clerk values in `.env`. Its comments say where each one comes from.
-4. Run `make setup`. It starts the dev Infisical, sets it up and writes the app's identity to `.env.generated.infisical-client`. It leaves the dev infra running, and running it again changes nothing.
-5. Run `make dev`.
+2. Set `CAMERA_SDK=no-rssdk` in `.env` unless you can pull the camera SDK's private image. [Camera SDK](docs/development.md#camera-sdk) explains building with it.
+3. Run `make test`.
 
-To run the tests and nothing else, stop after step 2 and run `make test`. The Clerk values can stay blank. With `CAMERA_SDK=no-rssdk`, the camera tests are skipped.
+The tests don't use Clerk, so its values can stay blank. With `CAMERA_SDK=no-rssdk`, the tests that need a real camera connection are skipped.
+
+### Run the dev server
+
+This also needs a Clerk development instance with Organizations turned on, and an organization in it for system admins (see [Design decisions](#design-decisions)).
+
+1. Do steps 1 and 2 of [Run the tests](#run-the-tests).
+2. Fill in the Clerk values in `.env`. Its comments say where each one comes from.
+3. Run `make setup`. It starts the dev Infisical, sets it up and writes the app's identity to `.env.generated.infisical-client`. It leaves the dev infra running, and running it again changes nothing.
+4. Run `make dev`.
+
+With `CAMERA_SDK=no-rssdk`, everything works except connecting to cameras: adding a camera fails with `camera_connection_failed`, and the scheduler fetches no new counts.
+
+To rehearse a production deploy, see [Production rehearsal](docs/development.md#production-rehearsal). It needs the SDK image.
 
 ## Architecture
 

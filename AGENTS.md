@@ -1,6 +1,6 @@
 # AGENTS.md
 
-footfall-backend is a multi-tenant Go API for managing cameras and their activity data. Auth is Clerk, each tenant has its own Postgres schema, and secrets live in Infisical. README.md explains where each compose file runs; only `compose-prod.yaml` runs in production.
+footfall-backend is a multi-tenant Go API for managing cameras and their activity data. Auth is Clerk, each tenant has its own Postgres schema, and secrets live in Infisical. `docs/development.md` explains where each compose file runs; only `compose-prod.yaml` runs in production.
 
 ## Build and test
 
@@ -11,7 +11,7 @@ footfall-backend is a multi-tenant Go API for managing cameras and their activit
 - `make check` runs goimports and `go vet` in Docker without starting Postgres or Infisical. Run it before `make test`; CI runs it too.
 - Imports go in three groups: standard library, third-party, then `github.com/alermi/footfall-backend/...`. Format with `goimports -local github.com/alermi/footfall-backend`. goimports never moves an import between blank-line-separated groups, so `make check` can't catch the module's group above a third-party one; fix that order by hand.
 - `make test` runs the short tests against a throwaway Postgres and Infisical. CI runs `make test-race` on every PR.
-- `make setup` and the test targets first create `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. Never edit it by hand. Deleting it gets new values, but the dev Infisical can't read its old data with them, so start the dev Infisical over first, with the command in README.md. Do it before deleting the file: `compose-infra.yaml` needs it, and some Compose versions check env files on `down`.
+- `make setup` and the test targets first create `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. Never edit it by hand. Deleting it gets new values, but the dev Infisical can't read its old data with them, so start the dev Infisical over first, with the command in `docs/development.md`. Do it before deleting the file: `compose-infra.yaml` needs it, and some Compose versions check env files on `down`.
 - Files that containers write into the repo show their real owner only on Linux, and an owner problem shows only to a non-root user: Docker Desktop shows every file as yours, and root can write anything. CI's `setup` job checks the generated files as the runner's non-root user.
 - Compose checks every service's `env_file` when it loads a compose file, on `run` and `up` and, on some versions, `down`. So a file that a command generates can't be required by a service in a file that command loads. That's why the client setup lives in `compose-infra.yaml`, not `compose-setup.yaml` or `compose-dev.yaml`.
 - For tests that need no Postgres or Infisical: `docker compose -f compose-it.yaml run --build --rm --no-deps --entrypoint go footfall-backend test -run '^TestName$' ./internal/<pkg>/`. Compose still needs `.env.generated.infisical-server` for it, so on a fresh clone run `make .env.generated.infisical-server` first.
@@ -49,5 +49,5 @@ footfall-backend is a multi-tenant Go API for managing cameras and their activit
 
 ## Keeping this file true
 
-- A change that makes a statement in this file, README.md or `.coderabbit.yaml` false updates that file in the same PR.
+- A change that makes a statement in this file, README.md, `docs/development.md` or `.coderabbit.yaml` false updates that file in the same PR.
 - When you had to discover something an agent would get wrong without being told, add one line here.

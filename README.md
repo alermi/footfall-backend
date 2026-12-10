@@ -25,7 +25,7 @@ This also needs a Clerk development instance with Organizations turned on, and a
 3. Run `make setup`. It starts the dev Infisical, sets it up and writes the app's identity to `.env.generated.infisical-client`. It leaves the dev infra running, and running it again changes nothing.
 4. Run `make dev`.
 
-With `CAMERA_SDK=no-rssdk`, everything works except connecting to cameras: adding a camera fails with `camera_connection_failed`, and the scheduler fetches no new counts.
+With `CAMERA_SDK=no-rssdk`, everything works except connecting to cameras, so the scheduler fetches no new counts.
 
 To rehearse a production deploy, see [Production rehearsal](docs/development.md#production-rehearsal). It needs the SDK image.
 
@@ -61,7 +61,7 @@ RaySharp is the camera vendor. Its SDK is proprietary software and isn't in this
 
 ## Design decisions
 
-- **The camera SDK runs in a separate process for each call.** It is closed-source C++ reached through SWIG and cgo, and it isn't in this repo. [Getting started](#getting-started) covers a build without it. `internal/cameraproxy` starts `camera_proxy_worker` with `exec.CommandContext` for each fetch or connection check, and only that worker loads the SDK. A problem inside the SDK stays out of the API process, the OS reclaims whatever the SDK held when the worker exits, and cancelling the context kills a stuck worker. Credentials go over stdin, so they stay out of process listings.
+- **The camera SDK runs in a separate process for each call.** It is closed-source C++ reached through SWIG and cgo, and it isn't in this repo. [Getting started](#getting-started) covers a build without it. `internal/cameraproxy` starts `camera_proxy_worker` with `exec.CommandContext` for each fetch, and only that worker loads the SDK. A problem inside the SDK stays out of the API process, the OS reclaims whatever the SDK held when the worker exits, and cancelling the context kills a stuck worker. Credentials go over stdin, so they stay out of process listings.
 
 - **One Postgres schema per tenant.** Tenant tables have no tenant column, so no query has to filter by tenant. Tenant data is reached only inside `TenantStore.WithTenantTx` or `WithTenantTxOnBaseTx`, which point `search_path` at the tenant's schema with `SET LOCAL`. That setting lasts only for the transaction, so a pooled connection can't carry one tenant's path into another request.
 

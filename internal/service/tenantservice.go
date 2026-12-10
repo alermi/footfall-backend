@@ -360,10 +360,6 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 	return nil
 }
 
-func (ts *TenantService) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	return ts.activityFetcher.CheckCameraConnection(ctx, credentials, config)
-}
-
 func (ts *TenantService) CameraByID(ctx context.Context, cameraID uint) (*models.Camera, error) {
 	var camera *models.Camera
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {

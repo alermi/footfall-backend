@@ -21,11 +21,6 @@ const workerBinaryPath = "/app/camera_proxy_worker"
 
 type CameraSubprocessProxy struct{}
 
-type CheckConnectionParams struct {
-	Credentials      models.CameraCredentials      `json:"credentials"`
-	ConnectionConfig models.CameraConnectionConfig `json:"connection_config"`
-}
-
 func (sf *CameraSubprocessProxy) FetchActivityData(ctx context.Context, fetchParams FetchParams) (FetchOutput, error) {
 	inputJSON, err := json.Marshal(fetchParams)
 	if err != nil {
@@ -61,30 +56,6 @@ func (sf *CameraSubprocessProxy) FetchActivityData(ctx context.Context, fetchPar
 
 	slog.Info("Successful FetchActivityData")
 	return output, nil
-}
-
-func (sf *CameraSubprocessProxy) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	inputJSON, err := json.Marshal(CheckConnectionParams{
-		Credentials:      credentials,
-		ConnectionConfig: config,
-	})
-	if err != nil {
-		return fmt.Errorf("marshal check-connection params: %w", err)
-	}
-
-	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, workerBinaryPath, "check-connection")
-	cmd.Stdin = bytes.NewReader(inputJSON)
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = &stderr
-
-	if err := cmd.Run(); err != nil {
-		slog.Error("check-connection subprocess failed", "p2p_id", config.P2PID, "stderr", stderr.String())
-		return fmt.Errorf("camera connection check failed for p2p_id=%s: %w", config.P2PID, err)
-	}
-
-	slog.Info("Successful CheckCameraConnection", "p2p_id", config.P2PID)
-	return nil
 }
 
 type CameraActivityClient interface {
@@ -155,30 +126,6 @@ type CameraProxy struct {
 
 func NewActivityFetcher(newCameraClient CameraClientProvider) *CameraProxy {
 	return &CameraProxy{newCameraClient: newCameraClient}
-}
-
-func (af *CameraProxy) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	cameraClient, err := af.newCameraClient(ctx, config)
-	if err != nil {
-		return fmt.Errorf("error while creating a new camera client: %w", err)
-	}
-	defer func() {
-		if err := cameraClient.DestroyDevice(ctx); err != nil {
-			slog.Error("Error on camera destroy", "error", err)
-		}
-	}()
-	err = cameraClient.Connect(ctx, credentials.Username, credentials.Password)
-	if err != nil {
-		slog.Error("Error on camera connect", "error", err)
-		return err
-	}
-	defer func() {
-		if err := cameraClient.Disconnect(ctx); err != nil {
-			slog.Error("Error on camera disconnect", "error", err)
-		}
-	}()
-	slog.Info("Camera connection successful")
-	return nil
 }
 
 // FetchActivityData orchestrates fetching activity data from multiple cameras.

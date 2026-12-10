@@ -56,7 +56,6 @@ type cameraActivityRepository interface {
 
 type ActivityFetcher interface {
 	FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error)
-	CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error
 }
 
 type CameraActivityService struct {

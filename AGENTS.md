@@ -32,7 +32,7 @@ footfall-backend is a multi-tenant Go API for managing cameras and their activit
 - Camera credentials live in Infisical (`TenantSecretsStorage`), not Postgres. A change that writes to both registers a rollback with `internal/compensator` after each step.
 - The API reaches the camera SDK only through `internal/cameraproxy`, which runs `camera_proxy_worker` as a subprocess for each call. Only that worker and tests import `internal/rssdkwrapper`.
 - A build with `CAMERA_SDK=no-rssdk` starts from `base-no-rssdk`. Its `norssdk` build tag swaps `SDKAdapter` for the stub in `internal/rssdkwrapper/norssdk.go`, whose calls all fail. So a file that needs the SDK starts with `//go:build !norssdk`, a method added to `SDKAdapter` goes in the stub too, and a camera test gets its camera from `testutils.RequireCamera`, which skips without the SDK.
-- Never set `CAMERA_SDK` in Coolify. It passes every app variable to the build as a build arg, and `runtime` can't build without the SDK.
+- `compose-prod.yaml` pins the `CAMERA_SDK` build arg to `rssdk` on both services. Coolify passes every app variable through as a build arg, so the Dockerfile default would follow a `CAMERA_SDK` value set there; the literal keeps the production image on the SDK. `runtime` can't build without it.
 - Never commit the SDK's files (`external/rssdkadapter/bin/`, the `RS*.h` headers). They're proprietary, and the repo is meant to be public.
 - `internal/testutils` must not import `internal/service`, `internal/migrator` or anything that imports them. Tests in both packages import `testutils`, so that would be an import cycle.
 - Migrations (`internal/migrator/`) must be additive. Prod rolls back by redeploying the previous commit, and goose never runs Down.

@@ -51,7 +51,7 @@ The app logs in to a camera with the RaySharp SDK. RaySharp is the camera vendor
 - Without access to that image, set `CAMERA_SDK=no-rssdk` in `.env`, as [Getting started](#getting-started) does. The app builds and runs with a stand-in for the SDK: the camera tests are skipped, and adding a camera fails with `camera_connection_failed`. `make check` doesn't need the SDK. `make prod-sim` does, because it builds the production image and that image ships the SDK libraries.
 
   To run only the tests, copy `.env.example` to `.env`, set `CAMERA_SDK=no-rssdk` in it, and run `make test`. The Clerk values can stay blank, because the tests don't use Clerk.
-- With access to the image, run `docker login ghcr.io` once with a classic token that has `read:packages`, and leave `CAMERA_SDK` blank. Every target then builds with the SDK, and the app can log in to a camera.
+- With access to the image, run `docker login ghcr.io` once with a classic token that has `read:packages`, and leave `CAMERA_SDK` blank. `make dev`, the test targets, and `make prod-sim` then build with the SDK, and the app can log in to a camera. `make setup` and `make check` don't need it.
 
 ## Env files
 

@@ -72,6 +72,6 @@ The passwords in the local files are throwaway credentials for containers that o
 
 `make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. It builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. It also needs the Clerk values and `make setup`, as in the README's [Run the dev server](../README.md#run-the-dev-server). `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
 
-- Dev and prod-sim run one at a time: starting either replaces the other's app.
+- Dev and prod-sim run one at a time: starting either replaces the other's app. They also share the local Postgres and Infisical, and dev clears the app's data from both every time it starts, so starting dev deletes every tenant, tenant schema and Infisical folder that prod-sim created.
 - `make test` and starting over also remove prod-sim, along with the infra it runs on.
 - Variables set in your shell override the env files, as usual for Compose. Don't set the app's variables globally.

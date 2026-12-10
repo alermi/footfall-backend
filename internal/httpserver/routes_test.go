@@ -19,7 +19,6 @@ import (
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
 	"github.com/alermi/footfall-backend/internal/camerastatus"
-	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"github.com/alermi/footfall-backend/internal/testutils"
@@ -27,19 +26,8 @@ import (
 
 var _ service.ActivityFetcher = fakeCameraFetcher{}
 
-const unreachableP2PID = "unreachable-p2p"
-
-// fakeCameraFetcher stands in for the camera SDK. POST /cameras checks the camera connection
-// before it creates anything, and these tests have no camera, so the fake reaches every camera
-// except unreachableP2PID.
+// fakeCameraFetcher stands in for the camera SDK. These tests never fetch activity.
 type fakeCameraFetcher struct{}
-
-func (fakeCameraFetcher) CheckCameraConnection(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig) error {
-	if config.P2PID == unreachableP2PID {
-		return errors.New("camera did not answer")
-	}
-	return nil
-}
 
 func (fakeCameraFetcher) FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error) {
 	return cameraproxy.FetchOutput{}, errors.New("fakeCameraFetcher has no activity to fetch")
@@ -355,21 +343,6 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 				t.Errorf("Expected GET %s to list the camera POST returned, %s, got %s", RouteCameras, body, listBody)
 			}
 		})
-	}
-}
-
-func TestPostCamerasWithUnreachableCamera(t *testing.T) {
-	tenantServer := newTenantTestServer(t)
-
-	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, unreachableP2PID, nil))
-	if status != http.StatusBadRequest {
-		t.Fatalf("Expected status %d, got %d: %s", http.StatusBadRequest, status, body)
-	}
-	if got := codeFromErrorBody(t, body); got != "camera_connection_failed" {
-		t.Errorf("Expected error code %q, got %s", "camera_connection_failed", body)
-	}
-	if listed, listBody := listTestCameras(t, tenantServer); len(listed) != 0 {
-		t.Errorf("Expected no camera after a rejected request, got %s", listBody)
 	}
 }
 

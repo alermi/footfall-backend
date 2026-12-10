@@ -15,7 +15,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintf(os.Stderr, "usage: camera_proxy_worker <command> [args]\ncommands: fetch <output-file>, check-connection\n")
+		fmt.Fprintf(os.Stderr, "usage: camera_proxy_worker <command> [args]\ncommands: fetch <output-file>\n")
 		os.Exit(1)
 	}
 
@@ -23,8 +23,6 @@ func main() {
 	switch command {
 	case "fetch":
 		runFetch()
-	case "check-connection":
-		runCheckConnection()
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", command)
 		os.Exit(1)
@@ -88,25 +86,4 @@ func runFetch() {
 	}
 
 	slog.Info("Successful camera_proxy_worker fetch command ran")
-}
-
-func runCheckConnection() {
-	var params cameraproxy.CheckConnectionParams
-	if err := json.NewDecoder(os.Stdin).Decode(&params); err != nil {
-		fmt.Fprintf(os.Stderr, "failed to decode check-connection input: %v\n", err)
-		os.Exit(1)
-	}
-
-	deviceCommunicator, cleanup := initSDK()
-	defer cleanup()
-
-	af := newActivityFetcher(deviceCommunicator)
-
-	ctx := context.Background()
-	if err := af.CheckCameraConnection(ctx, params.Credentials, params.ConnectionConfig); err != nil {
-		fmt.Fprintf(os.Stderr, "camera connection check failed for p2p_id=%s\n", params.ConnectionConfig.P2PID)
-		os.Exit(1)
-	}
-
-	slog.Info("Successful camera_proxy_worker check-connection command ran")
 }

@@ -354,9 +354,6 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 		if err != nil {
 			return err
 		}
-		if err := tenantService.CheckCameraConnection(r.Context(), credentials, cameraConfig); err != nil {
-			return newHTTPError(http.StatusBadRequest, codeCameraConnectionFailed, "could not connect to camera", err)
-		}
 
 		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
 		if err != nil {

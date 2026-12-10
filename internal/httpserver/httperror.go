@@ -20,7 +20,6 @@ const (
 	codeBodyTooLarge errorCode = "body_too_large"
 	codeInternal     errorCode = "internal"
 
-	codeCameraConnectionFailed errorCode = "camera_connection_failed"
 	codeCameraGroupingNotFound errorCode = "camera_grouping_not_found"
 )
 

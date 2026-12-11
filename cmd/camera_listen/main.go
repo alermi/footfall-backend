@@ -113,7 +113,6 @@ func main() {
 		serviceLayer.TenantManagementService,
 		serviceLayer.TenantServiceFactory,
 		serviceLayer.CameraActivityServiceFactory,
-		appConfig.AllowedOrigins,
 	)
 	srv := &http.Server{
 		Addr:              ":3001",

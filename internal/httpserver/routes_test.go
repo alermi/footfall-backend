@@ -95,7 +95,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		return "org_" + uuid.NewString(), nil
 	}
 
-	server := httptest.NewServer(NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, serviceLayer.CameraActivityServiceFactory, []string{}))
+	server := httptest.NewServer(NewServer(authService, serviceLayer.TenantManagementService, serviceLayer.TenantServiceFactory, serviceLayer.CameraActivityServiceFactory))
 	t.Cleanup(server.Close)
 
 	return tenantTestServer{

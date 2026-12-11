@@ -39,7 +39,6 @@ jobs:
                   TEST_PASSWORD_2=${{ secrets.TEST_PASSWORD_2 }}
                   TEST_P2P_ID_2=${{ secrets.TEST_P2P_ID_2 }}
                   TEST_PORT_2=${{ secrets.TEST_PORT_2 }}
-                  ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}
                   EOF
 
             - name: Run tests (short + race)

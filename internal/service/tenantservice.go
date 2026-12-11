@@ -416,7 +416,7 @@ func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.Cam
 		} else if len(cameraSummary.FetchErrors) > 0 && cameraSummary.SuccessfulFetches == 0 {
 			state = camerastatus.StatusFetchError
 		}
-		ts.cameraStatusMap.Set(cameraSummary.CameraID, state)
+		ts.cameraStatusMap.Update(cameraSummary.CameraID, state)
 		fetchStates[cameraSummary.CameraID] = state
 	}
 	return fetchStates

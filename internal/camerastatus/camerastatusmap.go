@@ -76,6 +76,21 @@ func (c *Map) Set(cameraID uint, state State) {
 	}
 }
 
+// Update changes only an entry that already exists. A fetch can finish after its camera was
+// removed, and its summary must not put the camera back.
+func (c *Map) Update(cameraID uint, state State) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.statusMap[cameraID]; !ok {
+		return
+	}
+	c.statusMap[cameraID] = CameraStatus{
+		CameraID:    cameraID,
+		State:       state,
+		LastUpdated: time.Now(),
+	}
+}
+
 func (c *Map) Remove(cameraID uint) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

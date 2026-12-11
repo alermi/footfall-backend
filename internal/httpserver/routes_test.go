@@ -26,11 +26,30 @@ import (
 
 var _ service.ActivityFetcher = fakeCameraFetcher{}
 
-// fakeCameraFetcher stands in for the camera SDK. These tests never fetch activity.
+// fakeCameraFetcher stands in for the camera SDK in the tests that never fetch activity.
 type fakeCameraFetcher struct{}
 
 func (fakeCameraFetcher) FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error) {
 	return cameraproxy.FetchOutput{}, errors.New("fakeCameraFetcher has no activity to fetch")
+}
+
+// cameraOutcomeFetcher stands in for the camera SDK in the backfill tests. Every camera it's asked
+// about ends with outcome, or goes unreported when outcome is nil, and it fetches no counts.
+type cameraOutcomeFetcher struct {
+	outcome *cameraproxy.CameraSummary
+}
+
+func (f cameraOutcomeFetcher) FetchActivityData(ctx context.Context, fetchParams cameraproxy.FetchParams) (cameraproxy.FetchOutput, error) {
+	var output cameraproxy.FetchOutput
+	if f.outcome == nil {
+		return output, nil
+	}
+	for _, cameraFetchGroup := range fetchParams.CameraFetchGroups {
+		summary := *f.outcome
+		summary.CameraID = cameraFetchGroup.CameraID
+		output.CameraSummaries = append(output.CameraSummaries, summary)
+	}
+	return output, nil
 }
 
 type tenantTestServer struct {
@@ -59,6 +78,11 @@ func createTenantWithOrg(t *testing.T, tenantManagementService *service.TenantMa
 
 func newTenantTestServer(t *testing.T) tenantTestServer {
 	t.Helper()
+	return newTenantTestServerWithFetcher(t, fakeCameraFetcher{})
+}
+
+func newTenantTestServerWithFetcher(t *testing.T, activityFetcher service.ActivityFetcher) tenantTestServer {
+	t.Helper()
 	ctx := t.Context()
 
 	storageLayer, err := storage.BootstrapFromEnv(ctx)
@@ -77,7 +101,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		SchemaManager:              storageLayer.SchemaManager,
 		TenantRepository:           storageLayer.TenantRepository,
 		TenantStore:                storageLayer.TenantStore,
-		ActivityFetcher:            fakeCameraFetcher{},
+		ActivityFetcher:            activityFetcher,
 		CameraStatusMapProvider:    camerastatus.NewMap,
 	})
 	if err != nil {
@@ -454,6 +478,42 @@ func TestPatchCamera(t *testing.T) {
 	wantPorts := map[uint]int{cameraID: 9090, otherCameraID: 8080}
 	if !maps.Equal(gotPorts, wantPorts) {
 		t.Errorf("Expected ports by camera ID %v, got response %s", wantPorts, body)
+	}
+}
+
+func TestPostCameraActivityBackfills(t *testing.T) {
+	tests := []struct {
+		testName   string
+		outcome    *cameraproxy.CameraSummary
+		wantStatus int
+		wantCode   string
+	}{
+		{testName: "camera unreachable", outcome: &cameraproxy.CameraSummary{ConnectionError: "connection timed out"}, wantStatus: http.StatusBadGateway, wantCode: "camera_connection_failed"},
+		{testName: "every fetch failed", outcome: &cameraproxy.CameraSummary{FetchErrors: []string{"fetch timed out"}}, wantStatus: http.StatusBadGateway, wantCode: "camera_fetch_failed"},
+		// The days whose fetch failed stay missing, and a later backfill or scheduler run fetches them.
+		{testName: "some fetches failed", outcome: &cameraproxy.CameraSummary{FetchErrors: []string{"fetch timed out"}, SuccessfulFetches: 1}, wantStatus: http.StatusOK},
+		{testName: "every fetch succeeded", outcome: &cameraproxy.CameraSummary{SuccessfulFetches: 2}, wantStatus: http.StatusOK},
+		{testName: "nothing to fetch", outcome: &cameraproxy.CameraSummary{}, wantStatus: http.StatusOK},
+		// The fetch reports every camera it's given, so this is a bug, and the backfill mustn't claim success.
+		{testName: "camera missing from the fetch's report", wantStatus: http.StatusInternalServerError, wantCode: "internal"},
+	}
+	backfillBody := `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantServer := newTenantTestServerWithFetcher(t, cameraOutcomeFetcher{outcome: tc.outcome})
+			path := fmt.Sprintf("/cameras/%d/activity-backfills", createTestCamera(t, tenantServer, "test-p2p", nil))
+
+			status, body := sendRequest(t, tenantServer, http.MethodPost, path, backfillBody)
+			if status != tc.wantStatus {
+				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
+			}
+			if tc.wantCode != "" {
+				if got := codeFromErrorBody(t, body); got != tc.wantCode {
+					t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
+				}
+			}
+		})
 	}
 }
 

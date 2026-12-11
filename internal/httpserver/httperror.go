@@ -21,6 +21,8 @@ const (
 	codeInternal     errorCode = "internal"
 
 	codeCameraGroupingNotFound errorCode = "camera_grouping_not_found"
+	codeCameraConnectionFailed errorCode = "camera_connection_failed"
+	codeCameraFetchFailed      errorCode = "camera_fetch_failed"
 )
 
 type httpError struct {

@@ -10,6 +10,7 @@ import (
 
 	"cloud.google.com/go/civil"
 
+	"github.com/alermi/footfall-backend/internal/camerastatus"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
@@ -566,15 +567,30 @@ func fetchMissingCameraCCActivityHandler(tenantServiceFactory *service.TenantSer
 		if err != nil {
 			return internalServerError("could not request activity data", err)
 		}
-		err = tenantService.FillMissingCameraCCActivity(r.Context(), fetchRequest)
+		fetchStates, err := tenantService.FillMissingCameraCCActivity(r.Context(), fetchRequest)
 		if err != nil {
 			return internalServerError("could not fetch missing activity data", err)
 		}
-		if err := writeHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
-			return err
+		// The fetch reports a state for every camera it's given, so a missing one is a bug. Without this
+		// check it would read as StatusDisconnected, State's zero value, and blame the camera.
+		state, ok := fetchStates[camera.ID]
+		if !ok {
+			return internalServerError("could not fetch missing activity data", fmt.Errorf("the fetch reported no state for camera %d", camera.ID))
 		}
-		slog.Info("Missing CC activity fetched successfully", "camera_id", cameraID)
-		return nil
+		switch state {
+		case camerastatus.StatusConnected:
+			if err := writeHTTPResponseMessage(w, "Missing CC activity fetched successfully", http.StatusOK); err != nil {
+				return err
+			}
+			slog.Info("Missing CC activity fetched successfully", "camera_id", cameraID)
+			return nil
+		case camerastatus.StatusDisconnected:
+			return newHTTPError(http.StatusBadGateway, codeCameraConnectionFailed, "could not connect to the camera", nil)
+		case camerastatus.StatusFetchError:
+			return newHTTPError(http.StatusBadGateway, codeCameraFetchFailed, "could not fetch activity from the camera", nil)
+		default:
+			return internalServerError("could not fetch missing activity data", fmt.Errorf("the fetch left camera %d in the unexpected state %s", camera.ID, state))
+		}
 	}
 }
 

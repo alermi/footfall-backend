@@ -127,7 +127,7 @@ type LoginResponse struct {
 	err            error
 }
 
-// TODO: Add context and timeout https://www.youtube.com/watch?v=kaZOXRqFPCw&t=759s
+// TODO: Add context and timeout
 func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCallbackFunc {
 	return func(param string, userParam uintptr) {
 		var connectionResponse ConnectionCallbackParam
@@ -142,13 +142,13 @@ func createConnectionCallbackFunc(loginChannel chan LoginResponse) ConnectionCal
 		slog.Debug("Connection response status", "status", connectionResponse.Status)
 		switch connectionResponse.Status {
 		case "p2p mode":
-			//TODO: Handle
+			// Not currently useful for us
 		case "relay mode":
-			//TODO: Handle
+			// Not currently useful for us
 		case "lan mode":
-			//TODO: Handle
+			// Not currently useful for us
 		case "none mode":
-			//TODO: Handle
+			// Not currently useful for us
 		case "success":
 			loginChannel <- LoginResponse{
 				connectionInfo: connectionResponse.Info,

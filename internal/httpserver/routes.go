@@ -308,11 +308,6 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return badRequest("missing port parameter", nil)
 		}
 
-		// if cameraReq.DDNSIDServerAddr == "" {
-		// 	http.Error(w, `{"error": "missing ddns_id_server_addr parameter"}`, http.StatusBadRequest)
-		// 	return
-		// }
-
 		if cameraReq.P2PType == "" {
 			return badRequest("missing p2p_type parameter", nil)
 		}

@@ -103,11 +103,6 @@ func (ch *CameraClient) Connect(ctx context.Context, username string, password s
 			return errors.New("no channels found")
 		}
 
-		//TODO: Remove
-		if len(channels) > 1 {
-			return errors.New("more than one channel found")
-		}
-
 		//TODO: Handle if there are more than one channel and if it is not CH1
 		channel := channels[0]
 

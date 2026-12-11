@@ -51,7 +51,6 @@ func WithSystemAdminAuthorization() func(http.Handler) http.Handler {
 }
 
 // This requires the WithUserInformation middleware to have been called before
-// TODO: Test that a WithTenantID route answers 403 to a caller outside the tenant's org.
 func CheckUserAccessToClerkOrganization(r *http.Request, clerkOrganizationID string) (bool, error) {
 	userAuthInformation, err := UserAuthInformationFromRequestContext(r)
 	if err != nil {

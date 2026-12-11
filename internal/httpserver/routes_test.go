@@ -34,11 +34,27 @@ func (fakeCameraFetcher) FetchActivityData(ctx context.Context, fetchParams came
 }
 
 type tenantTestServer struct {
-	server       *httptest.Server
-	tenantID     uuid.UUID
-	clerkOrgID   string
-	storageLayer storage.Layer
-	authService  *auth.MockService
+	server                  *httptest.Server
+	tenantID                uuid.UUID
+	clerkOrgID              string
+	storageLayer            storage.Layer
+	authService             *auth.MockService
+	tenantManagementService *service.TenantManagementService
+}
+
+func createTenantWithOrg(t *testing.T, tenantManagementService *service.TenantManagementService, name string) (uuid.UUID, string) {
+	t.Helper()
+	ctx := t.Context()
+	tenant, err := tenantManagementService.CreateTenant(ctx, name)
+	if err != nil {
+		t.Fatalf("Failed to create tenant %q: %v", name, err)
+	}
+	// clerk_organization_id is unique, so every tenant needs its own org.
+	clerkOrgID := "org_" + uuid.NewString()
+	if err := tenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, clerkOrgID); err != nil {
+		t.Fatalf("Failed to associate tenant %q with a Clerk org: %v", name, err)
+	}
+	return tenant.ID, clerkOrgID
 }
 
 func newTenantTestServer(t *testing.T) tenantTestServer {
@@ -68,15 +84,7 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 		t.Fatalf("Failed to bootstrap the service layer: %v", err)
 	}
 
-	tenant, err := serviceLayer.TenantManagementService.CreateTenant(ctx, "Camera routes test tenant")
-	if err != nil {
-		t.Fatalf("Failed to create the tenant: %v", err)
-	}
-	// clerk_organization_id is unique, so every tenant needs its own org.
-	clerkOrgID := "org_" + uuid.NewString()
-	if err := serviceLayer.TenantManagementService.AssociateTenantWithClerkOrg(ctx, tenant.ID, clerkOrgID); err != nil {
-		t.Fatalf("Failed to associate the tenant with a Clerk org: %v", err)
-	}
+	tenantID, clerkOrgID := createTenantWithOrg(t, serviceLayer.TenantManagementService, "Camera routes test tenant")
 	// The caller is a member of the tenant's org rather than a system admin, so WithTenantID checks
 	// the membership the way it does for a real user.
 	authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
@@ -91,11 +99,12 @@ func newTenantTestServer(t *testing.T) tenantTestServer {
 	t.Cleanup(server.Close)
 
 	return tenantTestServer{
-		server:       server,
-		tenantID:     tenant.ID,
-		clerkOrgID:   clerkOrgID,
-		storageLayer: storageLayer,
-		authService:  authService,
+		server:                  server,
+		tenantID:                tenantID,
+		clerkOrgID:              clerkOrgID,
+		storageLayer:            storageLayer,
+		authService:             authService,
+		tenantManagementService: serviceLayer.TenantManagementService,
 	}
 }
 
@@ -755,5 +764,69 @@ func TestTenantRoutesReturnNotFoundForUnknownTenants(t *testing.T) {
 			status, body := sendRequest(t, tenantServer, req.method, req.path, req.body)
 			checkNotFound(t, status, body)
 		})
+	}
+}
+
+func TestTenantRoutesRefuseMembersOfOtherTenants(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	groupingID := createTestGrouping(t, tenantServer, "Building 1")
+	cameraID := createTestCamera(t, tenantServer, "camera-1", []uint{groupingID})
+	_, camerasBefore := listTestCameras(t, tenantServer)
+	groupingsStatus, groupingsBefore := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
+	if groupingsStatus != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameraGroupings, groupingsStatus, groupingsBefore)
+	}
+
+	// The outsider belongs to another tenant's organization rather than to one no tenant uses, so
+	// the check must compare the caller's organizations with this tenant's, not just find a tenant
+	// behind them.
+	otherTenantID, otherClerkOrgID := createTenantWithOrg(t, tenantServer.tenantManagementService, "Other tenant")
+	member := &auth.UserAuthInformation{ClerkOrganizationIDs: []string{tenantServer.clerkOrgID}}
+	outsider := &auth.UserAuthInformation{ClerkOrganizationIDs: []string{otherClerkOrgID}}
+	tenantServer.setCaller(outsider)
+
+	// Without this, the 403s below could come from a caller who can't reach any tenant.
+	if status, body := sendRequestWithTenantHeader(t, tenantServer, http.MethodGet, RouteCameras, "", otherTenantID); status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s for the outsider's own tenant, got %d: %s", http.StatusOK, RouteCameras, status, body)
+	}
+
+	cameraPath := fmt.Sprintf("/cameras/%d", cameraID)
+	requests := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{method: http.MethodGet, path: RouteCameras},
+		{method: http.MethodPost, path: RouteCameras, body: addCameraRequestBody(t, "camera-2", []uint{groupingID})},
+		{method: http.MethodPatch, path: cameraPath, body: `{"record": {"port": 9090}}`},
+		{method: http.MethodDelete, path: cameraPath},
+		{method: http.MethodGet, path: RouteCamerasStatus},
+		{method: http.MethodPost, path: cameraPath + "/activity-backfills", body: `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`},
+		{method: http.MethodGet, path: RouteCameraGroupings},
+		{method: http.MethodPost, path: RouteCameraGroupings, body: `{"name": "Building 2"}`},
+		{method: http.MethodGet, path: fmt.Sprintf("/camera-groupings/%d/daily-activity?start_date=2025-01-01&end_date=2025-01-08", groupingID)},
+	}
+	for _, req := range requests {
+		t.Run(req.method+" "+req.path, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, req.method, req.path, req.body)
+			if status != http.StatusForbidden {
+				t.Fatalf("Expected status %d, got %d: %s", http.StatusForbidden, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "forbidden" {
+				t.Errorf("Expected error code %q, got %s", "forbidden", body)
+			}
+		})
+	}
+
+	tenantServer.setCaller(member)
+	if _, camerasAfter := listTestCameras(t, tenantServer); string(camerasAfter) != string(camerasBefore) {
+		t.Errorf("Expected the refused requests to leave the cameras unchanged, got %s, want %s", camerasAfter, camerasBefore)
+	}
+	groupingsStatus, groupingsAfter := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
+	if groupingsStatus != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameraGroupings, groupingsStatus, groupingsAfter)
+	}
+	if string(groupingsAfter) != string(groupingsBefore) {
+		t.Errorf("Expected the refused requests to leave the camera groupings unchanged, got %s, want %s", groupingsAfter, groupingsBefore)
 	}
 }

@@ -15,9 +15,7 @@ func NewServer(
 	tenantManagementService *service.TenantManagementService,
 	tenantServiceFactory *service.TenantServiceFactory,
 	cameraActivityServiceFactory *service.CameraActivityServiceFactory,
-	allowedOrigins []string,
 ) http.Handler {
-	corsMiddleware := createCORSMiddleware(allowedOrigins)
 	headerAuthorizationMiddleware := WithHeaderAuthorization(authService)
 	recoverMiddleware := createRecoverMiddleware()
 	userInformationMiddleware := WithUserInformation(authService)
@@ -43,7 +41,6 @@ func NewServer(
 
 	var handler http.Handler = mux
 	handler = http.MaxBytesHandler(handler, maxRequestBodyBytes)
-	handler = corsMiddleware(handler)
 	handler = recoverMiddleware(handler)
 	return handler
 }

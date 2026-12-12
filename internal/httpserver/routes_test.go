@@ -733,10 +733,10 @@ func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 
 // tenantResponse holds the tenant fields the tests check.
 type tenantResponse struct {
-	ID uuid.UUID `json:"id"`
-	// Decoding null leaves this empty.
-	ClerkOrganizationID string `json:"clerk_organization_id"`
-	InitialInvitationID string `json:"initial_invitation_id"`
+	ID                  uuid.UUID `json:"id"`
+	Name                string    `json:"name"`
+	ClerkOrganizationID *string   `json:"clerk_organization_id"`
+	InitialInvitationID *string   `json:"initial_invitation_id"`
 }
 
 func decodeTenant(t *testing.T, body []byte) tenantResponse {
@@ -773,6 +773,27 @@ func listTestTenants(t *testing.T, tenantServer tenantTestServer) map[uuid.UUID]
 		tenants[tenant.ID] = tenant
 	}
 	return tenants
+}
+
+func TestPostTenants(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, `{"name": "Acme Retail"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, RouteTenants, status, body)
+	}
+	created := decodeTenant(t, body)
+	if created.ID == uuid.Nil || created.Name != "Acme Retail" || created.ClerkOrganizationID != nil || created.InitialInvitationID != nil {
+		t.Errorf("Expected tenant %q with an id, and null for its organization and invitation, got %s", "Acme Retail", body)
+	}
+	if got := listTestTenants(t, tenantServer)[created.ID]; !reflect.DeepEqual(got, created) {
+		t.Errorf("Expected GET %s to list the tenant as POST returned it, %s, got %+v", RouteTenants, body, got)
+	}
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, `{}`); status != http.StatusBadRequest {
+		t.Errorf("Expected status %d from POST %s without a name, got %d: %s", http.StatusBadRequest, RouteTenants, status, body)
+	}
 }
 
 func TestGetOrganizationTenant(t *testing.T) {
@@ -834,18 +855,18 @@ func TestInitialInvitation(t *testing.T) {
 		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
 	}
 	tenants := listTestTenants(t, tenantServer)
-	if tenants[invitedTenantID].InitialInvitationID == "" {
+	if tenants[invitedTenantID].InitialInvitationID == nil {
 		t.Errorf("Expected tenant %s to have an initial invitation, got none", invitedTenantID)
 	}
-	if got := tenants[tenantServer.tenantID].InitialInvitationID; got != "" {
-		t.Errorf("Expected the tenant in X-Tenant-ID to have no initial invitation, got %q", got)
+	if got := tenants[tenantServer.tenantID].InitialInvitationID; got != nil {
+		t.Errorf("Expected the tenant in X-Tenant-ID to have no initial invitation, got %q", *got)
 	}
 
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
 		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
 	}
-	if got := listTestTenants(t, tenantServer)[invitedTenantID].InitialInvitationID; got != "" {
-		t.Errorf("Expected the initial invitation to be revoked, got %q", got)
+	if got := listTestTenants(t, tenantServer)[invitedTenantID].InitialInvitationID; got != nil {
+		t.Errorf("Expected the initial invitation to be revoked, got %q", *got)
 	}
 }
 
@@ -871,8 +892,8 @@ func TestSecondInitialInvitation(t *testing.T) {
 	if got := codeFromErrorBody(t, body); got != "initial_invitation_already_exists" {
 		t.Errorf("Expected error code %q, got %s", "initial_invitation_already_exists", body)
 	}
-	if got := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID; got != wantInvitationID {
-		t.Errorf("Expected the initial invitation to stay %q, got %q", wantInvitationID, got)
+	if got := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID; !reflect.DeepEqual(got, wantInvitationID) {
+		t.Error("Expected the rejected request to leave the initial invitation unchanged")
 	}
 
 	// Revoking the invitation makes room for another one.
@@ -948,11 +969,13 @@ func TestCreateOrganization(t *testing.T) {
 
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
 	tenants := listTestTenants(t, tenantServer)
-	if got := tenants[invitedTenantID].ClerkOrganizationID; got != created.ClerkOrganizationID {
-		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrganizationID, got)
+	if got := tenants[invitedTenantID].ClerkOrganizationID; got == nil {
+		t.Errorf("Expected tenant %s to belong to organization %s, got none", invitedTenantID, created.ClerkOrganizationID)
+	} else if *got != created.ClerkOrganizationID {
+		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrganizationID, *got)
 	}
-	if got := tenants[otherTenantID].ClerkOrganizationID; got != "" {
-		t.Errorf("Expected the tenant in X-Tenant-ID to have no organization, got %q", got)
+	if got := tenants[otherTenantID].ClerkOrganizationID; got != nil {
+		t.Errorf("Expected the tenant in X-Tenant-ID to have no organization, got %q", *got)
 	}
 }
 

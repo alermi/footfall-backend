@@ -894,10 +894,8 @@ components:
           type: [string, "null"]
           description: The tenant's Clerk organization, or null until its first user creates one.
         initial_invitation_id:
-          type: string
-          description: |
-            The Clerk invitation sent to the tenant's first user. An empty string when none was sent or
-            it was revoked.
+          type: [string, "null"]
+          description: The Clerk invitation sent to the tenant's first user, or null when none was sent or it was revoked.
       example:
         id: 3f0c6a52-8a3e-4d47-9c1e-2b7d5f9e8a10
         name: Acme Retail

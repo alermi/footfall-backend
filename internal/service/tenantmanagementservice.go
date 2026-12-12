@@ -42,6 +42,7 @@ type tenantManagementRepository interface {
 	ClearClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
 	InitialInviteIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
 	SetInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID, invitationID string) error
+	ClearInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
 }
 
 var _ tenantManagementRepository = (*storage.TenantManagementRepository)(nil)
@@ -386,8 +387,8 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 		if initialInviteID == "" {
 			return ErrInitialInviteNotFound
 		}
-		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
-			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		if err = t.tenantManagementRepository.ClearInitialInviteID(tx, tenantID); err != nil {
+			return fmt.Errorf("failed to clear initial invite ID: %w", err)
 		}
 		comp.AddRollback(func(ctx context.Context) error {
 			return t.tenantManagementStore.WithTenantManagementTx(ctx, func(newTx storage.TenantManagementTx) error {

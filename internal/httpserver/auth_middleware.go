@@ -27,7 +27,11 @@ func WithUserInformation(authService auth.Service) func(http.Handler) http.Handl
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestUser, err := authService.BuildUserAuthInformationFromRequestContext(r.Context())
 			if err != nil {
-				WriteHTTPError(w, r, unauthorized(err))
+				// Any other error is the server's failure, so it stays a 500: a 401 would blame a caller whose session is valid.
+				if errors.Is(err, auth.ErrUnauthenticated) {
+					err = unauthorized(err)
+				}
+				WriteHTTPError(w, r, err)
 				return
 			}
 			r = PutUserAuthInformationIntoRequestContext(r, requestUser)

@@ -680,7 +680,7 @@ components:
     Unauthorized:
       description: |
         Code `unauthorized`: the request has no session token, the token can't be parsed or fails
-        verification, for example because it expired, or the API couldn't load the user from Clerk.
+        verification, for example because it expired, or the token's user no longer exists.
       content:
         application/json:
           schema:

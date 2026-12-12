@@ -50,9 +50,9 @@ func (s State) MarshalJSON() ([]byte, error) {
 }
 
 type CameraStatus struct {
-	CameraID    uint
-	State       State
-	LastUpdated time.Time
+	CameraID    uint      `json:"camera_id"`
+	State       State     `json:"state"`
+	LastUpdated time.Time `json:"last_updated"`
 }
 
 type Map struct {

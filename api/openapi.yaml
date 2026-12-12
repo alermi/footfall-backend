@@ -791,21 +791,21 @@ components:
         $ref: "#/components/schemas/CameraStatus"
       example:
         "1":
-          CameraID: 1
-          State: connected
-          LastUpdated: "2026-12-07T09:40:12.524918Z"
+          camera_id: 1
+          state: connected
+          last_updated: "2026-12-07T09:40:12.524918Z"
         "3":
-          CameraID: 3
-          State: disconnected
-          LastUpdated: "2026-12-07T09:40:31.0716Z"
+          camera_id: 3
+          state: disconnected
+          last_updated: "2026-12-07T09:40:31.0716Z"
 
     CameraStatus:
       type: object
-      required: [CameraID, State, LastUpdated]
+      required: [camera_id, state, last_updated]
       properties:
-        CameraID:
+        camera_id:
           type: integer
-        State:
+        state:
           type: string
           enum: [unknown, connected, disconnected, fetch_error, idle]
           description: |
@@ -814,7 +814,7 @@ components:
             - `disconnected`: the last fetch couldn't connect to the camera.
             - `fetch_error`: the last fetch connected, but every request for counts failed.
             - `idle`: nothing has updated the state for more than 20 minutes.
-        LastUpdated:
+        last_updated:
           type: string
           format: date-time
           description: When the state was last set.

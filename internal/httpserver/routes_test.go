@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -487,6 +488,32 @@ func TestGetCameras(t *testing.T) {
 				t.Errorf("Expected cameras %+v, got response %s", sortedByID(want), body)
 			}
 		})
+	}
+}
+
+func TestGetCamerasStatus(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCamerasStatus, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCamerasStatus, status, body)
+	}
+	// A map rather than a struct, because decoding into a struct ignores the case of the keys.
+	var statuses map[uint]map[string]any
+	if err := json.Unmarshal(body, &statuses); err != nil {
+		t.Fatalf("Failed to decode the statuses %s: %v", body, err)
+	}
+	cameraStatus := statuses[cameraID]
+	if got := cameraStatus["camera_id"]; got != float64(cameraID) {
+		t.Errorf("Expected camera_id %d, got %s", cameraID, body)
+	}
+	if got := cameraStatus["state"]; got != "unknown" {
+		t.Errorf("Expected a camera without a fetch to have the state %q, got %s", "unknown", body)
+	}
+	lastUpdated, _ := cameraStatus["last_updated"].(string)
+	if _, err := time.Parse(time.RFC3339, lastUpdated); err != nil {
+		t.Errorf("Expected last_updated to be a timestamp, got %s", body)
 	}
 }
 

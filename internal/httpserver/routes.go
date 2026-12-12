@@ -635,8 +635,9 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 			return err
 		}
 
+		// ParseAddress also accepts forms like "Alice <alice@example.com>", but the API takes only a plain address.
 		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
-		if err != nil {
+		if err != nil || parsedEmail.Address != inviteReq.Email {
 			// The parse error can quote part of the address, which is personal data, so it stays out of the logs.
 			return badRequest("invalid email format", nil)
 		}

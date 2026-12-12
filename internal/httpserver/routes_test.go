@@ -752,6 +752,19 @@ func TestInitialInvitation(t *testing.T) {
 	invitedTenantID := createTestTenant(t, tenantServer, "Invited tenant")
 	path := fmt.Sprintf("/tenants/%s/initial-invitation", invitedTenantID)
 
+	// A tenant has at most one initial invitation, so the 201 below also shows that these requests created none.
+	for _, email := range []string{"not-an-address", "Alice <alice@example.com>", "<alice@example.com>"} {
+		t.Run(email, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, http.MethodPost, path, fmt.Sprintf(`{"email": %q}`, email))
+			if status != http.StatusBadRequest {
+				t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusBadRequest, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+		})
+	}
+
 	// sendRequest names tenantServer's own tenant in X-Tenant-ID, so these requests also check that
 	// the route acts on the tenant in the path instead.
 	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {

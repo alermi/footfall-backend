@@ -234,9 +234,6 @@ func (c *ClerkService) ClearUserCreateOrgPermission(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if clerkUser == nil {
-		return fmt.Errorf("clerk user is nil")
-	}
 
 	var userPublicMetadata UserPublicMetadata
 	if len(clerkUser.PublicMetadata) > 0 {

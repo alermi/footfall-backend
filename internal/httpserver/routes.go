@@ -280,6 +280,13 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 	}
 }
 
+func validateCameraPort(port int) error {
+	if port < 1 || port > 65535 {
+		return badRequest("port must be between 1 and 65535", nil)
+	}
+	return nil
+}
+
 func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		// Parse JSON request body
@@ -307,6 +314,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 
 		if cameraReq.Port == 0 {
 			return badRequest("missing port parameter", nil)
+		}
+		if err := validateCameraPort(cameraReq.Port); err != nil {
+			return err
 		}
 
 		if cameraReq.P2PType == "" {
@@ -444,8 +454,13 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DDNSIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OEMType == nil && cameraPatchReq.Record.Protocol == nil {
 				return badRequest("modify camera request contains no record fields to update", nil)
 			}
+			if cameraPatchReq.Record.Port != nil {
+				if err := validateCameraPort(*cameraPatchReq.Record.Port); err != nil {
+					return err
+				}
+			}
 		}
-		// TODO: Validate the record's values too: the port range and the allowed p2p_type, oem_type and protocol values.
+		// TODO: Validate the record's other values too: the allowed p2p_type, oem_type and protocol values.
 		modifyRequest := service.ModifyCameraRequest{
 			Credentials: cameraPatchReq.Credentials,
 			Record:      cameraPatchReq.Record,
@@ -620,8 +635,9 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 			return err
 		}
 
+		// ParseAddress also accepts forms like "Alice <alice@example.com>", but the API takes only a plain address.
 		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
-		if err != nil {
+		if err != nil || parsedEmail.Address != inviteReq.Email {
 			// The parse error can quote part of the address, which is personal data, so it stays out of the logs.
 			return badRequest("invalid email format", nil)
 		}

@@ -208,15 +208,13 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 			},
 		},
 		{
-			testName:      "Fetch For Uninitialized Camera",
-			fetchRequest:  ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
-			initCameraIDs: []uint{1},
-			fetchResults:  []cameraproxy.ActivityFetchResult{},
-			summaries:     []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
-			expectedStatuses: map[uint]camerastatus.State{
-				1:  camerastatus.StatusUnknown,
-				99: camerastatus.StatusConnected,
-			},
+			// A camera removed while its fetch ran has no entry, and its summary must not add one.
+			testName:         "Summary For Camera Without Entry",
+			fetchRequest:     ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: 99}}},
+			initCameraIDs:    []uint{1},
+			fetchResults:     []cameraproxy.ActivityFetchResult{},
+			summaries:        []cameraproxy.CameraSummary{{CameraID: 99, SuccessfulFetches: 1}},
+			expectedStatuses: map[uint]camerastatus.State{1: camerastatus.StatusUnknown},
 		},
 		{
 			testName:         "Fetch Orchestration Error",
@@ -293,6 +291,37 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRemoveCameraDuringFetch(t *testing.T) {
+	tenantService := newTestTenantService(t)
+	ctx := t.Context()
+
+	credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
+	camera, err := tenantService.CreateCamera(ctx, credentials, models.CameraConnectionConfig{P2PID: "test-p2p"}, nil)
+	if err != nil {
+		t.Fatalf("Failed to create the camera: %v", err)
+	}
+
+	// The camera is removed inside the fetch, the window a scheduler run leaves open when a
+	// client deletes the camera while the camera calls are still running.
+	tenantService.cameraActivityService = &mockCameraActivityService{
+		FetchMissingActivityFunc: func(ctx context.Context, fetchRequest ActivityFetchParams, activityFetcher ActivityFetcher) (cameraproxy.FetchOutput, error) {
+			if err := tenantService.RemoveCamera(ctx, camera.ID); err != nil {
+				return cameraproxy.FetchOutput{}, err
+			}
+			return cameraproxy.FetchOutput{CameraSummaries: []cameraproxy.CameraSummary{{CameraID: camera.ID, SuccessfulFetches: 1}}}, nil
+		},
+	}
+
+	fetchRequest := ActivityFetchParams{CameraFetchCriterias: []CameraFetchCriteria{{CameraID: camera.ID}}}
+	if _, err := tenantService.FillMissingCameraCCActivity(ctx, fetchRequest); err != nil {
+		t.Fatalf("Failed to fill missing activity: %v", err)
+	}
+
+	if status, ok := tenantService.CamerasStatus()[camera.ID]; ok {
+		t.Errorf("Expected removed camera %d to have no status, got %v", camera.ID, status.State)
 	}
 }
 

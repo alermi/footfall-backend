@@ -1,0 +1,1159 @@
+openapi: 3.1.0
+info:
+  title: footfall-backend
+  version: unversioned
+  description: |
+    footfall-backend is a multi-tenant API for IP cameras. It stores each camera's hourly counts of
+    crossings, and clients read them per camera grouping.
+
+    ## Authentication
+
+    Every route except `GET /health` needs a Clerk session token: `Authorization: Bearer <token>`.
+    Members of the system admin organization, the Clerk organization in `SYSTEM_ADMIN_ORG_ID`, are
+    system admins. Only they can create and list tenants and send or revoke a tenant's first
+    invitation, and they can reach every tenant.
+
+    ## Tenants
+
+    The camera and camera grouping routes act on the tenant in the `X-Tenant-ID` header. The caller
+    must belong to that tenant's Clerk organization or be a system admin. Routes under
+    `/tenants/{tenant_id}/` name the tenant in the path and ignore the header.
+
+    ## Errors
+
+    An error response is a JSON object with a `code` and a `message`. Switch on `code`, which never
+    changes; `message` is for people and can change.
+
+    A path or method that no route serves gets 404 `not_found`, so a wrong method on an existing path
+    gets 404 rather than 405. Authentication comes first, so without a valid token such a request gets
+    401 instead.
+
+    On a route that takes a request body, a body over 64 KiB gets 413 `body_too_large`.
+
+    ## Dates
+
+    Dates are `YYYY-MM-DD`. A range includes its `start_date` and excludes its `end_date`.
+servers:
+  - url: http://localhost:3001
+    description: Local, from `make dev` or `make prod-sim`
+security:
+  - clerkSession: []
+tags:
+  - name: Health
+  - name: Cameras
+  - name: Camera groupings
+  - name: Tenants
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check that the API is up
+      security: []
+      responses:
+        "200":
+          description: The API is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /cameras:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+    get:
+      tags: [Cameras]
+      operationId: listCameras
+      summary: List the tenant's cameras with their groupings
+      responses:
+        "200":
+          description: Every camera of the tenant. A camera in no grouping has an empty `camera_groupings`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Camera"
+        "400":
+          $ref: "#/components/responses/TenantIDInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Cameras]
+      operationId: createCamera
+      summary: Add a camera
+      description: |
+        The API doesn't connect to the camera to check the settings or credentials. The credentials are
+        stored apart from the camera and never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCameraRequest"
+      responses:
+        "201":
+          description: The camera was added. It is returned the way `GET /cameras` lists it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+        "400":
+          description: |
+            - `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, the body isn't valid JSON, a
+              required field is missing or empty, or `port` isn't from 1 to 65535.
+            - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          description: |
+            The server failed. Code `internal`. This includes a `p2p_id` that another of the tenant's
+            cameras already has.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /cameras/status:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+    get:
+      tags: [Cameras]
+      operationId: getCameraStatuses
+      summary: Get the connection state of each of the tenant's cameras
+      description: |
+        The states are kept in the API's memory, so they start over as `unknown` when the API restarts.
+      responses:
+        "200":
+          description: The state of each of the tenant's cameras.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CameraStatuses"
+        "400":
+          $ref: "#/components/responses/TenantIDInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /cameras/{camera_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+      - $ref: "#/components/parameters/CameraID"
+    patch:
+      tags: [Cameras]
+      operationId: updateCamera
+      summary: Change a camera's settings, credentials or both
+      description: |
+        Fields left out keep their values. The API doesn't connect to the camera to check the new
+        values.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCameraRequest"
+      responses:
+        "200":
+          description: The camera was changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: |
+            Code `bad_request`: `X-Tenant-ID` or `camera_id` is invalid, the body isn't valid JSON, it
+            has neither `record` nor `credentials`, `record` has none of its fields, `port` isn't from
+            1 to 65535, or `credentials` is missing `username` or `password`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantOrCameraNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Cameras]
+      operationId: deleteCamera
+      summary: Remove a camera and its credentials
+      responses:
+        "200":
+          description: The camera was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/TenantOrCameraIDInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantOrCameraNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /cameras/{camera_id}/activity-backfills:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+      - $ref: "#/components/parameters/CameraID"
+    post:
+      tags: [Cameras]
+      operationId: backfillCameraActivity
+      summary: Fetch a camera's missing counts for a date range
+      description: |
+        Fetches from the camera the counts for each day in the range, for the given detection type and
+        both cross types, and stores them. The scheduler already does this every 10 minutes for the last
+        7 days and today, so this route is for older days.
+
+        Final counts aren't fetched again. A day's counts are final if they were fetched at least 2 days
+        later, by the server's date: counts for December 1 are final if they were fetched on December 3
+        or later. `Cross In` and `Cross Out` are tracked separately, so a day can be final for one and
+        still be fetched for the other.
+
+        The call waits for the camera. It connects even when there is nothing left to fetch, so a range
+        that is already final can still get 502.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityBackfillRequest"
+      responses:
+        "200":
+          description: |
+            The API connected to the camera, and at least one fetch succeeded or there was nothing left
+            to fetch. Counts whose fetch failed aren't stored, so a later call fetches them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: |
+            Code `bad_request`: `X-Tenant-ID` or `camera_id` is invalid, the body isn't valid JSON, a
+            field is missing, `detection_type` isn't one of its values, a date isn't `YYYY-MM-DD`, or
+            `end_date` is before `start_date`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantOrCameraNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          description: |
+            - `camera_connection_failed`: the API couldn't connect to the camera.
+            - `camera_fetch_failed`: the API connected to the camera, but every request for counts
+              failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /camera-groupings:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+    get:
+      tags: [Camera groupings]
+      operationId: listCameraGroupings
+      summary: List the tenant's camera groupings with their cameras
+      responses:
+        "200":
+          description: Every camera grouping of the tenant. A grouping with no cameras has an empty `cameras`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CameraGrouping"
+        "400":
+          $ref: "#/components/responses/TenantIDInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Camera groupings]
+      operationId: createCameraGrouping
+      summary: Add a camera grouping
+      description: A new grouping has no cameras. Cameras join groupings through `POST /cameras`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCameraGroupingRequest"
+      responses:
+        "201":
+          description: The grouping was added, with an empty `cameras`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CameraGrouping"
+        "400":
+          description: |
+            Code `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, the body isn't valid JSON,
+            or `name` is missing or empty.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /camera-groupings/{camera_grouping_id}/daily-activity:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+      - $ref: "#/components/parameters/CameraGroupingID"
+    get:
+      tags: [Camera groupings]
+      operationId: getCameraGroupingDailyActivity
+      summary: Get the stored hourly counts of a grouping's cameras
+      description: |
+        Reads stored counts only, so it never contacts a camera. A grouping that doesn't exist gets
+        200 with an empty `detection_types`, not 404.
+      parameters:
+        - name: start_date
+          in: query
+          required: true
+          description: The first day of the range.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+        - name: end_date
+          in: query
+          required: true
+          description: The day after the range. It must be after `start_date`.
+          schema:
+            type: string
+            format: date
+          example: "2026-12-08"
+      responses:
+        "200":
+          description: The grouping's stored counts in the range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DailyActivity"
+        "400":
+          description: |
+            Code `bad_request`: `X-Tenant-ID` or `camera_grouping_id` is invalid, a date is missing or
+            isn't `YYYY-MM-DD`, or `end_date` isn't after `start_date`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tenants:
+    get:
+      tags: [Tenants]
+      operationId: listTenants
+      summary: List every tenant
+      description: System admins only.
+      responses:
+        "200":
+          description: Every tenant.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tenant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotSystemAdmin"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Tenants]
+      operationId: createTenant
+      summary: Create a tenant
+      description: |
+        System admins only. The tenant starts without a Clerk organization, so only system admins can
+        reach it until its first user creates one. Invite that user with
+        `POST /tenants/{tenant_id}/initial-invitation`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTenantRequest"
+      responses:
+        "201":
+          description: The tenant was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        "400":
+          description: "Code `bad_request`: the body isn't valid JSON, or `tenant_name` is missing or empty."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotSystemAdmin"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /tenants/{tenant_id}/initial-invitation:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+    post:
+      tags: [Tenants]
+      operationId: sendInitialInvitation
+      summary: Invite a tenant's first user
+      description: |
+        System admins only. Sends a Clerk invitation to the address. The invited user can then create
+        the tenant's organization with `POST /tenants/{tenant_id}/organization`. A tenant has at most
+        one initial invitation at a time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InitialInvitationRequest"
+      responses:
+        "201":
+          description: The invitation was sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: |
+            Code `bad_request`: `tenant_id` isn't a UUID, the body isn't valid JSON, or `email` isn't an
+            email address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotSystemAdmin"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          description: |
+            The server failed. Code `internal`. This includes a tenant that already has an initial
+            invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      tags: [Tenants]
+      operationId: revokeInitialInvitation
+      summary: Revoke a tenant's initial invitation
+      description: System admins only.
+      responses:
+        "200":
+          description: The invitation was revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/TenantIDPathInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotSystemAdmin"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          description: |
+            The server failed. Code `internal`. This includes a tenant without an initial invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /tenants/{tenant_id}/organization:
+    parameters:
+      - $ref: "#/components/parameters/TenantIDPath"
+    post:
+      tags: [Tenants]
+      operationId: createTenantOrganization
+      summary: Create a tenant's Clerk organization
+      description: |
+        For the user the tenant's initial invitation went to. Accepting the invitation gives that user
+        the Clerk public metadata `canCreateOrgForTenant`, set to the tenant's ID. The caller needs it
+        for this tenant and must not belong to any organization yet, so system admins can't call this.
+        The caller becomes the organization's creator, the tenant's name becomes its name, and the
+        metadata is cleared. There is no request body.
+      responses:
+        "201":
+          description: The organization was created and linked to the tenant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationCreated"
+        "400":
+          $ref: "#/components/responses/TenantIDPathInvalid"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: |
+            Code `forbidden`: the caller wasn't invited to create this tenant's organization, or
+            already belongs to an organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/TenantNotFound"
+        "500":
+          description: |
+            The server failed. Code `internal`. This includes a tenant that already has an organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /organizations/{clerk_org_id}/tenant:
+    get:
+      tags: [Tenants]
+      operationId: getOrganizationTenant
+      summary: Get the tenant of a Clerk organization
+      description: The caller must belong to the organization or be a system admin.
+      parameters:
+        - name: clerk_org_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
+      responses:
+        "200":
+          description: The organization's tenant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "Code `forbidden`: the caller doesn't belong to the organization and isn't a system admin."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Code `not_found`: no tenant belongs to the organization."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  securitySchemes:
+    clerkSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: A Clerk session token.
+
+  parameters:
+    TenantID:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      description: The tenant the request acts on.
+      schema:
+        type: string
+        format: uuid
+      example: 3f0c6a52-8a3e-4d47-9c1e-2b7d5f9e8a10
+    TenantIDPath:
+      name: tenant_id
+      in: path
+      required: true
+      description: The tenant the request acts on. These routes ignore `X-Tenant-ID`.
+      schema:
+        type: string
+        format: uuid
+      example: 3f0c6a52-8a3e-4d47-9c1e-2b7d5f9e8a10
+    CameraID:
+      name: camera_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+      example: 1
+    CameraGroupingID:
+      name: camera_grouping_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+      example: 2
+
+  responses:
+    TenantIDInvalid:
+      description: "Code `bad_request`: `X-Tenant-ID` is missing or isn't a UUID."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TenantIDPathInvalid:
+      description: "Code `bad_request`: `tenant_id` isn't a UUID."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TenantOrCameraIDInvalid:
+      description: "Code `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, or `camera_id` isn't a non-negative integer."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: |
+        Code `unauthorized`: the request has no session token, the token can't be parsed or fails
+        verification, for example because it expired, or the token's user no longer exists.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotSystemAdmin:
+      description: "Code `forbidden`: the caller isn't a system admin."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotTenantMember:
+      description: "Code `forbidden`: the caller doesn't belong to the tenant's Clerk organization and isn't a system admin."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TenantNotFound:
+      description: "Code `not_found`: the tenant doesn't exist."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TenantOrCameraNotFound:
+      description: "Code `not_found`: the tenant or the camera doesn't exist, including a camera that was removed."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BodyTooLarge:
+      description: "Code `body_too_large`: the request body is over 64 KiB."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InternalError:
+      description: "Code `internal`: the server failed."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: What went wrong. Codes never change, so clients switch on them.
+          enum:
+            - bad_request
+            - unauthorized
+            - forbidden
+            - not_found
+            - body_too_large
+            - internal
+            - camera_connection_failed
+            - camera_fetch_failed
+            - camera_grouping_not_found
+        message:
+          type: string
+          description: For people. It can change, so don't switch on it.
+      example:
+        code: not_found
+        message: camera not found
+
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          description: For people. It can change, so don't switch on it.
+
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          enum: [healthy]
+        service:
+          type: string
+          enum: [footfall-backend]
+
+    DetectionType:
+      type: string
+      enum: [Motion, Person]
+
+    CrossType:
+      type: string
+      enum: [Cross In, Cross Out]
+
+    CameraFields:
+      type: object
+      description: The fields every camera response has, whichever way it lists the camera's groupings.
+      required: [id, camera_grouping_id, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
+      properties:
+        id:
+          type: integer
+        camera_grouping_id:
+          type: [integer, "null"]
+          description: |
+            Left over from when a camera could be in only one grouping. It is no longer written, so
+            cameras added since then have null. Use `camera_groupings`.
+        p2p_id:
+          type: string
+          description: The camera's P2P ID. No two of the tenant's cameras have the same one.
+        port:
+          type: integer
+        ddns_id_server_addr:
+          type: string
+          description: An empty string when the camera was added without one.
+        p2p_type:
+          type: string
+          examples: [tutk]
+        oem_type:
+          type: string
+          examples: [default]
+        protocol:
+          type: string
+          examples: [https]
+
+    Camera:
+      description: A camera with its groupings, as `GET /cameras` lists it.
+      allOf:
+        - $ref: "#/components/schemas/CameraFields"
+        - type: object
+          required: [camera_groupings]
+          properties:
+            camera_groupings:
+              type: array
+              items:
+                $ref: "#/components/schemas/GroupingInCamera"
+      example:
+        id: 1
+        camera_grouping_id: null
+        camera_groupings:
+          - id: 2
+            name: Main entrance
+            cameras: null
+        p2p_id: RSV1A2B3C4D5E6F
+        port: 8080
+        ddns_id_server_addr: ""
+        p2p_type: tutk
+        oem_type: default
+        protocol: https
+
+    GroupingInCamera:
+      type: object
+      description: A grouping as a camera lists it.
+      required: [id, name, cameras]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        cameras:
+          type: "null"
+          description: Always null here. `GET /camera-groupings` lists each grouping's cameras.
+
+    CameraGrouping:
+      type: object
+      description: A camera grouping with its cameras, as `GET /camera-groupings` lists it.
+      required: [id, name, cameras]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        cameras:
+          type: array
+          items:
+            $ref: "#/components/schemas/CameraInGrouping"
+      example:
+        id: 2
+        name: Main entrance
+        cameras:
+          - id: 1
+            camera_grouping_id: null
+            camera_groupings: null
+            p2p_id: RSV1A2B3C4D5E6F
+            port: 8080
+            ddns_id_server_addr: ""
+            p2p_type: tutk
+            oem_type: default
+            protocol: https
+
+    CameraInGrouping:
+      description: A camera as a grouping lists it.
+      allOf:
+        - $ref: "#/components/schemas/CameraFields"
+        - type: object
+          required: [camera_groupings]
+          properties:
+            camera_groupings:
+              type: "null"
+              description: Always null here. `GET /cameras` lists each camera's groupings.
+
+    CameraStatuses:
+      type: object
+      description: The state of each of the tenant's cameras, keyed by the camera's ID in decimal.
+      propertyNames:
+        pattern: "^[0-9]+$"
+      additionalProperties:
+        $ref: "#/components/schemas/CameraStatus"
+      example:
+        "1":
+          CameraID: 1
+          State: connected
+          LastUpdated: "2026-12-07T09:40:12.524918Z"
+        "3":
+          CameraID: 3
+          State: disconnected
+          LastUpdated: "2026-12-07T09:40:31.0716Z"
+
+    CameraStatus:
+      type: object
+      required: [CameraID, State, LastUpdated]
+      properties:
+        CameraID:
+          type: integer
+        State:
+          type: string
+          enum: [unknown, connected, disconnected, fetch_error, idle]
+          description: |
+            - `unknown`: no fetch has run for the camera since it was added or the API started.
+            - `connected`: the last fetch connected to the camera and didn't fail every request.
+            - `disconnected`: the last fetch couldn't connect to the camera.
+            - `fetch_error`: the last fetch connected, but every request for counts failed.
+            - `idle`: nothing has updated the state for more than 20 minutes.
+        LastUpdated:
+          type: string
+          format: date-time
+          description: When the state was last set. An `idle` state keeps the time of the state it replaced.
+
+    DailyActivity:
+      type: object
+      required: [detection_types]
+      properties:
+        detection_types:
+          type: array
+          description: |
+            One entry for each detection type that has counts in the range. Empty when the grouping
+            has no counts in the range or doesn't exist.
+          items:
+            $ref: "#/components/schemas/DetectionTypeActivity"
+      example:
+        detection_types:
+          - detection_type: Person
+            cross_types:
+              - cross_type: Cross In
+                daily_activities:
+                  - camera_id: 1
+                    date: "2026-12-01"
+                    hourly_data: [0, 0, 0, 0, 0, 0, 2, 9, 14, 11, 8, 12, 17, 15, 10, 9, 13, 16, 12, 6, 3, 1, 0, 0]
+
+    DetectionTypeActivity:
+      type: object
+      required: [detection_type, cross_types]
+      properties:
+        detection_type:
+          $ref: "#/components/schemas/DetectionType"
+        cross_types:
+          type: array
+          description: One entry for each cross type that has counts in the range.
+          items:
+            $ref: "#/components/schemas/CrossTypeActivity"
+
+    CrossTypeActivity:
+      type: object
+      required: [cross_type, daily_activities]
+      properties:
+        cross_type:
+          $ref: "#/components/schemas/CrossType"
+        daily_activities:
+          type: array
+          description: One entry for each camera and day with stored counts. Days without stored counts are left out.
+          items:
+            $ref: "#/components/schemas/CameraDayActivity"
+
+    CameraDayActivity:
+      type: object
+      required: [camera_id, date, hourly_data]
+      properties:
+        camera_id:
+          type: integer
+        date:
+          type: string
+          format: date
+        hourly_data:
+          type: array
+          description: The day's counts, one for each hour, starting at midnight.
+          minItems: 24
+          maxItems: 24
+          items:
+            type: integer
+
+    Tenant:
+      type: object
+      required: [ID, CreatedAt, UpdatedAt, DeletedAt, id, name, clerk_organization_id, initial_invitation_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        clerk_organization_id:
+          type: [string, "null"]
+          description: The tenant's Clerk organization, or null until its first user creates one.
+        initial_invitation_id:
+          type: string
+          description: |
+            The Clerk invitation sent to the tenant's first user. An empty string when none was sent or
+            it was revoked.
+        ID:
+          type: integer
+          description: Always 0. It comes from the GORM model embedded in the tenant, not from the tenant's ID; use `id`.
+        CreatedAt:
+          type: string
+          format: date-time
+          description: From the GORM model embedded in the tenant.
+        UpdatedAt:
+          type: string
+          format: date-time
+          description: From the GORM model embedded in the tenant.
+        DeletedAt:
+          type: "null"
+          description: From the GORM model embedded in the tenant. Always null, because deleted tenants aren't returned.
+      example:
+        ID: 0
+        CreatedAt: "2026-11-02T10:15:30.123456Z"
+        UpdatedAt: "2026-11-02T10:20:02.5Z"
+        DeletedAt: null
+        id: 3f0c6a52-8a3e-4d47-9c1e-2b7d5f9e8a10
+        name: Acme Retail
+        clerk_organization_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
+        initial_invitation_id: inv_2pQ7aB4cD5eF6gH7iJ8kL9mN0oP
+
+    OrganizationCreated:
+      type: object
+      required: [message, clerk_org_id]
+      properties:
+        message:
+          type: string
+          description: For people. It can change, so don't switch on it.
+        clerk_org_id:
+          type: string
+          description: The new organization's ID. Tenants call the same value `clerk_organization_id`.
+      example:
+        message: Organization created successfully
+        clerk_org_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
+
+    CreateCameraRequest:
+      type: object
+      required: [p2p_id, port, p2p_type, oem_type, protocol, username, password]
+      properties:
+        p2p_id:
+          type: string
+          minLength: 1
+          description: Must differ from the tenant's other cameras' P2P IDs.
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        ddns_id_server_addr:
+          type: string
+          description: Optional. Stored as an empty string when left out.
+        p2p_type:
+          type: string
+          minLength: 1
+          examples: [tutk]
+        oem_type:
+          type: string
+          minLength: 1
+          examples: [default]
+        protocol:
+          type: string
+          minLength: 1
+          examples: [https]
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+          format: password
+        camera_grouping_ids:
+          type: array
+          description: Optional. The groupings to add the camera to. An ID listed twice counts once.
+          items:
+            type: integer
+            minimum: 0
+
+    UpdateCameraRequest:
+      type: object
+      description: Send `record`, `credentials` or both.
+      anyOf:
+        - required: [record]
+        - required: [credentials]
+      properties:
+        record:
+          $ref: "#/components/schemas/CameraSettingsUpdate"
+        credentials:
+          $ref: "#/components/schemas/CameraCredentials"
+
+    CameraSettingsUpdate:
+      type: object
+      description: The settings to change. Send at least one. `p2p_id` can't change.
+      minProperties: 1
+      properties:
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        ddns_id_server_addr:
+          type: string
+        p2p_type:
+          type: string
+        oem_type:
+          type: string
+        protocol:
+          type: string
+
+    CameraCredentials:
+      type: object
+      description: The new credentials. Both are required.
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+          format: password
+
+    ActivityBackfillRequest:
+      type: object
+      required: [start_date, end_date, detection_type]
+      properties:
+        start_date:
+          type: string
+          format: date
+          description: The first day to fetch.
+        end_date:
+          type: string
+          format: date
+          description: The day after the last day to fetch. The same day as `start_date` is accepted and fetches nothing.
+        detection_type:
+          $ref: "#/components/schemas/DetectionType"
+
+    CreateCameraGroupingRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    CreateTenantRequest:
+      type: object
+      required: [tenant_name]
+      properties:
+        tenant_name:
+          type: string
+          minLength: 1
+          description: The tenant's name, returned as `name`.
+
+    InitialInvitationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email

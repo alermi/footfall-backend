@@ -483,16 +483,16 @@ paths:
           $ref: "#/components/responses/NotSystemAdmin"
         "404":
           $ref: "#/components/responses/TenantNotFound"
-        "413":
-          $ref: "#/components/responses/BodyTooLarge"
-        "500":
-          description: |
-            The server failed. Code `internal`. This includes a tenant that already has an initial
-            invitation.
+        "409":
+          description: "Code `initial_invitation_already_exists`: the tenant already has an initial invitation."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
     delete:
       tags: [Tenants]
       operationId: revokeInitialInvitation
@@ -722,6 +722,7 @@ components:
             - camera_connection_failed
             - camera_fetch_failed
             - camera_grouping_not_found
+            - initial_invitation_already_exists
         message:
           type: string
           description: For people. It can change, so don't switch on it.

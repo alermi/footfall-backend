@@ -46,6 +46,8 @@ type tenantManagementRepository interface {
 
 var _ tenantManagementRepository = (*storage.TenantManagementRepository)(nil)
 
+var ErrInitialInviteAlreadyExists = errors.New("initial invite already exists")
+
 type TenantManagementService struct {
 	tenantManagementRepository tenantManagementRepository
 	tenantManagementStore      *storage.TenantManagementStore
@@ -336,7 +338,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
 		if initialInviteID != "" {
-			return errors.New("the initial invite was already sent previously")
+			return ErrInitialInviteAlreadyExists
 		}
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()

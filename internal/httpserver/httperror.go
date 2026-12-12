@@ -24,6 +24,8 @@ const (
 	codeCameraGroupingNotFound errorCode = "camera_grouping_not_found"
 	codeCameraConnectionFailed errorCode = "camera_connection_failed"
 	codeCameraFetchFailed      errorCode = "camera_fetch_failed"
+
+	codeInitialInvitationAlreadyExists errorCode = "initial_invitation_already_exists"
 )
 
 type httpError struct {

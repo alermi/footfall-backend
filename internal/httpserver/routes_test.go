@@ -794,6 +794,41 @@ func TestInitialInvitation(t *testing.T) {
 	}
 }
 
+func TestSecondInitialInvitation(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	// The mock's default returns the same invitation ID every time, which would hide a replaced invitation.
+	tenantServer.authService.SendOrgCreationInviteFunc = func(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+		return "inv_" + uuid.NewString(), nil
+	}
+	tenantID := createTestTenant(t, tenantServer, "Invited tenant")
+	path := fmt.Sprintf("/tenants/%s/initial-invitation", tenantID)
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
+	}
+	wantInvitationID := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "second.user@example.com"}`)
+	if status != http.StatusConflict {
+		t.Fatalf("Expected status %d from a second POST %s, got %d: %s", http.StatusConflict, path, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "initial_invitation_already_exists" {
+		t.Errorf("Expected error code %q, got %s", "initial_invitation_already_exists", body)
+	}
+	if got := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID; got != wantInvitationID {
+		t.Errorf("Expected the initial invitation to stay %q, got %q", wantInvitationID, got)
+	}
+
+	// Revoking the invitation makes room for another one.
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
+		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "second.user@example.com"}`); status != http.StatusCreated {
+		t.Errorf("Expected status %d from POST %s after revoking, got %d: %s", http.StatusCreated, path, status, body)
+	}
+}
+
 func TestCreateOrganization(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})

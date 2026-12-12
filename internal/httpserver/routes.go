@@ -648,7 +648,9 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
-			//TODO: Specify if this failure was due to an existing invite
+			if errors.Is(err, service.ErrInitialInviteAlreadyExists) {
+				return newHTTPError(http.StatusConflict, codeInitialInvitationAlreadyExists, "the tenant already has an initial invitation", err)
+			}
 			return internalServerError("failed to create the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)

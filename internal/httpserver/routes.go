@@ -367,6 +367,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
 				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
 			}
+			if errors.Is(err, storage.ErrCameraAlreadyExists) {
+				return newHTTPError(http.StatusConflict, codeCameraAlreadyExists, "a camera with this p2p_id already exists", err)
+			}
 			return internalServerError("could not create camera", err)
 		}
 

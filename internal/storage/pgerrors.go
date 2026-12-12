@@ -12,6 +12,7 @@ import (
 const (
 	pgCodeDuplicateSchema   = "42P06"
 	pgCodeInvalidSchemaName = "3F000"
+	pgCodeUniqueViolation   = "23505"
 )
 
 // isPgErrorCode reports whether err is a PostgreSQL server error carrying one of the given codes.

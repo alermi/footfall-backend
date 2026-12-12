@@ -114,16 +114,16 @@ paths:
           $ref: "#/components/responses/NotTenantMember"
         "404":
           $ref: "#/components/responses/TenantNotFound"
-        "413":
-          $ref: "#/components/responses/BodyTooLarge"
-        "500":
-          description: |
-            The server failed. Code `internal`. This includes a `p2p_id` that another of the tenant's
-            cameras already has.
+        "409":
+          description: "Code `camera_already_exists`: another of the tenant's cameras has this `p2p_id`."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
   /cameras/status:
     parameters:
@@ -718,6 +718,7 @@ components:
             - not_found
             - body_too_large
             - internal
+            - camera_already_exists
             - camera_connection_failed
             - camera_fetch_failed
             - camera_grouping_not_found

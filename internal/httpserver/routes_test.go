@@ -396,6 +396,29 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 	}
 }
 
+func TestPostCameraWithDuplicateP2PID(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	wantCameras, _ := listTestCameras(t, tenantServer)
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, "camera-1", nil))
+	if status != http.StatusConflict {
+		t.Fatalf("Expected status %d, got %d: %s", http.StatusConflict, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "camera_already_exists" {
+		t.Errorf("Expected error code %q, got %s", "camera_already_exists", body)
+	}
+	if gotCameras, listBody := listTestCameras(t, tenantServer); !reflect.DeepEqual(sortedByID(gotCameras), sortedByID(wantCameras)) {
+		t.Errorf("Expected the cameras to stay %+v after a rejected request, got %s", wantCameras, listBody)
+	}
+
+	// Removing the camera frees its P2P ID, so it can be added again.
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", cameraID, status, body)
+	}
+	createTestCamera(t, tenantServer, "camera-1", nil)
+}
+
 func TestGetCameras(t *testing.T) {
 	type cameraSetup struct {
 		p2pID     string

@@ -937,19 +937,19 @@ func TestCreateOrganization(t *testing.T) {
 		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
 	}
 	var created struct {
-		ClerkOrgID string `json:"clerk_org_id"`
+		ClerkOrganizationID string `json:"clerk_organization_id"`
 	}
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("Failed to decode the created organization %s: %v", body, err)
 	}
-	if created.ClerkOrgID == "" {
+	if created.ClerkOrganizationID == "" {
 		t.Fatalf("Expected the response to name the created organization, got %s", body)
 	}
 
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
 	tenants := listTestTenants(t, tenantServer)
-	if got := tenants[invitedTenantID].ClerkOrganizationID; got != created.ClerkOrgID {
-		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrgID, got)
+	if got := tenants[invitedTenantID].ClerkOrganizationID; got != created.ClerkOrganizationID {
+		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrganizationID, got)
 	}
 	if got := tenants[otherTenantID].ClerkOrganizationID; got != "" {
 		t.Errorf("Expected the tenant in X-Tenant-ID to have no organization, got %q", got)

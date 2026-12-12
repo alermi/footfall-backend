@@ -695,8 +695,8 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 			return internalServerError("failed to create the organization", err)
 		}
 		resp := map[string]string{
-			"message":      "Organization created successfully",
-			"clerk_org_id": clerkOrgID,
+			"message":               "Organization created successfully",
+			"clerk_organization_id": clerkOrgID,
 		}
 		return encodeJSONResponse(w, resp, http.StatusCreated)
 	}

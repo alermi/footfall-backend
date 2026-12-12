@@ -906,16 +906,15 @@ components:
 
     OrganizationCreated:
       type: object
-      required: [message, clerk_org_id]
+      required: [message, clerk_organization_id]
       properties:
         message:
           type: string
-        clerk_org_id:
+        clerk_organization_id:
           type: string
-          description: The new organization's ID. Tenants call the same value `clerk_organization_id`.
       example:
         message: Organization created successfully
-        clerk_org_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
+        clerk_organization_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
 
     CreateCameraRequest:
       type: object

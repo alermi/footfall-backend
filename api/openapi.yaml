@@ -1029,12 +1029,11 @@ components:
 
     CreateTenantRequest:
       type: object
-      required: [tenant_name]
+      required: [name]
       properties:
-        tenant_name:
+        name:
           type: string
           minLength: 1
-          description: The tenant's name, returned as `name`.
 
     InitialInvitationRequest:
       type: object

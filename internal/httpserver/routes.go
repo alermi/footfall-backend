@@ -499,7 +499,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 
 		// Parse JSON request body
 		type TenantRequest struct {
-			Name string `json:"tenant_name"`
+			Name string `json:"name"`
 		}
 
 		var tenantReq TenantRequest
@@ -508,7 +508,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 		}
 
 		if tenantReq.Name == "" {
-			return badRequest("missing tenant_name parameter", nil)
+			return badRequest("missing name parameter", nil)
 		}
 
 		//TODO: Decouple storage and secrets storage

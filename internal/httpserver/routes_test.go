@@ -751,7 +751,7 @@ func decodeTenant(t *testing.T, body []byte) tenantResponse {
 // createTestTenant and listTestTenants need a system admin caller.
 func createTestTenant(t *testing.T, tenantServer tenantTestServer, name string) uuid.UUID {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, fmt.Sprintf(`{"tenant_name": %q}`, name))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, fmt.Sprintf(`{"name": %q}`, name))
 	if status != http.StatusCreated {
 		t.Fatalf("Failed to create tenant %q: status %d: %s", name, status, body)
 	}

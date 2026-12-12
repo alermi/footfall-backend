@@ -27,7 +27,10 @@ info:
     empty body.
 
     A path or method that no route serves gets 404 `not_found`, so a wrong method on an existing path
-    gets 404 rather than 405. A request body over 64 KiB gets 413 `body_too_large`.
+    gets 404 rather than 405. Authentication comes first, so without a valid token such a request gets
+    401 instead.
+
+    On a route that takes a request body, a body over 64 KiB gets 413 `body_too_large`.
 
     ## Dates
 
@@ -89,8 +92,8 @@ paths:
       operationId: createCamera
       summary: Add a camera
       description: |
-        The API first connects to the camera with these settings and credentials, so the call waits
-        for the camera. The credentials are stored apart from the camera and never returned.
+        The API doesn't connect to the camera to check the settings or credentials. The credentials are
+        stored apart from the camera and never returned.
       requestBody:
         required: true
         content:
@@ -108,8 +111,6 @@ paths:
           description: |
             - `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, the body isn't valid JSON, a
               required field is missing or empty, or `port` isn't from 1 to 65535.
-            - `camera_connection_failed`: the API couldn't connect to the camera with these settings
-              and credentials.
             - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
           content:
             application/json:
@@ -234,12 +235,16 @@ paths:
       summary: Fetch a camera's missing counts for a date range
       description: |
         Fetches from the camera the counts for each day in the range, for the given detection type and
-        both cross types, and stores them. Days fetched when they were 2 or more days old are final and
-        are skipped. The scheduler already does this every 10 minutes for the last 7 days and today,
-        so this route is for older days.
+        both cross types, and stores them. The scheduler already does this every 10 minutes for the last
+        7 days and today, so this route is for older days.
 
-        The call waits for the camera. It answers 200 even when the camera can't be reached or every
-        fetch fails; `GET /cameras/status` shows how the fetch went.
+        Final counts aren't fetched again. A day's counts are final if they were fetched at least 2 days
+        later, by the server's date: counts for December 1 are final if they were fetched on December 3
+        or later. `Cross In` and `Cross Out` are tracked separately, so a day can be final for one and
+        still be fetched for the other.
+
+        The call waits for the camera. It connects even when there is nothing left to fetch, so a range
+        that is already final can still get 502.
       requestBody:
         required: true
         content:
@@ -248,7 +253,9 @@ paths:
               $ref: "#/components/schemas/ActivityBackfillRequest"
       responses:
         "200":
-          description: The fetch ran, though it may have fetched nothing.
+          description: |
+            The API connected to the camera, and at least one fetch succeeded or there was nothing left
+            to fetch. Counts whose fetch failed aren't stored, so a later call fetches them.
           content:
             application/json:
               schema:
@@ -272,6 +279,15 @@ paths:
           $ref: "#/components/responses/BodyTooLarge"
         "500":
           $ref: "#/components/responses/InternalError"
+        "502":
+          description: |
+            - `camera_connection_failed`: the API couldn't connect to the camera.
+            - `camera_fetch_failed`: the API connected to the camera, but every request for counts
+              failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /camera-groupings:
     parameters:
@@ -725,6 +741,7 @@ components:
             - body_too_large
             - internal
             - camera_connection_failed
+            - camera_fetch_failed
             - camera_grouping_not_found
         message:
           type: string
@@ -1059,6 +1076,7 @@ components:
           description: Optional. The groupings to add the camera to. An ID listed twice counts once.
           items:
             type: integer
+            minimum: 0
 
     UpdateCameraRequest:
       type: object

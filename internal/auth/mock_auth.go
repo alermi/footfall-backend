@@ -9,7 +9,7 @@ import (
 
 type MockService struct {
 	// Mock behavior controls
-	WithHeaderAuthorizationFunc                    func() func(http.Handler) http.Handler
+	WithHeaderAuthorizationFunc                    func(failureHandler http.Handler) func(http.Handler) http.Handler
 	BuildUserAuthInformationFromRequestContextFunc func(ctx context.Context) (*UserAuthInformation, error)
 	SendOrgCreationInviteFunc                      func(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
 	RevokeInviteFunc                               func(ctx context.Context, invitationID string) error
@@ -24,7 +24,7 @@ var _ Service = (*MockService)(nil)
 
 func NewMockService() *MockService {
 	return &MockService{
-		WithHeaderAuthorizationFunc: func() func(http.Handler) http.Handler {
+		WithHeaderAuthorizationFunc: func(failureHandler http.Handler) func(http.Handler) http.Handler {
 			return func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					next.ServeHTTP(w, r)
@@ -62,8 +62,8 @@ func NewMockService() *MockService {
 	}
 }
 
-func (m *MockService) WithHeaderAuthorization() func(http.Handler) http.Handler {
-	return m.WithHeaderAuthorizationFunc()
+func (m *MockService) WithHeaderAuthorization(failureHandler http.Handler) func(http.Handler) http.Handler {
+	return m.WithHeaderAuthorizationFunc(failureHandler)
 }
 
 func (m *MockService) BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error) {

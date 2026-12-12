@@ -18,7 +18,7 @@ import (
 
 // Service defines the interface for authentication and authorization operations
 type Service interface {
-	WithHeaderAuthorization() func(http.Handler) http.Handler
+	WithHeaderAuthorization(failureHandler http.Handler) func(http.Handler) http.Handler
 	BuildUserAuthInformationFromRequestContext(ctx context.Context) (*UserAuthInformation, error)
 	SendOrgCreationInvite(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error)
 	RevokeInvite(ctx context.Context, invitationID string) error
@@ -74,8 +74,8 @@ func NewClerkService(config ServiceConfig) (*ClerkService, error) {
 
 }
 
-func (c *ClerkService) WithHeaderAuthorization() func(http.Handler) http.Handler {
-	return clerkhttp.WithHeaderAuthorization()
+func (c *ClerkService) WithHeaderAuthorization(failureHandler http.Handler) func(http.Handler) http.Handler {
+	return clerkhttp.WithHeaderAuthorization(clerkhttp.AuthorizationFailureHandler(failureHandler))
 }
 
 func (c *ClerkService) clerkUserFromRequestContext(ctx context.Context) (*clerk.User, error) {

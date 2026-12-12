@@ -106,8 +106,8 @@ paths:
                 $ref: "#/components/schemas/Camera"
         "400":
           description: |
-            - `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, the body isn't valid JSON, or a
-              required field is missing, empty or 0.
+            - `bad_request`: `X-Tenant-ID` is missing or isn't a UUID, the body isn't valid JSON, a
+              required field is missing or empty, or `port` isn't from 1 to 65535.
             - `camera_connection_failed`: the API couldn't connect to the camera with these settings
               and credentials.
             - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
@@ -186,8 +186,8 @@ paths:
         "400":
           description: |
             Code `bad_request`: `X-Tenant-ID` or `camera_id` is invalid, the body isn't valid JSON, it
-            has neither `record` nor `credentials`, `record` has none of its fields, or `credentials`
-            is missing `username` or `password`.
+            has neither `record` nor `credentials`, `record` has none of its fields, `port` isn't from
+            1 to 65535, or `credentials` is missing `username` or `password`.
           content:
             application/json:
               schema:
@@ -1030,7 +1030,8 @@ components:
           description: Must differ from the tenant's other cameras' P2P IDs.
         port:
           type: integer
-          description: Can't be 0.
+          minimum: 1
+          maximum: 65535
         ddns_id_server_addr:
           type: string
           description: Optional. Stored as an empty string when left out.
@@ -1078,6 +1079,8 @@ components:
       properties:
         port:
           type: integer
+          minimum: 1
+          maximum: 65535
         ddns_id_server_addr:
           type: string
         p2p_type:

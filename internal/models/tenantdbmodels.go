@@ -37,8 +37,8 @@ type CameraCredentials struct {
 type Camera struct {
 	gorm.Model       `json:"-"`
 	ID               uint             `gorm:"primaryKey" json:"id"`
-	CameraGroupingID *uint            `gorm:"column:camera_grouping_id" json:"camera_grouping_id"`
-	CameraGroupings  []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings"`
+	CameraGroupingID *uint            `gorm:"column:camera_grouping_id" json:"-"`
+	CameraGroupings  []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings,omitzero"`
 	CameraConnectionConfig
 }
 
@@ -94,7 +94,7 @@ type CameraGrouping struct {
 	gorm.Model `json:"-"`
 	ID         uint     `gorm:"primaryKey" json:"id"`
 	Name       string   `gorm:"not null" json:"name"`
-	Cameras    []Camera `gorm:"many2many:camera_camera_grouping;" json:"cameras"`
+	Cameras    []Camera `gorm:"many2many:camera_camera_grouping;" json:"cameras,omitzero"`
 }
 
 type CameraCameraGrouping struct {

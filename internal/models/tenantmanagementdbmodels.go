@@ -16,7 +16,7 @@ const (
 )
 
 type Tenant struct {
-	gorm.Model
+	gorm.Model          `json:"-"`
 	ID                  uuid.UUID `gorm:"type:uuid;default:gen_random_uuid()" json:"id"`
 	Name                string    `gorm:"not null" json:"name"`
 	ClerkOrganizationID *string   `gorm:"default:null;uniqueIndex:idx_clerk_org_id,where:clerk_organization_id IS NOT NULL" json:"clerk_organization_id"`

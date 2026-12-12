@@ -270,7 +270,8 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 			return internalServerError("could not insert camera grouping", err)
 		}
 
-		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
+		// A new grouping has no cameras, and GET /camera-groupings lists that as []. Left nil, cameras
+		// would be missing from the response.
 		cameraGrouping.Cameras = []models.Camera{}
 		if err := encodeJSONResponse(w, cameraGrouping, http.StatusCreated); err != nil {
 			return err

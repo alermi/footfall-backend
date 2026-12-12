@@ -653,33 +653,19 @@ func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 	}
 }
 
-// tenantResponse holds the tenant fields the tests check. A tenant response also carries gorm.Model's
-// fields, and a struct field tagged "id" would also match their "ID" key, because encoding/json
-// matches keys case-insensitively. So decodeTenant reads the fields through a map, whose keys match
-// exactly.
+// tenantResponse holds the tenant fields the tests check.
 type tenantResponse struct {
-	ID uuid.UUID
+	ID uuid.UUID `json:"id"`
 	// Decoding null leaves this empty.
-	ClerkOrganizationID string
-	InitialInvitationID string
+	ClerkOrganizationID string `json:"clerk_organization_id"`
+	InitialInvitationID string `json:"initial_invitation_id"`
 }
 
-func decodeTenant(t *testing.T, raw []byte) tenantResponse {
+func decodeTenant(t *testing.T, body []byte) tenantResponse {
 	t.Helper()
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatalf("Failed to decode the tenant %s: %v", raw, err)
-	}
 	var tenant tenantResponse
-	destinations := map[string]any{
-		"id":                    &tenant.ID,
-		"clerk_organization_id": &tenant.ClerkOrganizationID,
-		"initial_invitation_id": &tenant.InitialInvitationID,
-	}
-	for key, destination := range destinations {
-		if err := json.Unmarshal(fields[key], destination); err != nil {
-			t.Fatalf("Failed to decode %q of the tenant %s: %v", key, raw, err)
-		}
+	if err := json.Unmarshal(body, &tenant); err != nil {
+		t.Fatalf("Failed to decode the tenant %s: %v", body, err)
 	}
 	return tenant
 }
@@ -700,13 +686,12 @@ func listTestTenants(t *testing.T, tenantServer tenantTestServer) map[uuid.UUID]
 	if status != http.StatusOK {
 		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteTenants, status, body)
 	}
-	var rawTenants []json.RawMessage
-	if err := json.Unmarshal(body, &rawTenants); err != nil {
+	var listed []tenantResponse
+	if err := json.Unmarshal(body, &listed); err != nil {
 		t.Fatalf("Failed to decode the tenants %s: %v", body, err)
 	}
 	tenants := map[uuid.UUID]tenantResponse{}
-	for _, raw := range rawTenants {
-		tenant := decodeTenant(t, raw)
+	for _, tenant := range listed {
 		tenants[tenant.ID] = tenant
 	}
 	return tenants

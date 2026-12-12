@@ -24,12 +24,6 @@ info:
     An error response is a JSON object with a `code` and a `message`. Switch on `code`, which never
     changes; `message` is for people and can change.
 
-    A path or method that no route serves gets 404 `not_found`, so a wrong method on an existing path
-    gets 404 rather than 405. Authentication comes first, so without a valid token such a request gets
-    401 instead.
-
-    On a route that takes a request body, a body over 64 KiB gets 413 `body_too_large`.
-
     ## Dates
 
     Dates are `YYYY-MM-DD`. A range includes its `start_date` and excludes its `end_date`.
@@ -138,8 +132,6 @@ paths:
       tags: [Cameras]
       operationId: getCameraStatuses
       summary: Get the connection state of each of the tenant's cameras
-      description: |
-        The states are kept in the API's memory, so they start over as `unknown` when the API restarts.
       responses:
         "200":
           description: The state of each of the tenant's cameras.
@@ -232,17 +224,11 @@ paths:
       operationId: backfillCameraActivity
       summary: Fetch a camera's missing counts for a date range
       description: |
-        Fetches from the camera the counts for each day in the range, for the given detection type and
-        both cross types, and stores them. The scheduler already does this every 10 minutes for the last
-        7 days and today, so this route is for older days.
+        Fetches from the camera the missing counts for each day in the range, for the given detection
+        type and both cross types, and stores them. The scheduler already does this every 10 minutes for
+        the last 7 days and today, so this route is for older days.
 
-        Final counts aren't fetched again. A day's counts are final if they were fetched at least 2 days
-        later, by the server's date: counts for December 1 are final if they were fetched on December 3
-        or later. `Cross In` and `Cross Out` are tracked separately, so a day can be final for one and
-        still be fetched for the other.
-
-        The call waits for the camera. It connects even when there is nothing left to fetch, so a range
-        that is already final can still get 502.
+        The call waits for the camera.
       requestBody:
         required: true
         content:
@@ -570,12 +556,7 @@ paths:
         "404":
           $ref: "#/components/responses/TenantNotFound"
         "500":
-          description: |
-            The server failed. Code `internal`. This includes a tenant that already has an organization.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/InternalError"
 
   /organizations/{clerk_org_id}/tenant:
     get:
@@ -776,16 +757,11 @@ components:
 
     CameraFields:
       type: object
-      description: The fields every camera response has, whichever way it lists the camera's groupings.
-      required: [id, camera_grouping_id, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
+      description: A camera without its groupings, as a camera grouping lists it.
+      required: [id, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
       properties:
         id:
           type: integer
-        camera_grouping_id:
-          type: [integer, "null"]
-          description: |
-            Left over from when a camera could be in only one grouping. It is no longer written, so
-            cameras added since then have null. Use `camera_groupings`.
         p2p_id:
           type: string
           description: The camera's P2P ID. No two of the tenant's cameras have the same one.
@@ -817,11 +793,9 @@ components:
                 $ref: "#/components/schemas/GroupingInCamera"
       example:
         id: 1
-        camera_grouping_id: null
         camera_groupings:
           - id: 2
             name: Main entrance
-            cameras: null
         p2p_id: RSV1A2B3C4D5E6F
         port: 8080
         ddns_id_server_addr: ""
@@ -831,16 +805,13 @@ components:
 
     GroupingInCamera:
       type: object
-      description: A grouping as a camera lists it.
-      required: [id, name, cameras]
+      description: A grouping without its cameras, as a camera lists it.
+      required: [id, name]
       properties:
         id:
           type: integer
         name:
           type: string
-        cameras:
-          type: "null"
-          description: Always null here. `GET /camera-groupings` lists each grouping's cameras.
 
     CameraGrouping:
       type: object
@@ -854,31 +825,18 @@ components:
         cameras:
           type: array
           items:
-            $ref: "#/components/schemas/CameraInGrouping"
+            $ref: "#/components/schemas/CameraFields"
       example:
         id: 2
         name: Main entrance
         cameras:
           - id: 1
-            camera_grouping_id: null
-            camera_groupings: null
             p2p_id: RSV1A2B3C4D5E6F
             port: 8080
             ddns_id_server_addr: ""
             p2p_type: tutk
             oem_type: default
             protocol: https
-
-    CameraInGrouping:
-      description: A camera as a grouping lists it.
-      allOf:
-        - $ref: "#/components/schemas/CameraFields"
-        - type: object
-          required: [camera_groupings]
-          properties:
-            camera_groupings:
-              type: "null"
-              description: Always null here. `GET /cameras` lists each camera's groupings.
 
     CameraStatuses:
       type: object
@@ -915,7 +873,7 @@ components:
         LastUpdated:
           type: string
           format: date-time
-          description: When the state was last set. An `idle` state keeps the time of the state it replaced.
+          description: When the state was last set.
 
     DailyActivity:
       type: object
@@ -981,7 +939,7 @@ components:
 
     Tenant:
       type: object
-      required: [ID, CreatedAt, UpdatedAt, DeletedAt, id, name, clerk_organization_id, initial_invitation_id]
+      required: [id, name, clerk_organization_id, initial_invitation_id]
       properties:
         id:
           type: string
@@ -996,25 +954,7 @@ components:
           description: |
             The Clerk invitation sent to the tenant's first user. An empty string when none was sent or
             it was revoked.
-        ID:
-          type: integer
-          description: Always 0. It comes from the GORM model embedded in the tenant, not from the tenant's ID; use `id`.
-        CreatedAt:
-          type: string
-          format: date-time
-          description: From the GORM model embedded in the tenant.
-        UpdatedAt:
-          type: string
-          format: date-time
-          description: From the GORM model embedded in the tenant.
-        DeletedAt:
-          type: "null"
-          description: From the GORM model embedded in the tenant. Always null, because deleted tenants aren't returned.
       example:
-        ID: 0
-        CreatedAt: "2026-11-02T10:15:30.123456Z"
-        UpdatedAt: "2026-11-02T10:20:02.5Z"
-        DeletedAt: null
         id: 3f0c6a52-8a3e-4d47-9c1e-2b7d5f9e8a10
         name: Acme Retail
         clerk_organization_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
@@ -1070,7 +1010,7 @@ components:
           format: password
         camera_grouping_ids:
           type: array
-          description: Optional. The groupings to add the camera to. An ID listed twice counts once.
+          description: Optional. The groupings to add the camera to.
           items:
             type: integer
             minimum: 0
@@ -1134,7 +1074,7 @@ components:
         end_date:
           type: string
           format: date
-          description: The day after the last day to fetch. The same day as `start_date` is accepted and fetches nothing.
+          description: The day after the last day to fetch.
         detection_type:
           $ref: "#/components/schemas/DetectionType"
 

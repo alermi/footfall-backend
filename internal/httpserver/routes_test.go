@@ -620,6 +620,34 @@ func TestGetCameraGroupingDailyActivity(t *testing.T) {
 	}
 }
 
+func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
+	// There's no endpoint for deleting a grouping yet.
+	testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{deletedGroupingID})
+
+	tests := []struct {
+		testName   string
+		groupingID uint
+	}{
+		// No grouping has an ID above the only one created, so this one is unknown.
+		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
+		{testName: "soft-deleted grouping", groupingID: deletedGroupingID},
+	}
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			path := fmt.Sprintf("/camera-groupings/%d/daily-activity?start_date=2025-01-01&end_date=2025-01-08", tc.groupingID)
+			status, body := sendRequest(t, tenantServer, http.MethodGet, path, "")
+			if status != http.StatusNotFound {
+				t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusNotFound, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "not_found" {
+				t.Errorf("Expected error code %q, got %s", "not_found", body)
+			}
+		})
+	}
+}
+
 func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	backfillBody := `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`

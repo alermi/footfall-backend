@@ -344,9 +344,7 @@ paths:
       tags: [Camera groupings]
       operationId: getCameraGroupingDailyActivity
       summary: Get the stored hourly counts of a grouping's cameras
-      description: |
-        Reads stored counts only, so it never contacts a camera. A grouping that doesn't exist gets
-        200 with an empty `detection_types`, not 404.
+      description: Reads stored counts only, so it never contacts a camera.
       parameters:
         - name: start_date
           in: query
@@ -384,7 +382,11 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          description: "Code `not_found`: the tenant or the camera grouping doesn't exist."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -884,7 +886,7 @@ components:
           type: array
           description: |
             One entry for each detection type that has counts in the range. Empty when the grouping
-            has no counts in the range or doesn't exist.
+            has no counts in the range.
           items:
             $ref: "#/components/schemas/DetectionTypeActivity"
       example:

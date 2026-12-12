@@ -99,6 +99,9 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		dailyCrossCounts, err := tenantService.CameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
 		if err != nil {
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				return notFound("camera grouping not found", err)
+			}
 			return internalServerError("error fetching daily cross counts", err)
 		}
 

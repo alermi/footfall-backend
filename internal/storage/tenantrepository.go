@@ -36,14 +36,21 @@ func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, came
 		}
 		return err
 	}
+	if err := checkCameraGroupingExists(tx, cameraGroupingID); err != nil {
+		return err
+	}
+	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
+	return tx.Gorm().Create(&cameraCameraGrouping).Error
+}
+
+func checkCameraGroupingExists(tx TenantTx, cameraGroupingID uint) error {
 	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
 		}
 		return err
 	}
-	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
-	return tx.Gorm().Create(&cameraCameraGrouping).Error
+	return nil
 }
 
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
@@ -205,6 +212,10 @@ func (tr *TenantRepository) FinalizedCameraDailyCrossCountsInRange(tx TenantTx, 
 }
 
 func (tr *TenantRepository) CameraGroupDailyCrossCountsInRange(tx TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+	if err := checkCameraGroupingExists(tx, groupingID); err != nil {
+		return nil, err
+	}
+
 	cameraIDsInGroup := tx.Gorm().
 		Model(&models.CameraCameraGrouping{}).
 		Select(models.ColCameraCameraGroupingCameraID).

@@ -169,7 +169,7 @@ paths:
       summary: Change a camera's settings, credentials or both
       description: |
         Fields left out keep their values. The API doesn't connect to the camera to check the new
-        values. If the credentials can't be changed, the settings change is undone.
+        values.
       requestBody:
         required: true
         content:

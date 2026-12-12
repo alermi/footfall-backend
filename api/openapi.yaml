@@ -1090,7 +1090,12 @@ components:
     CameraSettingsUpdate:
       type: object
       description: The settings to change. Send at least one. `p2p_id` can't change.
-      minProperties: 1
+      anyOf:
+        - required: [port]
+        - required: [ddns_id_server_addr]
+        - required: [p2p_type]
+        - required: [oem_type]
+        - required: [protocol]
       properties:
         port:
           type: integer

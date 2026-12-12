@@ -666,7 +666,10 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
 		if err != nil {
-			//TODO: Specify the error cause/type
+			if errors.Is(err, service.ErrInitialInviteNotFound) {
+				return notFound("the tenant has no initial invitation", err)
+			}
+			//TODO: Tell apart an invitation that Clerk refuses to revoke, such as one that was already accepted
 			return internalServerError("failed to revoke the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)

@@ -46,7 +46,10 @@ type tenantManagementRepository interface {
 
 var _ tenantManagementRepository = (*storage.TenantManagementRepository)(nil)
 
-var ErrInitialInviteAlreadyExists = errors.New("initial invite already exists")
+var (
+	ErrInitialInviteAlreadyExists = errors.New("initial invite already exists")
+	ErrInitialInviteNotFound      = errors.New("initial invite not found")
+)
 
 type TenantManagementService struct {
 	tenantManagementRepository tenantManagementRepository
@@ -381,7 +384,7 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
 		if initialInviteID == "" {
-			return errors.New("the initial invite does not exist")
+			return ErrInitialInviteNotFound
 		}
 		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
 			return fmt.Errorf("failed to set initial invite ID: %w", err)

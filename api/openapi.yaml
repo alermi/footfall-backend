@@ -512,14 +512,13 @@ paths:
         "403":
           $ref: "#/components/responses/NotSystemAdmin"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
-        "500":
-          description: |
-            The server failed. Code `internal`. This includes a tenant without an initial invitation.
+          description: "Code `not_found`: the tenant doesn't exist or has no initial invitation."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
 
   /tenants/{tenant_id}/organization:
     parameters:

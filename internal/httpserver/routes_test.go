@@ -829,6 +829,34 @@ func TestSecondInitialInvitation(t *testing.T) {
 	}
 }
 
+func TestRevokeMissingInitialInvitation(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	tenantID := createTestTenant(t, tenantServer, "Uninvited tenant")
+	path := fmt.Sprintf("/tenants/%s/initial-invitation", tenantID)
+
+	checkNotFound := func(t *testing.T) {
+		t.Helper()
+		status, body := sendRequest(t, tenantServer, http.MethodDelete, path, "")
+		if status != http.StatusNotFound {
+			t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusNotFound, path, status, body)
+		}
+		if got := codeFromErrorBody(t, body); got != "not_found" {
+			t.Errorf("Expected error code %q, got %s", "not_found", body)
+		}
+	}
+
+	t.Run("never sent", checkNotFound)
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
+	}
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
+		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+	t.Run("already revoked", checkNotFound)
+}
+
 func TestCreateOrganization(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})

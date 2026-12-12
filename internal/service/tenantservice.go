@@ -382,23 +382,25 @@ func calculateIsFinalized(activityDate civil.Date) bool {
 	return daysSinceActivity >= 2
 }
 
-func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest ActivityFetchParams) error {
+// FillMissingCameraCCActivity returns the state each camera's fetch ended in.
+func (ts *TenantService) FillMissingCameraCCActivity(ctx context.Context, fetchRequest ActivityFetchParams) (map[uint]camerastatus.State, error) {
 	if len(fetchRequest.CameraFetchCriterias) == 0 {
-		return nil
+		return nil, nil
 	}
 	fetchOutput, err := ts.cameraActivityService.FetchMissingActivity(ctx, fetchRequest, ts.activityFetcher)
 	if err != nil {
-		return fmt.Errorf("could not fetch camera activity while filling missing data: %w", err)
+		return nil, fmt.Errorf("could not fetch camera activity while filling missing data: %w", err)
 	}
 
-	ts.processCameraFetchSummaries(fetchOutput.CameraSummaries)
+	fetchStates := ts.processCameraFetchSummaries(fetchOutput.CameraSummaries)
 	if err := ts.cameraActivityService.StoreFetchedActivity(ctx, fetchOutput.ActivityFetchResults, calculateIsFinalized); err != nil {
-		return fmt.Errorf("could not store fetched camera activity while filling missing data: %w", err)
+		return nil, fmt.Errorf("could not store fetched camera activity while filling missing data: %w", err)
 	}
-	return nil
+	return fetchStates, nil
 }
 
-func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.CameraSummary) {
+func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.CameraSummary) map[uint]camerastatus.State {
+	fetchStates := make(map[uint]camerastatus.State, len(summaries))
 	for _, cameraSummary := range summaries {
 		slog.Info("Camera fetch summary",
 			"camera_id", cameraSummary.CameraID,
@@ -408,18 +410,16 @@ func (ts *TenantService) processCameraFetchSummaries(summaries []cameraproxy.Cam
 			"fetch_errors_count", len(cameraSummary.FetchErrors),
 		)
 
+		state := camerastatus.StatusConnected
 		if cameraSummary.ConnectionError != "" {
-			ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusDisconnected)
-			continue
+			state = camerastatus.StatusDisconnected
+		} else if len(cameraSummary.FetchErrors) > 0 && cameraSummary.SuccessfulFetches == 0 {
+			state = camerastatus.StatusFetchError
 		}
-		if len(cameraSummary.FetchErrors) > 0 && cameraSummary.SuccessfulFetches == 0 {
-			ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusFetchError)
-			continue
-		}
-
-		ts.cameraStatusMap.Set(cameraSummary.CameraID, camerastatus.StatusConnected)
-
+		ts.cameraStatusMap.Set(cameraSummary.CameraID, state)
+		fetchStates[cameraSummary.CameraID] = state
 	}
+	return fetchStates
 }
 
 func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
@@ -437,7 +437,9 @@ func (ts *TenantService) FetchAllMissingCCData(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("error while building uniform activity fetch params: %w", err)
 	}
-	return ts.FillMissingCameraCCActivity(ctx, fetchRequest)
+	// The states are already in the status map, which is where the scheduler reports them.
+	_, err = ts.FillMissingCameraCCActivity(ctx, fetchRequest)
+	return err
 }
 
 func (ts *TenantService) CamerasStatus() map[uint]camerastatus.CameraStatus {

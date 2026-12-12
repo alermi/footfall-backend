@@ -270,7 +270,7 @@ func TestFillMissingCameraCCActivity(t *testing.T) {
 				cameraActivityService: &mockCameraActivityService,
 			}
 
-			err := tenantService.FillMissingCameraCCActivity(t.Context(), tc.fetchRequest)
+			_, err := tenantService.FillMissingCameraCCActivity(t.Context(), tc.fetchRequest)
 			if (err != nil) != tc.expectError {
 				t.Fatalf("Expected error: %v, got error: %v", tc.expectError, err)
 			}

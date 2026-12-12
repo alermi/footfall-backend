@@ -16,6 +16,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// ErrUnauthenticated means the request has no valid session or its user no longer exists. Any other error from loading
+// the user means the load itself failed, which says nothing about the caller.
+var ErrUnauthenticated = errors.New("unauthenticated")
+
 // Service defines the interface for authentication and authorization operations
 type Service interface {
 	WithHeaderAuthorization(failureHandler http.Handler) func(http.Handler) http.Handler
@@ -81,12 +85,16 @@ func (c *ClerkService) WithHeaderAuthorization(failureHandler http.Handler) func
 func (c *ClerkService) clerkUserFromRequestContext(ctx context.Context) (*clerk.User, error) {
 	claims, ok := clerk.SessionClaimsFromContext(ctx)
 	if !ok {
-		return nil, errors.New("unauthorized")
+		return nil, fmt.Errorf("%w: no session claims in the request context", ErrUnauthenticated)
 	}
 
 	usr, err := user.Get(ctx, claims.Subject)
-	if err != nil || usr == nil {
-		return nil, errors.New("unauthorized")
+	if err != nil {
+		var clerkErr *clerk.APIErrorResponse
+		if errors.As(err, &clerkErr) && clerkErr.HTTPStatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%w: user doesn't exist in Clerk: %w", ErrUnauthenticated, err)
+		}
+		return nil, fmt.Errorf("error getting user from Clerk: %w", err)
 	}
 	return usr, nil
 }

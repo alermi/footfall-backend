@@ -1,7 +1,10 @@
 package httpserver
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,5 +42,32 @@ func TestRejectedSessionTokenGetsJSONUnauthorized(t *testing.T) {
 	}
 	if got := codeFromErrorBody(t, rec.Body.Bytes()); got != "unauthorized" {
 		t.Errorf("Expected code unauthorized, got %q", got)
+	}
+}
+
+func TestErrorsLoadingTheCaller(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "caller isn't authenticated", err: fmt.Errorf("loading the user: %w", auth.ErrUnauthenticated), wantStatus: http.StatusUnauthorized, wantCode: "unauthorized"},
+		{name: "load failed", err: errors.New("clerk is down"), wantStatus: http.StatusInternalServerError, wantCode: "internal"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tenantServer.authService.BuildUserAuthInformationFromRequestContextFunc = func(ctx context.Context) (*auth.UserAuthInformation, error) {
+				return nil, tc.err
+			}
+			status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameras, "")
+			if status != tc.wantStatus {
+				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != tc.wantCode {
+				t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
+			}
+		})
 	}
 }

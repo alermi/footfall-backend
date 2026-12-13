@@ -4,7 +4,7 @@ tmp_dir = "tmp"
 
 [build]
   args_bin = []
-  bin = "tmp/main.exe"
+  entrypoint = ["./tmp/main.exe"]
   pre_cmd = ["go build -o /app/camera_proxy_worker ./cmd/camera_proxy_worker"]
   cmd = "go build -o ./tmp/main.exe ./cmd/camera_listen"
   delay = 1000

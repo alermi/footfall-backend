@@ -18,7 +18,6 @@ func AllTenantModels() []any {
 }
 
 const (
-	ColCameraCameraGroupingID = "camera_grouping_id"
 	ColCameraP2PID            = "p2p_id"
 	ColCameraPort             = "port"
 	ColCameraDDNSIDServerAddr = "ddns_id_server_addr"
@@ -35,10 +34,9 @@ type CameraCredentials struct {
 // TODO: Limit the string columns' lengths with a migration in internal/migrator. The schema comes
 // from the migrations, not these GORM tags.
 type Camera struct {
-	gorm.Model       `json:"-"`
-	ID               uint             `gorm:"primaryKey" json:"id"`
-	CameraGroupingID *uint            `gorm:"column:camera_grouping_id" json:"-"`
-	CameraGroupings  []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings,omitzero"`
+	gorm.Model      `json:"-"`
+	ID              uint             `gorm:"primaryKey" json:"id"`
+	CameraGroupings []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings,omitzero"`
 	CameraConnectionConfig
 }
 

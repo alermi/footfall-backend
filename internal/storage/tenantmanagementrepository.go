@@ -150,6 +150,9 @@ func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, t
 	if tenantID == uuid.Nil {
 		return errors.New("tried setting Sent Initial Invite with empty tenantID")
 	}
+	if invitationID == "" {
+		return errors.New("tried setting Sent Initial Invite with empty invitation ID")
+	}
 	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColTenantInitialInvitationID, invitationID)
 	if err := updateQuery.Error; err != nil {
 		slog.Error("Error setting Sent Initial Invite", "error", err)
@@ -165,6 +168,25 @@ func (t *TenantManagementRepository) SetInitialInviteID(tx TenantManagementTx, t
 	return nil
 }
 
+func (t *TenantManagementRepository) ClearInitialInviteID(tx TenantManagementTx, tenantID uuid.UUID) error {
+	if tenantID == uuid.Nil {
+		return errors.New("tried clearing Sent Initial Invite with empty tenantID")
+	}
+	updateQuery := tx.Gorm().Model(&models.Tenant{}).Where("id = ?", tenantID).Update(models.ColTenantInitialInvitationID, nil)
+	if err := updateQuery.Error; err != nil {
+		slog.Error("Error clearing Sent Initial Invite", "error", err)
+		return err
+	}
+	rowsAffected := updateQuery.RowsAffected
+	if rowsAffected == 0 {
+		return fmt.Errorf("no rows affected when clearing initial invite ID for tenant %v", tenantID)
+	}
+	if rowsAffected > 1 {
+		return fmt.Errorf("multiple rows were affected when clearing initial invite ID for tenant %v", tenantID)
+	}
+	return nil
+}
+
 func (t *TenantManagementRepository) InitialInviteIDForUpdate(tx TenantManagementTx, tenantID uuid.UUID) (string, error) {
 	if tenantID == uuid.Nil {
 		return "", errors.New("tried getting Sent Initial Invite with empty tenantID")
@@ -175,7 +197,10 @@ func (t *TenantManagementRepository) InitialInviteIDForUpdate(tx TenantManagemen
 		slog.Error("Error getting Sent Initial Invite", "error", err)
 		return "", err
 	}
-	return tenant.InitialInvitationID, nil
+	if tenant.InitialInvitationID == nil {
+		return "", nil
+	}
+	return *tenant.InitialInvitationID, nil
 }
 
 func (t *TenantManagementRepository) CheckIfTenantExists(tx TenantManagementTx, tenantID uuid.UUID) (bool, error) {

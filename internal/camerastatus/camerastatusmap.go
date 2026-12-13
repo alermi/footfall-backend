@@ -50,9 +50,9 @@ func (s State) MarshalJSON() ([]byte, error) {
 }
 
 type CameraStatus struct {
-	CameraID    uint
-	State       State
-	LastUpdated time.Time
+	CameraID    uint      `json:"camera_id"`
+	State       State     `json:"state"`
+	LastUpdated time.Time `json:"last_updated"`
 }
 
 type Map struct {
@@ -69,6 +69,21 @@ func NewMap() *Map {
 func (c *Map) Set(cameraID uint, state State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.statusMap[cameraID] = CameraStatus{
+		CameraID:    cameraID,
+		State:       state,
+		LastUpdated: time.Now(),
+	}
+}
+
+// Update changes only an entry that already exists. A fetch can finish after its camera was
+// removed, and its summary must not put the camera back.
+func (c *Map) Update(cameraID uint, state State) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.statusMap[cameraID]; !ok {
+		return
+	}
 	c.statusMap[cameraID] = CameraStatus{
 		CameraID:    cameraID,
 		State:       state,

@@ -13,6 +13,7 @@ import (
 
 var (
 	ErrCameraNotFound         = errors.New("camera not found")
+	ErrCameraAlreadyExists    = errors.New("camera already exists")
 	ErrCameraGroupingNotFound = errors.New("camera grouping not found")
 )
 
@@ -35,21 +36,35 @@ func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, came
 		}
 		return err
 	}
-	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
-		}
+	if err := checkCameraGroupingExists(tx, cameraGroupingID); err != nil {
 		return err
 	}
 	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
 	return tx.Gorm().Create(&cameraCameraGrouping).Error
 }
 
+func checkCameraGroupingExists(tx TenantTx, cameraGroupingID uint) error {
+	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+		}
+		return err
+	}
+	return nil
+}
+
 func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) error {
 	if camera == nil {
 		return errors.New("camera cannot be nil")
 	}
-	return tx.Gorm().Create(camera).Error
+	if err := tx.Gorm().Create(camera).Error; err != nil {
+		// A new camera can only clash on p2p_id, because the database assigns its ID.
+		if isPgErrorCode(err, pgCodeUniqueViolation) {
+			return fmt.Errorf("%w: p2p_id %s: %w", ErrCameraAlreadyExists, camera.P2PID, err)
+		}
+		return err
+	}
+	return nil
 }
 
 type ModifyCameraRepositoryRequest struct {
@@ -197,6 +212,10 @@ func (tr *TenantRepository) FinalizedCameraDailyCrossCountsInRange(tx TenantTx, 
 }
 
 func (tr *TenantRepository) CameraGroupDailyCrossCountsInRange(tx TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error) {
+	if err := checkCameraGroupingExists(tx, groupingID); err != nil {
+		return nil, err
+	}
+
 	cameraIDsInGroup := tx.Gorm().
 		Model(&models.CameraCameraGrouping{}).
 		Select(models.ColCameraCameraGroupingCameraID).

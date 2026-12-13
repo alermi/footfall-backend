@@ -15,7 +15,11 @@ import (
 type userAuthInformationContextKey struct{}
 
 func WithHeaderAuthorization(authService auth.Service) func(http.Handler) http.Handler {
-	return authService.WithHeaderAuthorization()
+	return authService.WithHeaderAuthorization(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Clerk's middleware doesn't say why it calls this. It can also be that Clerk's signing key couldn't be fetched,
+		// so the logged cause doesn't claim that the token is invalid.
+		WriteHTTPError(w, r, unauthorized(errors.New("session token could not be verified")))
+	}))
 }
 
 func WithUserInformation(authService auth.Service) func(http.Handler) http.Handler {
@@ -23,7 +27,11 @@ func WithUserInformation(authService auth.Service) func(http.Handler) http.Handl
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			requestUser, err := authService.BuildUserAuthInformationFromRequestContext(r.Context())
 			if err != nil {
-				WriteHTTPError(w, r, unauthorized(err))
+				// Any other error is the server's failure, so it stays a 500: a 401 would blame a caller whose session is valid.
+				if errors.Is(err, auth.ErrUnauthenticated) {
+					err = unauthorized(err)
+				}
+				WriteHTTPError(w, r, err)
 				return
 			}
 			r = PutUserAuthInformationIntoRequestContext(r, requestUser)

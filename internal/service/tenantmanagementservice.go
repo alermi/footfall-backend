@@ -42,9 +42,15 @@ type tenantManagementRepository interface {
 	ClearClerkOrgID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
 	InitialInviteIDForUpdate(tx storage.TenantManagementTx, tenantID uuid.UUID) (string, error)
 	SetInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID, invitationID string) error
+	ClearInitialInviteID(tx storage.TenantManagementTx, tenantID uuid.UUID) error
 }
 
 var _ tenantManagementRepository = (*storage.TenantManagementRepository)(nil)
+
+var (
+	ErrInitialInviteAlreadyExists = errors.New("initial invite already exists")
+	ErrInitialInviteNotFound      = errors.New("initial invite not found")
+)
 
 type TenantManagementService struct {
 	tenantManagementRepository tenantManagementRepository
@@ -336,7 +342,7 @@ func (t *TenantManagementService) SendInitialTenantInvite(ctx context.Context, t
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
 		if initialInviteID != "" {
-			return errors.New("the initial invite was already sent previously")
+			return ErrInitialInviteAlreadyExists
 		}
 		clerkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -379,10 +385,10 @@ func (t *TenantManagementService) RevokeInitialTenantInvite(ctx context.Context,
 			return fmt.Errorf("failed to get status of initial invite: %w", err)
 		}
 		if initialInviteID == "" {
-			return errors.New("the initial invite does not exist")
+			return ErrInitialInviteNotFound
 		}
-		if err = t.tenantManagementRepository.SetInitialInviteID(tx, tenantID, ""); err != nil {
-			return fmt.Errorf("failed to set initial invite ID: %w", err)
+		if err = t.tenantManagementRepository.ClearInitialInviteID(tx, tenantID); err != nil {
+			return fmt.Errorf("failed to clear initial invite ID: %w", err)
 		}
 		comp.AddRollback(func(ctx context.Context) error {
 			return t.tenantManagementStore.WithTenantManagementTx(ctx, func(newTx storage.TenantManagementTx) error {

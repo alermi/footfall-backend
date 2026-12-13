@@ -75,7 +75,7 @@ RaySharp is the camera vendor. Its SDK is proprietary software and isn't in this
 
 ## API
 
-OpenAPI documentation is a work in progress. Until it's published, the routes are defined in [routes.go](internal/httpserver/routes.go).
+[`api/openapi.yaml`](api/openapi.yaml) documents every route, with its parameters, bodies and errors.
 
 ## Development
 

@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -236,6 +237,23 @@ func listTestCameras(t *testing.T, tenantServer tenantTestServer) ([]cameraJSON,
 	return cameras, body
 }
 
+func listTestCameraPorts(t *testing.T, tenantServer tenantTestServer) map[uint]int {
+	t.Helper()
+	_, body := listTestCameras(t, tenantServer)
+	var cameras []struct {
+		ID   uint `json:"id"`
+		Port int  `json:"port"`
+	}
+	if err := json.Unmarshal(body, &cameras); err != nil {
+		t.Fatalf("Failed to decode the cameras %s: %v", body, err)
+	}
+	ports := make(map[uint]int, len(cameras))
+	for _, camera := range cameras {
+		ports[camera.ID] = camera.Port
+	}
+	return ports
+}
+
 // groupingIDsFor returns nil for no names, so the request leaves camera_grouping_ids out.
 func groupingIDsFor(idsByName map[string]uint, names []string) []uint {
 	var groupingIDs []uint
@@ -379,6 +397,29 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 	}
 }
 
+func TestPostCameraWithDuplicateP2PID(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	wantCameras, _ := listTestCameras(t, tenantServer)
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, "camera-1", nil))
+	if status != http.StatusConflict {
+		t.Fatalf("Expected status %d, got %d: %s", http.StatusConflict, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "camera_already_exists" {
+		t.Errorf("Expected error code %q, got %s", "camera_already_exists", body)
+	}
+	if gotCameras, listBody := listTestCameras(t, tenantServer); !reflect.DeepEqual(sortedByID(gotCameras), sortedByID(wantCameras)) {
+		t.Errorf("Expected the cameras to stay %+v after a rejected request, got %s", wantCameras, listBody)
+	}
+
+	// Removing the camera frees its P2P ID, so it can be added again.
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", cameraID, status, body)
+	}
+	createTestCamera(t, tenantServer, "camera-1", nil)
+}
+
 func TestGetCameras(t *testing.T) {
 	type cameraSetup struct {
 		p2pID     string
@@ -450,6 +491,32 @@ func TestGetCameras(t *testing.T) {
 	}
 }
 
+func TestGetCamerasStatus(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+
+	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCamerasStatus, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCamerasStatus, status, body)
+	}
+	// A map rather than a struct, because decoding into a struct ignores the case of the keys.
+	var statuses map[uint]map[string]any
+	if err := json.Unmarshal(body, &statuses); err != nil {
+		t.Fatalf("Failed to decode the statuses %s: %v", body, err)
+	}
+	cameraStatus := statuses[cameraID]
+	if got := cameraStatus["camera_id"]; got != float64(cameraID) {
+		t.Errorf("Expected camera_id %d, got %s", cameraID, body)
+	}
+	if got := cameraStatus["state"]; got != "unknown" {
+		t.Errorf("Expected a camera without a fetch to have the state %q, got %s", "unknown", body)
+	}
+	lastUpdated, _ := cameraStatus["last_updated"].(string)
+	if _, err := time.Parse(time.RFC3339, lastUpdated); err != nil {
+		t.Errorf("Expected last_updated to be a timestamp, got %s", body)
+	}
+}
+
 func TestPatchCamera(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
@@ -460,24 +527,66 @@ func TestPatchCamera(t *testing.T) {
 		t.Fatalf("Expected status %d from PATCH %s, got %d: %s", http.StatusOK, path, status, body)
 	}
 
-	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCameras, "")
-	if status != http.StatusOK {
-		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameras, status, body)
-	}
-	var cameras []struct {
-		ID   uint `json:"id"`
-		Port int  `json:"port"`
-	}
-	if err := json.Unmarshal(body, &cameras); err != nil {
-		t.Fatalf("Failed to decode the cameras %s: %v", body, err)
-	}
-	gotPorts := map[uint]int{}
-	for _, camera := range cameras {
-		gotPorts[camera.ID] = camera.Port
-	}
 	wantPorts := map[uint]int{cameraID: 9090, otherCameraID: 8080}
-	if !maps.Equal(gotPorts, wantPorts) {
-		t.Errorf("Expected ports by camera ID %v, got response %s", wantPorts, body)
+	if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
+		t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+	}
+}
+
+func TestCameraPortRange(t *testing.T) {
+	tests := []struct {
+		port  int
+		valid bool
+	}{
+		{port: -1},
+		{port: 0},
+		{port: 1, valid: true},
+		{port: 65535, valid: true},
+		{port: 65536},
+	}
+
+	for _, tc := range tests {
+		t.Run(fmt.Sprintf("POST port %d", tc.port), func(t *testing.T) {
+			tenantServer := newTenantTestServer(t)
+			requestBody := fmt.Sprintf(`{"p2p_id": "test-p2p", "port": %d, "p2p_type": "tutk", "oem_type": "default", "protocol": "https", "username": "test-user", "password": "test-password"}`, tc.port)
+			wantStatus := http.StatusBadRequest
+			var wantPorts []int
+			if tc.valid {
+				wantStatus = http.StatusCreated
+				wantPorts = []int{tc.port}
+			}
+
+			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, requestBody)
+			if status != wantStatus {
+				t.Errorf("Expected status %d, got %d: %s", wantStatus, status, body)
+			} else if !tc.valid && codeFromErrorBody(t, body) != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+			if gotPorts := slices.Collect(maps.Values(listTestCameraPorts(t, tenantServer))); !slices.Equal(gotPorts, wantPorts) {
+				t.Errorf("Expected cameras with ports %v, got %v", wantPorts, gotPorts)
+			}
+		})
+
+		t.Run(fmt.Sprintf("PATCH port %d", tc.port), func(t *testing.T) {
+			tenantServer := newTenantTestServer(t)
+			cameraID := createTestCamera(t, tenantServer, "test-p2p", nil)
+			wantStatus := http.StatusBadRequest
+			wantPorts := listTestCameraPorts(t, tenantServer)
+			if tc.valid {
+				wantStatus = http.StatusOK
+				wantPorts = map[uint]int{cameraID: tc.port}
+			}
+
+			status, body := sendRequest(t, tenantServer, http.MethodPatch, fmt.Sprintf("/cameras/%d", cameraID), fmt.Sprintf(`{"record": {"port": %d}}`, tc.port))
+			if status != wantStatus {
+				t.Errorf("Expected status %d, got %d: %s", wantStatus, status, body)
+			} else if !tc.valid && codeFromErrorBody(t, body) != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+			if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
+				t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+			}
+		})
 	}
 }
 
@@ -538,6 +647,34 @@ func TestGetCameraGroupingDailyActivity(t *testing.T) {
 	}
 }
 
+func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
+	// There's no endpoint for deleting a grouping yet.
+	testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{deletedGroupingID})
+
+	tests := []struct {
+		testName   string
+		groupingID uint
+	}{
+		// No grouping has an ID above the only one created, so this one is unknown.
+		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
+		{testName: "soft-deleted grouping", groupingID: deletedGroupingID},
+	}
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			path := fmt.Sprintf("/camera-groupings/%d/daily-activity?start_date=2025-01-01&end_date=2025-01-08", tc.groupingID)
+			status, body := sendRequest(t, tenantServer, http.MethodGet, path, "")
+			if status != http.StatusNotFound {
+				t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusNotFound, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "not_found" {
+				t.Errorf("Expected error code %q, got %s", "not_found", body)
+			}
+		})
+	}
+}
+
 func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	backfillBody := `{"start_date": "2025-01-01", "end_date": "2025-01-08", "detection_type": "Person"}`
@@ -594,33 +731,19 @@ func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 	}
 }
 
-// tenantResponse holds the tenant fields the tests check. A tenant response also carries gorm.Model's
-// fields, and a struct field tagged "id" would also match their "ID" key, because encoding/json
-// matches keys case-insensitively. So decodeTenant reads the fields through a map, whose keys match
-// exactly.
+// tenantResponse holds the tenant fields the tests check.
 type tenantResponse struct {
-	ID uuid.UUID
-	// Decoding null leaves this empty.
-	ClerkOrganizationID string
-	InitialInvitationID string
+	ID                  uuid.UUID `json:"id"`
+	Name                string    `json:"name"`
+	ClerkOrganizationID *string   `json:"clerk_organization_id"`
+	InitialInvitationID *string   `json:"initial_invitation_id"`
 }
 
-func decodeTenant(t *testing.T, raw []byte) tenantResponse {
+func decodeTenant(t *testing.T, body []byte) tenantResponse {
 	t.Helper()
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		t.Fatalf("Failed to decode the tenant %s: %v", raw, err)
-	}
 	var tenant tenantResponse
-	destinations := map[string]any{
-		"id":                    &tenant.ID,
-		"clerk_organization_id": &tenant.ClerkOrganizationID,
-		"initial_invitation_id": &tenant.InitialInvitationID,
-	}
-	for key, destination := range destinations {
-		if err := json.Unmarshal(fields[key], destination); err != nil {
-			t.Fatalf("Failed to decode %q of the tenant %s: %v", key, raw, err)
-		}
+	if err := json.Unmarshal(body, &tenant); err != nil {
+		t.Fatalf("Failed to decode the tenant %s: %v", body, err)
 	}
 	return tenant
 }
@@ -628,7 +751,7 @@ func decodeTenant(t *testing.T, raw []byte) tenantResponse {
 // createTestTenant and listTestTenants need a system admin caller.
 func createTestTenant(t *testing.T, tenantServer tenantTestServer, name string) uuid.UUID {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, fmt.Sprintf(`{"tenant_name": %q}`, name))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, fmt.Sprintf(`{"name": %q}`, name))
 	if status != http.StatusCreated {
 		t.Fatalf("Failed to create tenant %q: status %d: %s", name, status, body)
 	}
@@ -641,16 +764,36 @@ func listTestTenants(t *testing.T, tenantServer tenantTestServer) map[uuid.UUID]
 	if status != http.StatusOK {
 		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteTenants, status, body)
 	}
-	var rawTenants []json.RawMessage
-	if err := json.Unmarshal(body, &rawTenants); err != nil {
+	var listed []tenantResponse
+	if err := json.Unmarshal(body, &listed); err != nil {
 		t.Fatalf("Failed to decode the tenants %s: %v", body, err)
 	}
 	tenants := map[uuid.UUID]tenantResponse{}
-	for _, raw := range rawTenants {
-		tenant := decodeTenant(t, raw)
+	for _, tenant := range listed {
 		tenants[tenant.ID] = tenant
 	}
 	return tenants
+}
+
+func TestPostTenants(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, `{"name": "Acme Retail"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, RouteTenants, status, body)
+	}
+	created := decodeTenant(t, body)
+	if created.ID == uuid.Nil || created.Name != "Acme Retail" || created.ClerkOrganizationID != nil || created.InitialInvitationID != nil {
+		t.Errorf("Expected tenant %q with an id, and null for its organization and invitation, got %s", "Acme Retail", body)
+	}
+	if got := listTestTenants(t, tenantServer)[created.ID]; !reflect.DeepEqual(got, created) {
+		t.Errorf("Expected GET %s to list the tenant as POST returned it, %s, got %+v", RouteTenants, body, got)
+	}
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, RouteTenants, `{}`); status != http.StatusBadRequest {
+		t.Errorf("Expected status %d from POST %s without a name, got %d: %s", http.StatusBadRequest, RouteTenants, status, body)
+	}
 }
 
 func TestGetOrganizationTenant(t *testing.T) {
@@ -693,25 +836,101 @@ func TestInitialInvitation(t *testing.T) {
 	invitedTenantID := createTestTenant(t, tenantServer, "Invited tenant")
 	path := fmt.Sprintf("/tenants/%s/initial-invitation", invitedTenantID)
 
+	// A tenant has at most one initial invitation, so the 201 below also shows that these requests created none.
+	for _, email := range []string{"not-an-address", "Alice <alice@example.com>", "<alice@example.com>"} {
+		t.Run(email, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, http.MethodPost, path, fmt.Sprintf(`{"email": %q}`, email))
+			if status != http.StatusBadRequest {
+				t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusBadRequest, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+		})
+	}
+
 	// sendRequest names tenantServer's own tenant in X-Tenant-ID, so these requests also check that
 	// the route acts on the tenant in the path instead.
 	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
 		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
 	}
 	tenants := listTestTenants(t, tenantServer)
-	if tenants[invitedTenantID].InitialInvitationID == "" {
+	if tenants[invitedTenantID].InitialInvitationID == nil {
 		t.Errorf("Expected tenant %s to have an initial invitation, got none", invitedTenantID)
 	}
-	if got := tenants[tenantServer.tenantID].InitialInvitationID; got != "" {
-		t.Errorf("Expected the tenant in X-Tenant-ID to have no initial invitation, got %q", got)
+	if got := tenants[tenantServer.tenantID].InitialInvitationID; got != nil {
+		t.Errorf("Expected the tenant in X-Tenant-ID to have no initial invitation, got %q", *got)
 	}
 
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
 		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
 	}
-	if got := listTestTenants(t, tenantServer)[invitedTenantID].InitialInvitationID; got != "" {
-		t.Errorf("Expected the initial invitation to be revoked, got %q", got)
+	if got := listTestTenants(t, tenantServer)[invitedTenantID].InitialInvitationID; got != nil {
+		t.Errorf("Expected the initial invitation to be revoked, got %q", *got)
 	}
+}
+
+func TestSecondInitialInvitation(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	// The mock's default returns the same invitation ID every time, which would hide a replaced invitation.
+	tenantServer.authService.SendOrgCreationInviteFunc = func(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+		return "inv_" + uuid.NewString(), nil
+	}
+	tenantID := createTestTenant(t, tenantServer, "Invited tenant")
+	path := fmt.Sprintf("/tenants/%s/initial-invitation", tenantID)
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
+	}
+	wantInvitationID := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "second.user@example.com"}`)
+	if status != http.StatusConflict {
+		t.Fatalf("Expected status %d from a second POST %s, got %d: %s", http.StatusConflict, path, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "initial_invitation_already_exists" {
+		t.Errorf("Expected error code %q, got %s", "initial_invitation_already_exists", body)
+	}
+	if got := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID; !reflect.DeepEqual(got, wantInvitationID) {
+		t.Error("Expected the rejected request to leave the initial invitation unchanged")
+	}
+
+	// Revoking the invitation makes room for another one.
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
+		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "second.user@example.com"}`); status != http.StatusCreated {
+		t.Errorf("Expected status %d from POST %s after revoking, got %d: %s", http.StatusCreated, path, status, body)
+	}
+}
+
+func TestRevokeMissingInitialInvitation(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+	tenantID := createTestTenant(t, tenantServer, "Uninvited tenant")
+	path := fmt.Sprintf("/tenants/%s/initial-invitation", tenantID)
+
+	checkNotFound := func(t *testing.T) {
+		t.Helper()
+		status, body := sendRequest(t, tenantServer, http.MethodDelete, path, "")
+		if status != http.StatusNotFound {
+			t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusNotFound, path, status, body)
+		}
+		if got := codeFromErrorBody(t, body); got != "not_found" {
+			t.Errorf("Expected error code %q, got %s", "not_found", body)
+		}
+	}
+
+	t.Run("never sent", checkNotFound)
+
+	if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
+		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
+	}
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
+		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+	t.Run("already revoked", checkNotFound)
 }
 
 func TestCreateOrganization(t *testing.T) {
@@ -739,22 +958,24 @@ func TestCreateOrganization(t *testing.T) {
 		t.Fatalf("Expected status %d from POST %s, got %d: %s", http.StatusCreated, path, status, body)
 	}
 	var created struct {
-		ClerkOrgID string `json:"clerk_org_id"`
+		ClerkOrganizationID string `json:"clerk_organization_id"`
 	}
 	if err := json.Unmarshal(body, &created); err != nil {
 		t.Fatalf("Failed to decode the created organization %s: %v", body, err)
 	}
-	if created.ClerkOrgID == "" {
+	if created.ClerkOrganizationID == "" {
 		t.Fatalf("Expected the response to name the created organization, got %s", body)
 	}
 
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
 	tenants := listTestTenants(t, tenantServer)
-	if got := tenants[invitedTenantID].ClerkOrganizationID; got != created.ClerkOrgID {
-		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrgID, got)
+	if got := tenants[invitedTenantID].ClerkOrganizationID; got == nil {
+		t.Errorf("Expected tenant %s to belong to organization %s, got none", invitedTenantID, created.ClerkOrganizationID)
+	} else if *got != created.ClerkOrganizationID {
+		t.Errorf("Expected tenant %s to belong to organization %s, got %q", invitedTenantID, created.ClerkOrganizationID, *got)
 	}
-	if got := tenants[otherTenantID].ClerkOrganizationID; got != "" {
-		t.Errorf("Expected the tenant in X-Tenant-ID to have no organization, got %q", got)
+	if got := tenants[otherTenantID].ClerkOrganizationID; got != nil {
+		t.Errorf("Expected the tenant in X-Tenant-ID to have no organization, got %q", *got)
 	}
 }
 

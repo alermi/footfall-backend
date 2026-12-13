@@ -99,6 +99,9 @@ func getCameraGroupingDailyActivityHandler(tenantServiceFactory *service.TenantS
 
 		dailyCrossCounts, err := tenantService.CameraGroupDailyCrossCountsInRange(r.Context(), groupingID, queryStartDate, queryEndDate)
 		if err != nil {
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				return notFound("camera grouping not found", err)
+			}
 			return internalServerError("error fetching daily cross counts", err)
 		}
 
@@ -270,7 +273,8 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 			return internalServerError("could not insert camera grouping", err)
 		}
 
-		// A new grouping has no cameras, and GET /camera-groupings lists that as [] rather than null.
+		// A new grouping has no cameras, and GET /camera-groupings lists that as []. Left nil, cameras
+		// would be missing from the response.
 		cameraGrouping.Cameras = []models.Camera{}
 		if err := encodeJSONResponse(w, cameraGrouping, http.StatusCreated); err != nil {
 			return err
@@ -278,6 +282,13 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
 		return nil
 	}
+}
+
+func validateCameraPort(port int) error {
+	if port < 1 || port > 65535 {
+		return badRequest("port must be between 1 and 65535", nil)
+	}
+	return nil
 }
 
 func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
@@ -307,6 +318,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 
 		if cameraReq.Port == 0 {
 			return badRequest("missing port parameter", nil)
+		}
+		if err := validateCameraPort(cameraReq.Port); err != nil {
+			return err
 		}
 
 		if cameraReq.P2PType == "" {
@@ -355,6 +369,9 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
 				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
+			}
+			if errors.Is(err, storage.ErrCameraAlreadyExists) {
+				return newHTTPError(http.StatusConflict, codeCameraAlreadyExists, "a camera with this p2p_id already exists", err)
 			}
 			return internalServerError("could not create camera", err)
 		}
@@ -444,8 +461,13 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			if cameraPatchReq.Record.Port == nil && cameraPatchReq.Record.DDNSIDServerAddr == nil && cameraPatchReq.Record.P2PType == nil && cameraPatchReq.Record.OEMType == nil && cameraPatchReq.Record.Protocol == nil {
 				return badRequest("modify camera request contains no record fields to update", nil)
 			}
+			if cameraPatchReq.Record.Port != nil {
+				if err := validateCameraPort(*cameraPatchReq.Record.Port); err != nil {
+					return err
+				}
+			}
 		}
-		// TODO: Validate the record's values too: the port range and the allowed p2p_type, oem_type and protocol values.
+		// TODO: Validate the record's other values too: the allowed p2p_type, oem_type and protocol values.
 		modifyRequest := service.ModifyCameraRequest{
 			Credentials: cameraPatchReq.Credentials,
 			Record:      cameraPatchReq.Record,
@@ -477,7 +499,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 
 		// Parse JSON request body
 		type TenantRequest struct {
-			Name string `json:"tenant_name"`
+			Name string `json:"name"`
 		}
 
 		var tenantReq TenantRequest
@@ -486,7 +508,7 @@ func createTenantHandler(tenantManagementService *service.TenantManagementServic
 		}
 
 		if tenantReq.Name == "" {
-			return badRequest("missing tenant_name parameter", nil)
+			return badRequest("missing name parameter", nil)
 		}
 
 		//TODO: Decouple storage and secrets storage
@@ -620,15 +642,18 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 			return err
 		}
 
+		// ParseAddress also accepts forms like "Alice <alice@example.com>", but the API takes only a plain address.
 		parsedEmail, err := mail.ParseAddress(inviteReq.Email)
-		if err != nil {
+		if err != nil || parsedEmail.Address != inviteReq.Email {
 			// The parse error can quote part of the address, which is personal data, so it stays out of the logs.
 			return badRequest("invalid email format", nil)
 		}
 
 		err = tenantManagementService.SendInitialTenantInvite(r.Context(), tenantID, parsedEmail.Address)
 		if err != nil {
-			//TODO: Specify if this failure was due to an existing invite
+			if errors.Is(err, service.ErrInitialInviteAlreadyExists) {
+				return newHTTPError(http.StatusConflict, codeInitialInvitationAlreadyExists, "the tenant already has an initial invitation", err)
+			}
 			return internalServerError("failed to create the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation created successfully", http.StatusCreated)
@@ -644,7 +669,10 @@ func revokeInitialUserInvite(tenantManagementService *service.TenantManagementSe
 
 		err = tenantManagementService.RevokeInitialTenantInvite(r.Context(), tenantID)
 		if err != nil {
-			//TODO: Specify the error cause/type
+			if errors.Is(err, service.ErrInitialInviteNotFound) {
+				return notFound("the tenant has no initial invitation", err)
+			}
+			//TODO: Tell apart an invitation that Clerk refuses to revoke, such as one that was already accepted
 			return internalServerError("failed to revoke the invitation", err)
 		}
 		return writeHTTPResponseMessage(w, "Invitation revoked successfully", http.StatusOK)
@@ -667,8 +695,8 @@ func createTenantOrgHandler(tenantManagementService *service.TenantManagementSer
 			return internalServerError("failed to create the organization", err)
 		}
 		resp := map[string]string{
-			"message":      "Organization created successfully",
-			"clerk_org_id": clerkOrgID,
+			"message":               "Organization created successfully",
+			"clerk_organization_id": clerkOrgID,
 		}
 		return encodeJSONResponse(w, resp, http.StatusCreated)
 	}

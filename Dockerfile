@@ -7,7 +7,7 @@ ARG CAMERA_SDK=rssdk
 # The RaySharp SDK is proprietary, so its libraries and headers come from a private image instead of the repo
 FROM ghcr.io/alermi/rssdk:1 AS rssdk
 
-FROM golang:1.25.14-bookworm AS base-common
+FROM golang:1.27.5-bookworm AS base-common
 
 RUN apt-get update && \
     apt-get install -y build-essential make gcc wget git g++ swig libcurl4-openssl-dev jq && \
@@ -45,8 +45,7 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY .air.toml .air.toml
-#TODO: Change this to latest after we upgrade the go version to latest
-RUN go install github.com/air-verse/air@v1.62.0
+RUN go install github.com/air-verse/air@v1.67.6
 
 # Build db clear tool for dev target only
 COPY internal/ internal/
@@ -109,7 +108,7 @@ RUN sed -i 's/\r$//' scripts/*.sh && chmod +x scripts/*.sh
 # Debug tools (Delve)
 # ----------------------------
 FROM base AS debug-tools
-RUN go install github.com/go-delve/delve/cmd/dlv@v1.26.0
+RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2
 
 # ----------------------------
 # Debug target (adds Delve)

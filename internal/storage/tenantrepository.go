@@ -118,6 +118,21 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 	return nil
 }
 
+// DeleteCameraGrouping leaves the grouping's links to its cameras in place, because every read
+// already hides links to a deleted grouping.
+func (tr *TenantRepository) DeleteCameraGrouping(tx TenantTx, cameraGroupingID uint) error {
+	// The ID goes in a Where rather than in the model, because GORM ignores a zero ID there and
+	// refuses to delete without a condition. Here a zero ID is just one that no grouping has.
+	query := tx.Gorm().Where("id = ?", cameraGroupingID).Delete(&models.CameraGrouping{})
+	if query.Error != nil {
+		return query.Error
+	}
+	if query.RowsAffected == 0 {
+		return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+	}
+	return nil
+}
+
 func (tr *TenantRepository) CameraByID(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Where("id = ?", cameraID).First(&camera).Error; err != nil {

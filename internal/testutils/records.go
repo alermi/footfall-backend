@@ -66,6 +66,13 @@ func LinkCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupin
 	})
 }
 
+func InsertDailyCrossCounts(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, counts []models.CameraDailyCrossCount) {
+	t.Helper()
+	runTenantTx(t, store, tenantID, "insert the test counts", func(tx storage.TenantTx) error {
+		return tx.Gorm().Create(&counts).Error
+	})
+}
+
 // SoftDeleteCameras and SoftDeleteGroupings fail the test when a row is missing, so a soft-deleted
 // case can't quietly turn into an unknown-ID case.
 func SoftDeleteCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, cameraIDs []uint) {

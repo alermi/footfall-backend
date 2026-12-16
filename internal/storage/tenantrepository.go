@@ -26,6 +26,17 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 	return tx.Gorm().Create(cameraGrouping).Error
 }
 
+func (tr *TenantRepository) RenameCameraGrouping(tx TenantTx, cameraGroupingID uint, name string) error {
+	result := tx.Gorm().Model(&models.CameraGrouping{}).Where("id = ?", cameraGroupingID).Update(models.ColCameraGroupingName, name)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+	}
+	return nil
+}
+
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
 	// The join table's foreign keys accept soft-deleted rows, so both sides are checked through
 	// GORM's soft-delete scope first. There's no row lock: a soft delete racing these checks can

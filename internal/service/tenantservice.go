@@ -89,6 +89,7 @@ type tenantRepository interface {
 	CamerasIncludingGroupings(tx storage.TenantTx) ([]models.Camera, error)
 	CameraGroupDailyCrossCountsInRange(tx storage.TenantTx, groupingID uint, startDate civil.Date, endDate civil.Date) ([]models.CameraDailyCrossCount, error)
 	InsertCameraGrouping(tx storage.TenantTx, cameraGrouping *models.CameraGrouping) error
+	RenameCameraGrouping(tx storage.TenantTx, cameraGroupingID uint, name string) error
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
 	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
@@ -192,6 +193,12 @@ func (ts *TenantService) CreateCameraGrouping(ctx context.Context, name string) 
 		return nil, err
 	}
 	return cameraGrouping, nil
+}
+
+func (ts *TenantService) RenameCameraGrouping(ctx context.Context, cameraGroupingID uint, name string) error {
+	return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		return ts.tenantRepository.RenameCameraGrouping(tx, cameraGroupingID, name)
+	})
 }
 
 func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) (*models.Camera, error) {

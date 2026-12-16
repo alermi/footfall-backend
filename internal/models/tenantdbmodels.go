@@ -59,6 +59,7 @@ func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
 }
 
 const (
+	ColCameraGroupingName                   = "name"
 	ColCameraCameraGroupingCameraID         = "camera_id"
 	ColCameraCameraGroupingCameraGroupingID = "camera_grouping_id"
 	ColCameraDailyCrossCountCameraID        = "camera_id"

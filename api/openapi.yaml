@@ -447,7 +447,10 @@ paths:
         "404":
           $ref: "#/components/responses/TenantNotFound"
         "409":
-          description: "Code `initial_invitation_already_exists`: the tenant already has an initial invitation."
+          description: |
+            - `initial_invitation_already_exists`: the tenant already has an initial invitation.
+            - `email_already_registered`: the address already has an account.
+            - `email_already_invited`: the address already has a pending invitation.
           content:
             application/json:
               schema:
@@ -668,6 +671,8 @@ components:
             - camera_connection_failed
             - camera_fetch_failed
             - camera_grouping_not_found
+            - email_already_invited
+            - email_already_registered
             - initial_invitation_already_exists
         message:
           type: string

@@ -10,6 +10,7 @@ import (
 
 	"cloud.google.com/go/civil"
 
+	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/camerastatus"
 	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/service"
@@ -653,6 +654,12 @@ func sendInitialUserInvite(tenantManagementService *service.TenantManagementServ
 		if err != nil {
 			if errors.Is(err, service.ErrInitialInviteAlreadyExists) {
 				return newHTTPError(http.StatusConflict, codeInitialInvitationAlreadyExists, "the tenant already has an initial invitation", err)
+			}
+			if errors.Is(err, auth.ErrEmailAlreadyRegistered) {
+				return newHTTPError(http.StatusConflict, codeEmailAlreadyRegistered, "the email address already has an account", err)
+			}
+			if errors.Is(err, auth.ErrEmailAlreadyInvited) {
+				return newHTTPError(http.StatusConflict, codeEmailAlreadyInvited, "the email address already has a pending invitation", err)
 			}
 			return internalServerError("failed to create the invitation", err)
 		}

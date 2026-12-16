@@ -254,6 +254,19 @@ func listTestCameraPorts(t *testing.T, tenantServer tenantTestServer) map[uint]i
 	return ports
 }
 
+func listTestCameraGroupingIDs(t *testing.T, tenantServer tenantTestServer) map[uint][]uint {
+	t.Helper()
+	cameras, _ := listTestCameras(t, tenantServer)
+	groupingIDs := make(map[uint][]uint, len(cameras))
+	for _, camera := range sortedByID(cameras) {
+		groupingIDs[camera.ID] = make([]uint, 0, len(camera.CameraGroupings))
+		for _, grouping := range camera.CameraGroupings {
+			groupingIDs[camera.ID] = append(groupingIDs[camera.ID], grouping.ID)
+		}
+	}
+	return groupingIDs
+}
+
 // groupingIDsFor returns nil for no names, so the request leaves camera_grouping_ids out.
 func groupingIDsFor(idsByName map[string]uint, names []string) []uint {
 	var groupingIDs []uint
@@ -533,6 +546,66 @@ func TestPatchCamera(t *testing.T) {
 	}
 }
 
+func TestPatchCameraWithGroupings(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	building1 := createTestGrouping(t, tenantServer, "Building 1")
+	building2 := createTestGrouping(t, tenantServer, "Building 2")
+	building3 := createTestGrouping(t, tenantServer, "Building 3")
+	demolished := createTestGrouping(t, tenantServer, "Demolished")
+	testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{demolished})
+	// No grouping has an ID above the last one created, so this one is unknown.
+	unknown := demolished + 1
+
+	// Every case changes a new camera that starts on port 8080 in these groupings.
+	startGroupingIDs := []uint{building1, building2}
+	createTestCamera(t, tenantServer, "other-camera", startGroupingIDs)
+
+	tests := []struct {
+		testName        string
+		body            string
+		wantStatus      int
+		wantCode        string
+		wantGroupingIDs []uint
+		wantPort        int
+	}{
+		{testName: "different groupings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d]}`, building2, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building2, building3}, wantPort: 8080},
+		{testName: "repeated grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d]}`, building3, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building3}, wantPort: 8080},
+		{testName: "empty list", body: `{"camera_grouping_ids": []}`, wantStatus: http.StatusOK, wantPort: 8080},
+		{testName: "groupings and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d], "record": {"port": 9090}}`, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building3}, wantPort: 9090},
+		{testName: "settings without camera_grouping_ids", body: `{"record": {"port": 9090}}`, wantStatus: http.StatusOK, wantGroupingIDs: startGroupingIDs, wantPort: 9090},
+		{testName: "settings with null camera_grouping_ids", body: `{"camera_grouping_ids": null, "record": {"port": 9090}}`, wantStatus: http.StatusOK, wantGroupingIDs: startGroupingIDs, wantPort: 9090},
+		{testName: "unknown grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d]}`, unknown), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "unknown grouping with a valid one and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d], "record": {"port": 9090}}`, building3, unknown), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "deleted grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d]}`, demolished), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "deleted grouping with a valid one and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d], "record": {"port": 9090}}`, building3, demolished), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+	}
+
+	for i, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			cameraID := createTestCamera(t, tenantServer, fmt.Sprintf("camera-%d", i), startGroupingIDs)
+			// The tenant's other cameras have to stay as they were.
+			wantGroupingIDs := listTestCameraGroupingIDs(t, tenantServer)
+			wantGroupingIDs[cameraID] = tc.wantGroupingIDs
+			wantPorts := listTestCameraPorts(t, tenantServer)
+			wantPorts[cameraID] = tc.wantPort
+
+			status, body := sendRequest(t, tenantServer, http.MethodPatch, fmt.Sprintf("/cameras/%d", cameraID), tc.body)
+			if status != tc.wantStatus {
+				t.Errorf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
+			} else if tc.wantCode != "" && codeFromErrorBody(t, body) != tc.wantCode {
+				t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
+			}
+
+			if gotGroupingIDs := listTestCameraGroupingIDs(t, tenantServer); !maps.EqualFunc(gotGroupingIDs, wantGroupingIDs, slices.Equal) {
+				t.Errorf("Expected grouping IDs by camera ID %v, got %v", wantGroupingIDs, gotGroupingIDs)
+			}
+			if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
+				t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+			}
+		})
+	}
+}
+
 func TestCameraPortRange(t *testing.T) {
 	tests := []struct {
 		port  int
@@ -719,6 +792,7 @@ func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 		}{
 			{method: http.MethodDelete, path: fmt.Sprintf("/cameras/%d", id)},
 			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"record": {"port": 9090}}`},
+			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"camera_grouping_ids": []}`},
 			{method: http.MethodPost, path: fmt.Sprintf("/cameras/%d/activity-backfills", id), body: backfillBody},
 		}
 		for _, req := range requests {

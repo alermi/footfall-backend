@@ -44,7 +44,7 @@ func newTestTenantService(t *testing.T) *TenantService {
 	}
 
 	// Mirrors Bootstrap's wiring. Only Infisical is swapped out, for in-memory secrets,
-	// because these tests never read a secret.
+	// because these tests don't cover how secrets are stored.
 	tenantRepository := &storage.TenantRepository{}
 	tenantSecretsFactory := mockTenantSecretsFactory{}
 	cameraActivityServiceFactory := NewCameraActivityServiceFactory(testStore.tenantStore, tenantRepository, tenantSecretsFactory)
@@ -398,6 +398,88 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 			}
 			if got := cameraGroupingIDs(cameras[0]); !slices.Equal(got, tc.wantGroupingIDs) {
 				t.Errorf("Expected the listed camera to be in groupings %v, got %v", tc.wantGroupingIDs, got)
+			}
+		})
+	}
+}
+
+var errCredentialsUpdate = errors.New("credentials update failed")
+
+// failingCredentialsUpdate stands in for Infisical being down when a camera's credentials change.
+type failingCredentialsUpdate struct {
+	storage.TenantSecrets
+}
+
+func (failingCredentialsUpdate) UpdateCameraCredentials(p2pID string, credentials models.CameraCredentials) error {
+	return errCredentialsUpdate
+}
+
+func TestFailedModifyCameraChangesNothing(t *testing.T) {
+	tests := []struct {
+		testName               string
+		groupingIDs            []uint
+		credentialsUpdateFails bool
+		wantErr                error
+	}{
+		{testName: "unknown grouping", groupingIDs: []uint{2, 99}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "soft-deleted grouping", groupingIDs: []uint{2, 4}, wantErr: storage.ErrCameraGroupingNotFound},
+		{testName: "failed credentials update", groupingIDs: []uint{2, 3}, credentialsUpdateFails: true, wantErr: errCredentialsUpdate},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			ctx := t.Context()
+			tenantService := newTestTenantService(t)
+			store, tenantID := tenantService.tenantStore, tenantService.tenantID
+			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3", 4: "Building 4"})
+
+			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
+			config := models.CameraConnectionConfig{P2PID: "test-p2p", Port: 8080, DDNSIDServerAddr: "ddns.example.com", P2PType: "tutk", OEMType: "default", Protocol: "https"}
+			camera, err := tenantService.CreateCamera(ctx, credentials, config, []uint{1, 2, 4})
+			if err != nil {
+				t.Fatalf("Failed to create the camera: %v", err)
+			}
+			// The camera keeps its link to grouping 4, which undoing a change can't add again.
+			testutils.SoftDeleteGroupings(t, store, tenantID, []uint{4})
+			if tc.credentialsUpdateFails {
+				tenantService.tenantSecrets = failingCredentialsUpdate{tenantService.tenantSecrets}
+			}
+
+			port, ddnsIDServerAddr, p2pType, oemType, protocol := 9090, "", "new-p2p-type", "new-oem-type", "http"
+			err = tenantService.ModifyCamera(ctx, camera.ID, ModifyCameraRequest{
+				Record: &storage.ModifyCameraRepositoryRequest{
+					Port:             &port,
+					DDNSIDServerAddr: &ddnsIDServerAddr,
+					P2PType:          &p2pType,
+					OEMType:          &oemType,
+					Protocol:         &protocol,
+				},
+				Credentials: &models.CameraCredentials{Username: "new-user", Password: "new-password"},
+				GroupingIDs: &tc.groupingIDs,
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
+			}
+
+			cameras, err := tenantService.CamerasIncludingGroupings(ctx)
+			if err != nil {
+				t.Fatalf("Failed to get the cameras: %v", err)
+			}
+			if len(cameras) != 1 {
+				t.Fatalf("Expected 1 camera, got %d", len(cameras))
+			}
+			if got := cameras[0].CameraConnectionConfig; got != config {
+				t.Errorf("Expected the settings to stay %+v, got %+v", config, got)
+			}
+			if got, want := cameraGroupingIDs(cameras[0]), []uint{1, 2}; !slices.Equal(got, want) {
+				t.Errorf("Expected the camera to stay in groupings %v, got %v", want, got)
+			}
+			gotCredentials, err := tenantService.tenantSecrets.CameraCredentials(config.P2PID)
+			if err != nil {
+				t.Fatalf("Failed to get the credentials: %v", err)
+			}
+			if gotCredentials != credentials {
+				t.Errorf("Expected the credentials to stay %+v, got %+v", credentials, gotCredentials)
 			}
 		})
 	}

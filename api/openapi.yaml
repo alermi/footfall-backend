@@ -99,13 +99,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Camera"
         "400":
-          description: |
-            - `bad_request`: a header, a parameter or the body is missing or invalid.
-            - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/BadRequestOrGroupingNotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -155,10 +149,10 @@ paths:
     patch:
       tags: [Cameras]
       operationId: updateCamera
-      summary: Change a camera's settings, credentials or both
+      summary: Change a camera's settings, credentials or groupings
       description: |
-        Fields left out keep their values. The API doesn't connect to the camera to check the new
-        values.
+        Fields left out keep their values. The API doesn't connect to the camera to check new settings
+        or credentials.
       requestBody:
         required: true
         content:
@@ -173,7 +167,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Message"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/BadRequestOrGroupingNotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -287,7 +281,9 @@ paths:
       tags: [Camera groupings]
       operationId: createCameraGrouping
       summary: Add a camera grouping
-      description: A new grouping has no cameras. Cameras join groupings through `POST /cameras`.
+      description: |
+        A new grouping has no cameras. Cameras join groupings through `POST /cameras` and
+        `PATCH /cameras/{camera_id}`.
       requestBody:
         required: true
         content:
@@ -603,6 +599,14 @@ components:
   responses:
     BadRequest:
       description: "Code `bad_request`: a header, a parameter or the body is missing or invalid."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequestOrGroupingNotFound:
+      description: |
+        - `bad_request`: a header, a parameter or the body is missing or invalid.
+        - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
       content:
         application/json:
           schema:
@@ -956,15 +960,24 @@ components:
 
     UpdateCameraRequest:
       type: object
-      description: Send `record`, `credentials` or both.
+      description: Send at least one field.
       anyOf:
         - required: [record]
         - required: [credentials]
+        - required: [camera_grouping_ids]
       properties:
         record:
           $ref: "#/components/schemas/CameraSettingsUpdate"
         credentials:
           $ref: "#/components/schemas/CameraCredentials"
+        camera_grouping_ids:
+          type: array
+          description: |
+            Every grouping the camera should be in. The list replaces the camera's current groupings,
+            so an empty one takes it out of all of them.
+          items:
+            type: integer
+            minimum: 1
 
     CameraSettingsUpdate:
       type: object

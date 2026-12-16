@@ -435,8 +435,9 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 		}
 
 		type CameraPatchRequest struct {
-			Record      *storage.ModifyCameraRepositoryRequest `json:"record"`
-			Credentials *models.CameraCredentials              `json:"credentials"`
+			Record            *storage.ModifyCameraRepositoryRequest `json:"record"`
+			Credentials       *models.CameraCredentials              `json:"credentials"`
+			CameraGroupingIDs *[]uint                                `json:"camera_grouping_ids"`
 		}
 
 		var cameraPatchReq CameraPatchRequest
@@ -444,8 +445,8 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			return err
 		}
 
-		if cameraPatchReq.Credentials == nil && cameraPatchReq.Record == nil {
-			return badRequest("modify camera request contains no credentials or record", nil)
+		if cameraPatchReq.Credentials == nil && cameraPatchReq.Record == nil && cameraPatchReq.CameraGroupingIDs == nil {
+			return badRequest("modify camera request contains no credentials, record or camera_grouping_ids", nil)
 		}
 
 		if cameraPatchReq.Credentials != nil {
@@ -471,10 +472,14 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 		modifyRequest := service.ModifyCameraRequest{
 			Credentials: cameraPatchReq.Credentials,
 			Record:      cameraPatchReq.Record,
+			GroupingIDs: cameraPatchReq.CameraGroupingIDs,
 		}
 		if err = tenantService.ModifyCamera(r.Context(), cameraID, modifyRequest); err != nil {
 			if errors.Is(err, storage.ErrCameraNotFound) {
 				return notFound("camera not found", err)
+			}
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
 			}
 			return internalServerError("unable to update", fmt.Errorf("camera %d: %w", cameraID, err))
 		}

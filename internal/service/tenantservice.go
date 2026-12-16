@@ -95,6 +95,7 @@ type tenantRepository interface {
 	CameraByID(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	CameraByIDIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
+	RemoveCameraFromAllGroupings(tx storage.TenantTx, cameraID uint) error
 }
 
 type cameraActivityService interface {
@@ -205,21 +206,13 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 		CameraConnectionConfig: config,
 	}
 
-	// A repeated ID would violate the join table's primary key, and asking for the same grouping
-	// twice still means one membership.
-	groupingIDs = slices.Clone(groupingIDs)
-	slices.Sort(groupingIDs)
-	groupingIDs = slices.Compact(groupingIDs)
-
 	var createdCamera *models.Camera
 	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
 			return fmt.Errorf(`could not insert camera: %w`, err)
 		}
-		for _, groupingID := range groupingIDs {
-			if err := ts.tenantRepository.AddCameraToGrouping(tx, camera.ID, groupingID); err != nil {
-				return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
-			}
+		if err := ts.addCameraToGroupings(tx, camera.ID, groupingIDs); err != nil {
+			return err
 		}
 		// Read back because inserting the links doesn't load the groupings, and callers get the
 		// camera the way CamerasIncludingGroupings lists it.
@@ -262,9 +255,31 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	return createdCamera, nil
 }
 
+func (ts *TenantService) addCameraToGroupings(tx storage.TenantTx, cameraID uint, groupingIDs []uint) error {
+	// A repeated ID would violate the join table's primary key, and asking for the same grouping
+	// twice still means one membership.
+	groupingIDs = slices.Clone(groupingIDs)
+	slices.Sort(groupingIDs)
+	for _, groupingID := range slices.Compact(groupingIDs) {
+		if err := ts.tenantRepository.AddCameraToGrouping(tx, cameraID, groupingID); err != nil {
+			return fmt.Errorf(`could not create camera to camera grouping connection: %w`, err)
+		}
+	}
+	return nil
+}
+
+func (ts *TenantService) replaceCameraGroupings(tx storage.TenantTx, cameraID uint, groupingIDs []uint) error {
+	if err := ts.tenantRepository.RemoveCameraFromAllGroupings(tx, cameraID); err != nil {
+		return fmt.Errorf("could not remove camera from its groupings: %w", err)
+	}
+	return ts.addCameraToGroupings(tx, cameraID, groupingIDs)
+}
+
 type ModifyCameraRequest struct {
 	Record      *storage.ModifyCameraRepositoryRequest
 	Credentials *models.CameraCredentials
+	// A pointer, because an empty list is a change too: it takes the camera out of every grouping.
+	GroupingIDs *[]uint
 }
 
 // TODO: Currently this can overwrite valid changes on rollback as a race condition. Fix this in the future.
@@ -276,27 +291,51 @@ func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modify
 		}
 	}()
 
-	originalCamera, err := ts.CameraByID(ctx, cameraID)
-	if err != nil {
+	var originalCamera *models.Camera
+	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		var err error
+		originalCamera, err = ts.tenantRepository.CameraByIDIncludingGroupings(tx, cameraID)
+		return err
+	}); err != nil {
 		return fmt.Errorf("error getting camera while modifying: %w", err)
 	}
+	originalGroupingIDs := make([]uint, 0, len(originalCamera.CameraGroupings))
+	for _, grouping := range originalCamera.CameraGroupings {
+		originalGroupingIDs = append(originalGroupingIDs, grouping.ID)
+	}
 
-	if modifyCameraReq.Record != nil {
+	if modifyCameraReq.Record != nil || modifyCameraReq.GroupingIDs != nil {
 		if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
-			return ts.tenantRepository.ModifyCamera(tx, cameraID, *modifyCameraReq.Record)
+			if modifyCameraReq.Record != nil {
+				if err := ts.tenantRepository.ModifyCamera(tx, cameraID, *modifyCameraReq.Record); err != nil {
+					return err
+				}
+			}
+			if modifyCameraReq.GroupingIDs != nil {
+				return ts.replaceCameraGroupings(tx, cameraID, *modifyCameraReq.GroupingIDs)
+			}
+			return nil
 		}); err != nil {
 			return fmt.Errorf("error while modifying camera record: %w", err)
 		}
 
 		comp.AddRollback(func(rollbackCtx context.Context) error {
 			return ts.tenantStore.WithTenantTx(rollbackCtx, ts.tenantID, func(tx storage.TenantTx) error {
-				return ts.tenantRepository.ModifyCamera(tx, cameraID, storage.ModifyCameraRepositoryRequest{
-					Port:             &originalCamera.Port,
-					DDNSIDServerAddr: &originalCamera.DDNSIDServerAddr,
-					P2PType:          &originalCamera.P2PType,
-					OEMType:          &originalCamera.OEMType,
-					Protocol:         &originalCamera.Protocol,
-				})
+				if modifyCameraReq.Record != nil {
+					if err := ts.tenantRepository.ModifyCamera(tx, cameraID, storage.ModifyCameraRepositoryRequest{
+						Port:             &originalCamera.Port,
+						DDNSIDServerAddr: &originalCamera.DDNSIDServerAddr,
+						P2PType:          &originalCamera.P2PType,
+						OEMType:          &originalCamera.OEMType,
+						Protocol:         &originalCamera.Protocol,
+					}); err != nil {
+						return err
+					}
+				}
+				if modifyCameraReq.GroupingIDs != nil {
+					return ts.replaceCameraGroupings(tx, cameraID, originalGroupingIDs)
+				}
+				return nil
 			})
 		})
 	}

@@ -43,6 +43,10 @@ func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, came
 	return tx.Gorm().Create(&cameraCameraGrouping).Error
 }
 
+func (tr *TenantRepository) RemoveCameraFromAllGroupings(tx TenantTx, cameraID uint) error {
+	return tx.Gorm().Where(models.ColCameraCameraGroupingCameraID+" = ?", cameraID).Delete(&models.CameraCameraGrouping{}).Error
+}
+
 func checkCameraGroupingExists(tx TenantTx, cameraGroupingID uint) error {
 	if err := tx.Gorm().Where("id = ?", cameraGroupingID).First(&models.CameraGrouping{}).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

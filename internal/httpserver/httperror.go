@@ -26,6 +26,8 @@ const (
 	codeCameraFetchFailed      errorCode = "camera_fetch_failed"
 
 	codeInitialInvitationAlreadyExists errorCode = "initial_invitation_already_exists"
+	codeEmailAlreadyRegistered         errorCode = "email_already_registered"
+	codeEmailAlreadyInvited            errorCode = "email_already_invited"
 )
 
 type httpError struct {

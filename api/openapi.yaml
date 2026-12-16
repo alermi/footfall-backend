@@ -314,6 +314,40 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /camera-groupings/{camera_grouping_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+      - $ref: "#/components/parameters/CameraGroupingID"
+    patch:
+      tags: [Camera groupings]
+      operationId: updateCameraGrouping
+      summary: Rename a camera grouping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCameraGroupingRequest"
+      responses:
+        "200":
+          description: The grouping was renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/TenantOrCameraGroupingNotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /camera-groupings/{camera_grouping_id}/daily-activity:
     parameters:
       - $ref: "#/components/parameters/TenantID"
@@ -353,11 +387,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          description: "Code `not_found`: the tenant or the camera grouping doesn't exist."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/TenantOrCameraGroupingNotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -633,6 +663,12 @@ components:
             $ref: "#/components/schemas/Error"
     TenantOrCameraNotFound:
       description: "Code `not_found`: the tenant or the camera doesn't exist."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TenantOrCameraGroupingNotFound:
+      description: "Code `not_found`: the tenant or the camera grouping doesn't exist."
       content:
         application/json:
           schema:
@@ -1018,6 +1054,14 @@ components:
           $ref: "#/components/schemas/DetectionType"
 
     CreateCameraGroupingRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    UpdateCameraGroupingRequest:
       type: object
       required: [name]
       properties:

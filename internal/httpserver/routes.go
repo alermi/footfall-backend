@@ -33,7 +33,8 @@ const (
 	RouteCamerasStatus               = "/cameras/status"
 	RouteCameraActivityBackfills     = RouteCamera + "/activity-backfills"
 	RouteCameraGroupings             = "/camera-groupings"
-	RouteCameraGroupingDailyActivity = "/camera-groupings/{" + PathParamCameraGroupingID + "}/daily-activity"
+	RouteCameraGrouping              = "/camera-groupings/{" + PathParamCameraGroupingID + "}"
+	RouteCameraGroupingDailyActivity = RouteCameraGrouping + "/daily-activity"
 	RouteTenants                     = "/tenants"
 	RouteTenantInitialInvitation     = "/tenants/{" + PathParamTenantID + "}/initial-invitation"
 	RouteTenantOrganization          = "/tenants/{" + PathParamTenantID + "}/organization"
@@ -55,6 +56,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	mux.Handle(http.MethodGet+" "+RouteCamerasStatus, tenantIDMiddleware(getCamerasStatusHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodGet+" "+RouteCameraGroupings, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+RouteCameraGroupings, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodDelete+" "+RouteCameraGrouping, tenantIDMiddleware(deleteCameraGroupingHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+RouteCameraActivityBackfills, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
@@ -419,6 +421,28 @@ func deleteCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 			return internalServerError("failed to remove camera", err)
 		}
 		return writeHTTPResponseMessage(w, "Camera removed successfully", http.StatusOK)
+	}
+}
+
+func deleteCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		groupingID, err := parseIDPathValue(r, PathParamCameraGroupingID)
+		if err != nil {
+			return err
+		}
+
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
+		if err != nil {
+			return err
+		}
+
+		if err := tenantService.RemoveCameraGrouping(r.Context(), groupingID); err != nil {
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				return notFound("camera grouping not found", err)
+			}
+			return internalServerError("failed to remove camera grouping", err)
+		}
+		return writeHTTPResponseMessage(w, "Camera grouping removed successfully", http.StatusOK)
 	}
 }
 

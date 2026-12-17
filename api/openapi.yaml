@@ -75,7 +75,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -111,7 +111,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "409":
           description: "Code `camera_already_exists`: another of the tenant's cameras has this `p2p_id`."
           content:
@@ -144,7 +144,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -179,7 +179,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "500":
@@ -202,7 +202,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -242,7 +242,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "500":
@@ -280,7 +280,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -308,9 +308,36 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /camera-groupings/{camera_grouping_id}:
+    parameters:
+      - $ref: "#/components/parameters/TenantID"
+      - $ref: "#/components/parameters/CameraGroupingID"
+    delete:
+      tags: [Camera groupings]
+      operationId: deleteCameraGrouping
+      summary: Remove a camera grouping
+      description: The grouping's cameras and their counts are kept.
+      responses:
+        "200":
+          description: The grouping was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -353,11 +380,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          description: "Code `not_found`: the tenant or the camera grouping doesn't exist."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -445,7 +468,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotSystemAdmin"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "409":
           description: "Code `initial_invitation_already_exists`: the tenant already has an initial invitation."
           content:
@@ -515,7 +538,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -625,14 +648,8 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-    TenantNotFound:
-      description: "Code `not_found`: the tenant doesn't exist."
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    TenantOrCameraNotFound:
-      description: "Code `not_found`: the tenant or the camera doesn't exist."
+    NotFound:
+      description: "Code `not_found`: the tenant or the resource in the path doesn't exist."
       content:
         application/json:
           schema:

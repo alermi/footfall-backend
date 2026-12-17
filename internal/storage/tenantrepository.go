@@ -28,9 +28,9 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
 	// Both sides are checked first, because the join table's foreign keys accept a soft-deleted
-	// camera and turn a missing grouping into a generic database error. There's no row lock: a
-	// camera deleted during these checks can still get a link, which every read already hides, and
-	// a grouping deleted during them makes the insert fail.
+	// camera and turn a missing grouping into a generic database error. Callers create or lock the
+	// camera in the same transaction, so only the grouping can be deleted during these checks, and
+	// then the insert fails.
 	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
@@ -145,6 +145,17 @@ func (tr *TenantRepository) DeleteCameraGrouping(tx TenantTx, cameraGroupingID u
 func (tr *TenantRepository) CameraByID(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Where("id = ?", cameraID).First(&camera).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+		}
+		return nil, err
+	}
+	return &camera, nil
+}
+
+func (tr *TenantRepository) CameraByIDForUpdate(tx TenantTx, cameraID uint) (*models.Camera, error) {
+	var camera models.Camera
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}

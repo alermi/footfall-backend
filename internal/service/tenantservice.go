@@ -94,6 +94,7 @@ type tenantRepository interface {
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
 	DeleteCameraGrouping(tx storage.TenantTx, cameraGroupingID uint) error
 	CameraByID(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
+	CameraByIDForUpdate(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	CameraByIDIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
 	RemoveCameraFromAllGroupings(tx storage.TenantTx, cameraID uint) error
@@ -270,6 +271,11 @@ func (ts *TenantService) addCameraToGroupings(tx storage.TenantTx, cameraID uint
 }
 
 func (ts *TenantService) replaceCameraGroupings(tx storage.TenantTx, cameraID uint, groupingIDs []uint) error {
+	// Requests that regroup the same camera have to take turns. Otherwise, one's delete can miss the
+	// links another is adding, and the camera ends up in the groupings of both.
+	if _, err := ts.tenantRepository.CameraByIDForUpdate(tx, cameraID); err != nil {
+		return fmt.Errorf("could not lock camera: %w", err)
+	}
 	if err := ts.tenantRepository.RemoveCameraFromAllGroupings(tx, cameraID); err != nil {
 		return fmt.Errorf("could not remove camera from its groupings: %w", err)
 	}

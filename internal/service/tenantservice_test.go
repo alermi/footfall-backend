@@ -6,6 +6,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -476,6 +477,35 @@ func TestFailedModifyCameraChangesNothing(t *testing.T) {
 				t.Errorf("Expected the credentials to stay %+v, got %+v", credentials, gotCredentials)
 			}
 		})
+	}
+}
+
+func TestConcurrentGroupingChangesDontMix(t *testing.T) {
+	ctx := t.Context()
+	tenantService := newTestTenantService(t)
+	store, tenantID := tenantService.tenantStore, tenantService.tenantID
+	testutils.InsertCameras(t, store, tenantID, []uint{1})
+	testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
+
+	// Each request moves the camera to a single grouping. Several want the same one, because those
+	// can clash too.
+	var wg sync.WaitGroup
+	for i := range uint(12) {
+		groupingIDs := []uint{i%3 + 1}
+		wg.Go(func() {
+			if err := tenantService.ModifyCamera(ctx, 1, ModifyCameraRequest{GroupingIDs: &groupingIDs}); err != nil {
+				t.Errorf("Failed to change the groupings to %v: %v", groupingIDs, err)
+			}
+		})
+	}
+	wg.Wait()
+
+	cameras, err := tenantService.CamerasIncludingGroupings(ctx)
+	if err != nil {
+		t.Fatalf("Failed to get the cameras: %v", err)
+	}
+	if got := groupingIDsByCamera(cameras)[1]; len(got) != 1 {
+		t.Errorf("Expected the camera to be in only one request's grouping, got %v", got)
 	}
 }
 

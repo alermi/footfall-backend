@@ -711,6 +711,7 @@ func TestDeleteCameraGrouping(t *testing.T) {
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
 		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
 	}
+	hourlyCounts := slices.Repeat([]int32{1}, 24)
 	testutils.InsertDailyCrossCounts(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []models.CameraDailyCrossCount{{
 		CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
 			CameraID:      sharedCameraID,
@@ -718,7 +719,7 @@ func TestDeleteCameraGrouping(t *testing.T) {
 			CrossType:     models.CrossTypeIn,
 			DetectionType: models.DetectionTypePerson,
 		},
-		HourlyData: slices.Repeat([]int32{1}, 24),
+		HourlyData: hourlyCounts,
 	}})
 
 	deleteTestGrouping(t, tenantServer, deletedGroupingID)
@@ -741,14 +742,34 @@ func TestDeleteCameraGrouping(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, path, status, body)
 	}
+	type cameraDayActivity struct {
+		CameraID   uint    `json:"camera_id"`
+		Date       string  `json:"date"`
+		HourlyData []int32 `json:"hourly_data"`
+	}
+	type crossTypeActivity struct {
+		CrossType       string              `json:"cross_type"`
+		DailyActivities []cameraDayActivity `json:"daily_activities"`
+	}
+	type detectionTypeActivity struct {
+		DetectionType string              `json:"detection_type"`
+		CrossTypes    []crossTypeActivity `json:"cross_types"`
+	}
 	var activity struct {
-		DetectionTypes []json.RawMessage `json:"detection_types"`
+		DetectionTypes []detectionTypeActivity `json:"detection_types"`
 	}
 	if err := json.Unmarshal(body, &activity); err != nil {
 		t.Fatalf("Failed to decode the activity %s: %v", body, err)
 	}
-	if len(activity.DetectionTypes) != 1 {
-		t.Errorf("Expected camera-1 to keep its counts, got %s", body)
+	wantActivity := []detectionTypeActivity{{
+		DetectionType: "Person",
+		CrossTypes: []crossTypeActivity{{
+			CrossType:       "Cross In",
+			DailyActivities: []cameraDayActivity{{CameraID: sharedCameraID, Date: "2025-01-01", HourlyData: hourlyCounts}},
+		}},
+	}}
+	if !reflect.DeepEqual(activity.DetectionTypes, wantActivity) {
+		t.Errorf("Expected camera-1 to keep its counts %+v, got %s", wantActivity, body)
 	}
 }
 

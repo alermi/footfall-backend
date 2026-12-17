@@ -27,9 +27,10 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 }
 
 func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
-	// The join table's foreign keys accept soft-deleted rows, so both sides are checked through
-	// GORM's soft-delete scope first. There's no row lock: a soft delete racing these checks can
-	// still leave a link to a deleted row, and every read already hides those.
+	// Both sides are checked first, because the join table's foreign keys accept a soft-deleted
+	// camera and turn a missing grouping into a generic database error. There's no row lock: a
+	// camera deleted during these checks can still get a link, which every read already hides, and
+	// a grouping deleted during them makes the insert fail.
 	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
@@ -118,6 +119,25 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 	}
 	if query.RowsAffected == 0 {
 		return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+	}
+	return nil
+}
+
+// DeleteCameraGrouping deletes the grouping for good, unlike DeleteCamera, which only sets
+// deleted_at. The grouping's rows in camera_camera_grouping go first, because their foreign key
+// would block the delete.
+func (tr *TenantRepository) DeleteCameraGrouping(tx TenantTx, cameraGroupingID uint) error {
+	if err := tx.Gorm().
+		Where(models.ColCameraCameraGroupingCameraGroupingID+" = ?", cameraGroupingID).
+		Delete(&models.CameraCameraGrouping{}).Error; err != nil {
+		return err
+	}
+	query := tx.Gorm().Where("id = ?", cameraGroupingID).Delete(&models.CameraGrouping{})
+	if query.Error != nil {
+		return query.Error
+	}
+	if query.RowsAffected == 0 {
+		return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
 	}
 	return nil
 }

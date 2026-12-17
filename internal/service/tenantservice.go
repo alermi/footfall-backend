@@ -92,6 +92,7 @@ type tenantRepository interface {
 	InsertCamera(tx storage.TenantTx, camera *models.Camera) error
 	ModifyCamera(tx storage.TenantTx, cameraID uint, modifyRequest storage.ModifyCameraRepositoryRequest) error
 	DeleteCamera(tx storage.TenantTx, cameraID uint) error
+	DeleteCameraGrouping(tx storage.TenantTx, cameraGroupingID uint) error
 	CameraByID(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	CameraByIDIncludingGroupings(tx storage.TenantTx, cameraID uint) (*models.Camera, error)
 	AddCameraToGrouping(tx storage.TenantTx, cameraID uint, cameraGroupingID uint) error
@@ -397,6 +398,12 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 
 	comp.SetSuccess()
 	return nil
+}
+
+func (ts *TenantService) RemoveCameraGrouping(ctx context.Context, cameraGroupingID uint) error {
+	return ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		return ts.tenantRepository.DeleteCameraGrouping(tx, cameraGroupingID)
+	})
 }
 
 func (ts *TenantService) CameraByID(ctx context.Context, cameraID uint) (*models.Camera, error) {

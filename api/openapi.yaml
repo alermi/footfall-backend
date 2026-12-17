@@ -99,7 +99,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Camera"
         "400":
-          $ref: "#/components/responses/BadRequestOrGroupingNotFound"
+          $ref: "#/components/responses/BadCameraRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -167,7 +167,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Message"
         "400":
-          $ref: "#/components/responses/BadRequestOrGroupingNotFound"
+          $ref: "#/components/responses/BadCameraRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -626,7 +626,7 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-    BadRequestOrGroupingNotFound:
+    BadCameraRequest:
       description: |
         - `bad_request`: a header, a parameter or the body is missing or invalid.
         - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.

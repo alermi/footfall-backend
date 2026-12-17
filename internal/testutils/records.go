@@ -73,8 +73,8 @@ func InsertDailyCrossCounts(t *testing.T, store TenantTxRunner, tenantID uuid.UU
 	})
 }
 
-// SoftDeleteCameras and SoftDeleteGroupings fail the test when a row is missing, so a soft-deleted
-// case can't quietly turn into an unknown-ID case.
+// SoftDeleteCameras fails the test when a camera is missing, so a soft-deleted case can't quietly
+// turn into an unknown-ID case.
 func SoftDeleteCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, cameraIDs []uint) {
 	t.Helper()
 	runTenantTx(t, store, tenantID, "soft-delete the test cameras", func(tx storage.TenantTx) error {
@@ -85,22 +85,6 @@ func SoftDeleteCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, c
 			}
 			if result.RowsAffected != 1 {
 				return fmt.Errorf("camera %d was not soft-deleted", cameraID)
-			}
-		}
-		return nil
-	})
-}
-
-func SoftDeleteGroupings(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupingIDs []uint) {
-	t.Helper()
-	runTenantTx(t, store, tenantID, "soft-delete the test groupings", func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			result := tx.Gorm().Delete(&models.CameraGrouping{ID: groupingID})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected != 1 {
-				return fmt.Errorf("grouping %d was not soft-deleted", groupingID)
 			}
 		}
 		return nil

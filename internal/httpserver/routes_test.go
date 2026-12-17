@@ -374,8 +374,8 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 		{testName: "without camera_grouping_ids", wantStatus: http.StatusCreated},
 		{testName: "two groupings", groupings: []string{"Building 1", "Building 2"}, wantStatus: http.StatusCreated, wantGroupings: []string{"Building 1", "Building 2"}},
 		{testName: "unknown grouping", groupings: []string{"Unknown"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
-		{testName: "soft-deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
-		{testName: "soft-deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
 	}
 
 	for _, tc := range tests {
@@ -684,7 +684,7 @@ func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
 	}{
 		// No grouping has an ID above the only one created, so this one is unknown.
 		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
-		{testName: "soft-deleted grouping", groupingID: deletedGroupingID},
+		{testName: "deleted grouping", groupingID: deletedGroupingID},
 	}
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
@@ -706,6 +706,11 @@ func TestDeleteCameraGrouping(t *testing.T) {
 	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
 	sharedCameraID := createTestCamera(t, tenantServer, "camera-1", []uint{keptGroupingID, deletedGroupingID})
 	otherCameraID := createTestCamera(t, tenantServer, "camera-2", []uint{deletedGroupingID})
+	// A deleted camera keeps its rows in camera_camera_grouping, and they mustn't block the delete.
+	deletedCameraID := createTestCamera(t, tenantServer, "camera-3", []uint{deletedGroupingID})
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
+	}
 	testutils.InsertDailyCrossCounts(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []models.CameraDailyCrossCount{{
 		CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
 			CameraID:      sharedCameraID,

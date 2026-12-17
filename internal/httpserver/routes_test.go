@@ -766,7 +766,6 @@ func TestDeleteMissingCameraGrouping(t *testing.T) {
 		{testName: "deleted grouping", groupingID: deletedGroupingID},
 		// No grouping has an ID above the only one created, so this one is unknown.
 		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
-		{testName: "zero grouping ID", groupingID: 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {

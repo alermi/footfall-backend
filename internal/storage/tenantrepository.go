@@ -128,8 +128,6 @@ func (tr *TenantRepository) DeleteCameraGrouping(tx TenantTx, cameraGroupingID u
 		Delete(&models.CameraCameraGrouping{}).Error; err != nil {
 		return err
 	}
-	// The ID goes in a Where rather than in the model, because GORM ignores a zero ID there and
-	// refuses to delete without a condition. Here a zero ID is just one that no grouping has.
 	query := tx.Gorm().Where("id = ?", cameraGroupingID).Delete(&models.CameraGrouping{})
 	if query.Error != nil {
 		return query.Error

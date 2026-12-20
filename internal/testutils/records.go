@@ -49,8 +49,6 @@ func InsertGroupings(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, nam
 	})
 }
 
-// LinkCameras writes the join rows directly rather than through AddCameraToGrouping, so a test can
-// set up links that AddCameraToGrouping would refuse, such as links to rows it soft-deletes next.
 func LinkCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupingIDsByCameraID map[uint][]uint) {
 	t.Helper()
 	runTenantTx(t, store, tenantID, "link the test cameras to their groupings", func(tx storage.TenantTx) error {

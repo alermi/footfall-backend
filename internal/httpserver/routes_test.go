@@ -15,11 +15,13 @@ import (
 	"testing"
 	"time"
 
+	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
 
 	"github.com/alermi/footfall-backend/internal/auth"
 	"github.com/alermi/footfall-backend/internal/cameraproxy"
 	"github.com/alermi/footfall-backend/internal/camerastatus"
+	"github.com/alermi/footfall-backend/internal/models"
 	"github.com/alermi/footfall-backend/internal/service"
 	"github.com/alermi/footfall-backend/internal/storage"
 	"github.com/alermi/footfall-backend/internal/testutils"
@@ -211,6 +213,14 @@ func createTestGrouping(t *testing.T, tenantServer tenantTestServer, name string
 	return grouping.ID
 }
 
+func deleteTestGrouping(t *testing.T, tenantServer tenantTestServer, groupingID uint) {
+	t.Helper()
+	status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/camera-groupings/%d", groupingID), "")
+	if status != http.StatusOK {
+		t.Fatalf("Failed to delete grouping %d: status %d: %s", groupingID, status, body)
+	}
+}
+
 func createTestCamera(t *testing.T, tenantServer tenantTestServer, p2pID string, groupingIDs []uint) uint {
 	t.Helper()
 	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, p2pID, groupingIDs))
@@ -252,6 +262,19 @@ func listTestCameraPorts(t *testing.T, tenantServer tenantTestServer) map[uint]i
 		ports[camera.ID] = camera.Port
 	}
 	return ports
+}
+
+func listTestCameraGroupingIDs(t *testing.T, tenantServer tenantTestServer) map[uint][]uint {
+	t.Helper()
+	cameras, _ := listTestCameras(t, tenantServer)
+	groupingIDs := make(map[uint][]uint, len(cameras))
+	for _, camera := range sortedByID(cameras) {
+		groupingIDs[camera.ID] = make([]uint, 0, len(camera.CameraGroupings))
+		for _, grouping := range camera.CameraGroupings {
+			groupingIDs[camera.ID] = append(groupingIDs[camera.ID], grouping.ID)
+		}
+	}
+	return groupingIDs
 }
 
 func listTestGroupingNames(t *testing.T, tenantServer tenantTestServer) map[uint]string {
@@ -411,7 +434,7 @@ func TestPatchMissingCameraGrouping(t *testing.T) {
 	if status, body := sendRequest(t, tenantServer, http.MethodPatch, path, `{"name": "Demolished"}`); status != http.StatusOK {
 		t.Fatalf("Expected status %d from PATCH %s, got %d: %s", http.StatusOK, path, status, body)
 	}
-	testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{groupingID})
+	deleteTestGrouping(t, tenantServer, groupingID)
 
 	tests := []struct {
 		testName   string
@@ -419,7 +442,7 @@ func TestPatchMissingCameraGrouping(t *testing.T) {
 	}{
 		// No grouping has an ID above the only one created, so this one is unknown.
 		{testName: "unknown grouping", groupingID: groupingID + 1},
-		{testName: "soft-deleted grouping", groupingID: groupingID},
+		{testName: "deleted grouping", groupingID: groupingID},
 	}
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
@@ -446,8 +469,8 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 		{testName: "without camera_grouping_ids", wantStatus: http.StatusCreated},
 		{testName: "two groupings", groupings: []string{"Building 1", "Building 2"}, wantStatus: http.StatusCreated, wantGroupings: []string{"Building 1", "Building 2"}},
 		{testName: "unknown grouping", groupings: []string{"Unknown"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
-		{testName: "soft-deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
-		{testName: "soft-deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "deleted grouping", groupings: []string{"Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
+		{testName: "deleted grouping with a valid one", groupings: []string{"Building 1", "Demolished"}, wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found"},
 	}
 
 	for _, tc := range tests {
@@ -457,8 +480,7 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 			for _, name := range []string{"Building 1", "Building 2", "Demolished"} {
 				idsByName[name] = createTestGrouping(t, tenantServer, name)
 			}
-			// There's no endpoint for deleting a grouping yet.
-			testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{idsByName["Demolished"]})
+			deleteTestGrouping(t, tenantServer, idsByName["Demolished"])
 			// No grouping has an ID above the highest one created, so this one is unknown.
 			idsByName["Unknown"] = slices.Max(slices.Collect(maps.Values(idsByName))) + 1
 
@@ -632,6 +654,66 @@ func TestPatchCamera(t *testing.T) {
 	}
 }
 
+func TestPatchCameraWithGroupings(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	building1 := createTestGrouping(t, tenantServer, "Building 1")
+	building2 := createTestGrouping(t, tenantServer, "Building 2")
+	building3 := createTestGrouping(t, tenantServer, "Building 3")
+	demolished := createTestGrouping(t, tenantServer, "Demolished")
+	deleteTestGrouping(t, tenantServer, demolished)
+	// No grouping has an ID above the last one created, so this one is unknown.
+	unknown := demolished + 1
+
+	// Every case changes a new camera that starts on port 8080 in these groupings.
+	startGroupingIDs := []uint{building1, building2}
+	createTestCamera(t, tenantServer, "other-camera", startGroupingIDs)
+
+	tests := []struct {
+		testName        string
+		body            string
+		wantStatus      int
+		wantCode        string
+		wantGroupingIDs []uint
+		wantPort        int
+	}{
+		{testName: "different groupings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d]}`, building2, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building2, building3}, wantPort: 8080},
+		{testName: "repeated grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d]}`, building3, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building3}, wantPort: 8080},
+		{testName: "empty list", body: `{"camera_grouping_ids": []}`, wantStatus: http.StatusOK, wantPort: 8080},
+		{testName: "groupings and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d], "record": {"port": 9090}}`, building3), wantStatus: http.StatusOK, wantGroupingIDs: []uint{building3}, wantPort: 9090},
+		{testName: "settings without camera_grouping_ids", body: `{"record": {"port": 9090}}`, wantStatus: http.StatusOK, wantGroupingIDs: startGroupingIDs, wantPort: 9090},
+		{testName: "settings with null camera_grouping_ids", body: `{"camera_grouping_ids": null, "record": {"port": 9090}}`, wantStatus: http.StatusOK, wantGroupingIDs: startGroupingIDs, wantPort: 9090},
+		{testName: "unknown grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d]}`, unknown), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "unknown grouping with a valid one and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d], "record": {"port": 9090}}`, building3, unknown), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "deleted grouping", body: fmt.Sprintf(`{"camera_grouping_ids": [%d]}`, demolished), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+		{testName: "deleted grouping with a valid one and settings", body: fmt.Sprintf(`{"camera_grouping_ids": [%d, %d], "record": {"port": 9090}}`, building3, demolished), wantStatus: http.StatusBadRequest, wantCode: "camera_grouping_not_found", wantGroupingIDs: startGroupingIDs, wantPort: 8080},
+	}
+
+	for i, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			cameraID := createTestCamera(t, tenantServer, fmt.Sprintf("camera-%d", i), startGroupingIDs)
+			// The tenant's other cameras have to stay as they were.
+			wantGroupingIDs := listTestCameraGroupingIDs(t, tenantServer)
+			wantGroupingIDs[cameraID] = tc.wantGroupingIDs
+			wantPorts := listTestCameraPorts(t, tenantServer)
+			wantPorts[cameraID] = tc.wantPort
+
+			status, body := sendRequest(t, tenantServer, http.MethodPatch, fmt.Sprintf("/cameras/%d", cameraID), tc.body)
+			if status != tc.wantStatus {
+				t.Errorf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
+			} else if tc.wantCode != "" && codeFromErrorBody(t, body) != tc.wantCode {
+				t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
+			}
+
+			if gotGroupingIDs := listTestCameraGroupingIDs(t, tenantServer); !maps.EqualFunc(gotGroupingIDs, wantGroupingIDs, slices.Equal) {
+				t.Errorf("Expected grouping IDs by camera ID %v, got %v", wantGroupingIDs, gotGroupingIDs)
+			}
+			if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
+				t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+			}
+		})
+	}
+}
+
 func TestCameraPortRange(t *testing.T) {
 	tests := []struct {
 		port  int
@@ -749,8 +831,7 @@ func TestGetCameraGroupingDailyActivity(t *testing.T) {
 func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
-	// There's no endpoint for deleting a grouping yet.
-	testutils.SoftDeleteGroupings(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []uint{deletedGroupingID})
+	deleteTestGrouping(t, tenantServer, deletedGroupingID)
 
 	tests := []struct {
 		testName   string
@@ -758,7 +839,7 @@ func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
 	}{
 		// No grouping has an ID above the only one created, so this one is unknown.
 		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
-		{testName: "soft-deleted grouping", groupingID: deletedGroupingID},
+		{testName: "deleted grouping", groupingID: deletedGroupingID},
 	}
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
@@ -766,6 +847,108 @@ func TestGetMissingCameraGroupingDailyActivity(t *testing.T) {
 			status, body := sendRequest(t, tenantServer, http.MethodGet, path, "")
 			if status != http.StatusNotFound {
 				t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusNotFound, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "not_found" {
+				t.Errorf("Expected error code %q, got %s", "not_found", body)
+			}
+		})
+	}
+}
+
+func TestDeleteCameraGrouping(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	keptGroupingID := createTestGrouping(t, tenantServer, "Building 1")
+	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
+	sharedCameraID := createTestCamera(t, tenantServer, "camera-1", []uint{keptGroupingID, deletedGroupingID})
+	otherCameraID := createTestCamera(t, tenantServer, "camera-2", []uint{deletedGroupingID})
+	// A deleted camera keeps its rows in camera_camera_grouping, and they mustn't block the delete.
+	deletedCameraID := createTestCamera(t, tenantServer, "camera-3", []uint{deletedGroupingID})
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
+	}
+	hourlyCounts := slices.Repeat([]int32{1}, 24)
+	testutils.InsertDailyCrossCounts(t, tenantServer.storageLayer.TenantStore, tenantServer.tenantID, []models.CameraDailyCrossCount{{
+		CameraDailyCrossCountKey: models.CameraDailyCrossCountKey{
+			CameraID:      sharedCameraID,
+			Date:          civil.Date{Year: 2025, Month: time.January, Day: 1},
+			CrossType:     models.CrossTypeIn,
+			DetectionType: models.DetectionTypePerson,
+		},
+		HourlyData: hourlyCounts,
+	}})
+
+	deleteTestGrouping(t, tenantServer, deletedGroupingID)
+
+	wantNames := map[uint]string{keptGroupingID: "Building 1"}
+	if gotNames := listTestGroupingNames(t, tenantServer); !maps.Equal(gotNames, wantNames) {
+		t.Errorf("Expected names by grouping ID %v, got %v", wantNames, gotNames)
+	}
+	wantCameras := []cameraJSON{
+		{ID: sharedCameraID, P2PID: "camera-1", CameraGroupings: []groupingJSON{{ID: keptGroupingID, Name: "Building 1"}}},
+		{ID: otherCameraID, P2PID: "camera-2", CameraGroupings: []groupingJSON{}},
+	}
+	if gotCameras, body := listTestCameras(t, tenantServer); !reflect.DeepEqual(sortedByID(gotCameras), sortedByID(wantCameras)) {
+		t.Errorf("Expected cameras %+v, got %s", wantCameras, body)
+	}
+
+	// Clients read counts per grouping, so camera-1's are checked through the grouping it's still in.
+	path := fmt.Sprintf("/camera-groupings/%d/daily-activity?start_date=2025-01-01&end_date=2025-01-02", keptGroupingID)
+	status, body := sendRequest(t, tenantServer, http.MethodGet, path, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+	type cameraDayActivity struct {
+		CameraID   uint    `json:"camera_id"`
+		Date       string  `json:"date"`
+		HourlyData []int32 `json:"hourly_data"`
+	}
+	type crossTypeActivity struct {
+		CrossType       string              `json:"cross_type"`
+		DailyActivities []cameraDayActivity `json:"daily_activities"`
+	}
+	type detectionTypeActivity struct {
+		DetectionType string              `json:"detection_type"`
+		CrossTypes    []crossTypeActivity `json:"cross_types"`
+	}
+	var activity struct {
+		DetectionTypes []detectionTypeActivity `json:"detection_types"`
+	}
+	if err := json.Unmarshal(body, &activity); err != nil {
+		t.Fatalf("Failed to decode the activity %s: %v", body, err)
+	}
+	wantActivity := []detectionTypeActivity{{
+		DetectionType: "Person",
+		CrossTypes: []crossTypeActivity{{
+			CrossType:       "Cross In",
+			DailyActivities: []cameraDayActivity{{CameraID: sharedCameraID, Date: "2025-01-01", HourlyData: hourlyCounts}},
+		}},
+	}}
+	if !reflect.DeepEqual(activity.DetectionTypes, wantActivity) {
+		t.Errorf("Expected camera-1 to keep its counts %+v, got %s", wantActivity, body)
+	}
+}
+
+func TestDeleteMissingCameraGrouping(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
+	// A route that doesn't exist gets the same 404 as a missing grouping, so the 200 here shows that
+	// the 404s below are about the grouping.
+	deleteTestGrouping(t, tenantServer, deletedGroupingID)
+
+	tests := []struct {
+		testName   string
+		groupingID uint
+	}{
+		{testName: "deleted grouping", groupingID: deletedGroupingID},
+		// No grouping has an ID above the only one created, so this one is unknown.
+		{testName: "unknown grouping", groupingID: deletedGroupingID + 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			path := fmt.Sprintf("/camera-groupings/%d", tc.groupingID)
+			status, body := sendRequest(t, tenantServer, http.MethodDelete, path, "")
+			if status != http.StatusNotFound {
+				t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusNotFound, path, status, body)
 			}
 			if got := codeFromErrorBody(t, body); got != "not_found" {
 				t.Errorf("Expected error code %q, got %s", "not_found", body)
@@ -790,6 +973,7 @@ func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 			{method: http.MethodPost, path: "/cameras/" + id + "/activity-backfills", body: backfillBody},
 			{method: http.MethodPatch, path: "/camera-groupings/" + id, body: `{"name": "Building 2"}`},
 			{method: http.MethodGet, path: "/camera-groupings/" + id + "/daily-activity?start_date=2025-01-01&end_date=2025-01-08"},
+			{method: http.MethodDelete, path: "/camera-groupings/" + id},
 		}
 		for _, req := range requests {
 			t.Run(req.method+" "+req.path, func(t *testing.T) {
@@ -819,6 +1003,7 @@ func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 		}{
 			{method: http.MethodDelete, path: fmt.Sprintf("/cameras/%d", id)},
 			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"record": {"port": 9090}}`},
+			{method: http.MethodPatch, path: fmt.Sprintf("/cameras/%d", id), body: `{"camera_grouping_ids": []}`},
 			{method: http.MethodPost, path: fmt.Sprintf("/cameras/%d/activity-backfills", id), body: backfillBody},
 		}
 		for _, req := range requests {
@@ -1187,6 +1372,7 @@ func TestTenantRoutesRefuseMembersOfOtherTenants(t *testing.T) {
 		{method: http.MethodPost, path: RouteCameraGroupings, body: `{"name": "Building 2"}`},
 		{method: http.MethodPatch, path: fmt.Sprintf("/camera-groupings/%d", groupingID), body: `{"name": "Building 2"}`},
 		{method: http.MethodGet, path: fmt.Sprintf("/camera-groupings/%d/daily-activity?start_date=2025-01-01&end_date=2025-01-08", groupingID)},
+		{method: http.MethodDelete, path: fmt.Sprintf("/camera-groupings/%d", groupingID)},
 	}
 	for _, req := range requests {
 		t.Run(req.method+" "+req.path, func(t *testing.T) {

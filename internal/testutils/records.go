@@ -49,8 +49,6 @@ func InsertGroupings(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, nam
 	})
 }
 
-// LinkCameras writes the join rows directly rather than through AddCameraToGrouping, so a test can
-// set up links that AddCameraToGrouping would refuse, such as links to rows it soft-deletes next.
 func LinkCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupingIDsByCameraID map[uint][]uint) {
 	t.Helper()
 	runTenantTx(t, store, tenantID, "link the test cameras to their groupings", func(tx storage.TenantTx) error {
@@ -66,8 +64,15 @@ func LinkCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupin
 	})
 }
 
-// SoftDeleteCameras and SoftDeleteGroupings fail the test when a row is missing, so a soft-deleted
-// case can't quietly turn into an unknown-ID case.
+func InsertDailyCrossCounts(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, counts []models.CameraDailyCrossCount) {
+	t.Helper()
+	runTenantTx(t, store, tenantID, "insert the test counts", func(tx storage.TenantTx) error {
+		return tx.Gorm().Create(&counts).Error
+	})
+}
+
+// SoftDeleteCameras fails the test when a camera is missing, so a soft-deleted case can't quietly
+// turn into an unknown-ID case.
 func SoftDeleteCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, cameraIDs []uint) {
 	t.Helper()
 	runTenantTx(t, store, tenantID, "soft-delete the test cameras", func(tx storage.TenantTx) error {
@@ -78,22 +83,6 @@ func SoftDeleteCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, c
 			}
 			if result.RowsAffected != 1 {
 				return fmt.Errorf("camera %d was not soft-deleted", cameraID)
-			}
-		}
-		return nil
-	})
-}
-
-func SoftDeleteGroupings(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, groupingIDs []uint) {
-	t.Helper()
-	runTenantTx(t, store, tenantID, "soft-delete the test groupings", func(tx storage.TenantTx) error {
-		for _, groupingID := range groupingIDs {
-			result := tx.Gorm().Delete(&models.CameraGrouping{ID: groupingID})
-			if result.Error != nil {
-				return result.Error
-			}
-			if result.RowsAffected != 1 {
-				return fmt.Errorf("grouping %d was not soft-deleted", groupingID)
 			}
 		}
 		return nil

@@ -37,21 +37,22 @@ func (tr *TenantRepository) RenameCameraGrouping(tx TenantTx, cameraGroupingID u
 	return nil
 }
 
-func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
-	// The join table's foreign keys accept soft-deleted rows, so both sides are checked through
-	// GORM's soft-delete scope first. There's no row lock: a soft delete racing these checks can
-	// still leave a link to a deleted row, and every read already hides those.
-	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
-		}
-		return err
+// SetCameraGroupings puts the camera in exactly these groupings. It doesn't fail for a soft-deleted
+// camera, because the join table's foreign key accepts one.
+func (tr *TenantRepository) SetCameraGroupings(tx TenantTx, cameraID uint, groupingIDs []uint) error {
+	groupings := make([]models.CameraGrouping, len(groupingIDs))
+	for i, groupingID := range groupingIDs {
+		groupings[i].ID = groupingID
 	}
-	if err := checkCameraGroupingExists(tx, cameraGroupingID); err != nil {
-		return err
+	// Link to the groupings only. Without Omit, GORM would first try to insert them as new ones.
+	err := tx.Gorm().Model(&models.Camera{ID: cameraID}).
+		Omit("CameraGroupings.*").
+		Association("CameraGroupings").
+		Replace(groupings)
+	if violatesForeignKey(err, "fk_camera_camera_grouping_camera_grouping") {
+		return fmt.Errorf("%w: one of ids %v: %w", ErrCameraGroupingNotFound, groupingIDs, err)
 	}
-	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
-	return tx.Gorm().Create(&cameraCameraGrouping).Error
+	return err
 }
 
 func checkCameraGroupingExists(tx TenantTx, cameraGroupingID uint) error {
@@ -129,9 +130,39 @@ func (tr *TenantRepository) DeleteCamera(tx TenantTx, cameraID uint) error {
 	return nil
 }
 
+// DeleteCameraGrouping deletes the grouping for good, unlike DeleteCamera, which only sets
+// deleted_at. The grouping's rows in camera_camera_grouping go first, because their foreign key
+// would block the delete.
+func (tr *TenantRepository) DeleteCameraGrouping(tx TenantTx, cameraGroupingID uint) error {
+	if err := tx.Gorm().
+		Where(models.ColCameraCameraGroupingCameraGroupingID+" = ?", cameraGroupingID).
+		Delete(&models.CameraCameraGrouping{}).Error; err != nil {
+		return err
+	}
+	query := tx.Gorm().Where("id = ?", cameraGroupingID).Delete(&models.CameraGrouping{})
+	if query.Error != nil {
+		return query.Error
+	}
+	if query.RowsAffected == 0 {
+		return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+	}
+	return nil
+}
+
 func (tr *TenantRepository) CameraByID(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
 	if err := tx.Gorm().Where("id = ?", cameraID).First(&camera).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
+		}
+		return nil, err
+	}
+	return &camera, nil
+}
+
+func (tr *TenantRepository) CameraByIDIncludingGroupingsForUpdate(tx TenantTx, cameraID uint) (*models.Camera, error) {
+	var camera models.Camera
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}

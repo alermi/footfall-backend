@@ -75,7 +75,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -99,19 +99,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Camera"
         "400":
-          description: |
-            - `bad_request`: a header, a parameter or the body is missing or invalid.
-            - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/BadCameraRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "409":
           description: "Code `camera_already_exists`: another of the tenant's cameras has this `p2p_id`."
           content:
@@ -144,7 +138,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -155,10 +149,10 @@ paths:
     patch:
       tags: [Cameras]
       operationId: updateCamera
-      summary: Change a camera's settings, credentials or both
+      summary: Change a camera's settings, credentials or groupings
       description: |
-        Fields left out keep their values. The API doesn't connect to the camera to check the new
-        values.
+        Fields left out keep their values. The API doesn't connect to the camera to check new settings
+        or credentials.
       requestBody:
         required: true
         content:
@@ -173,13 +167,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Message"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/BadCameraRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "500":
@@ -202,7 +196,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -242,7 +236,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "500":
@@ -280,14 +274,16 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
       tags: [Camera groupings]
       operationId: createCameraGrouping
       summary: Add a camera grouping
-      description: A new grouping has no cameras. Cameras join groupings through `POST /cameras`.
+      description: |
+        A new grouping has no cameras. Cameras join groupings through `POST /cameras` and
+        `PATCH /cameras/{camera_id}`.
       requestBody:
         required: true
         content:
@@ -308,7 +304,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
         "500":
@@ -342,9 +338,31 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraGroupingNotFound"
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Camera groupings]
+      operationId: deleteCameraGrouping
+      summary: Remove a camera grouping
+      description: The grouping's cameras and their counts are kept.
+      responses:
+        "200":
+          description: The grouping was removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -387,7 +405,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotTenantMember"
         "404":
-          $ref: "#/components/responses/TenantOrCameraGroupingNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -475,7 +493,7 @@ paths:
         "403":
           $ref: "#/components/responses/NotSystemAdmin"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "409":
           description: "Code `initial_invitation_already_exists`: the tenant already has an initial invitation."
           content:
@@ -545,7 +563,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          $ref: "#/components/responses/TenantNotFound"
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -637,6 +655,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    BadCameraRequest:
+      description: |
+        - `bad_request`: a header, a parameter or the body is missing or invalid.
+        - `camera_grouping_not_found`: a grouping in `camera_grouping_ids` doesn't exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Unauthorized:
       description: "Code `unauthorized`: the session token is missing, invalid or expired."
       content:
@@ -655,20 +681,8 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
-    TenantNotFound:
-      description: "Code `not_found`: the tenant doesn't exist."
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    TenantOrCameraNotFound:
-      description: "Code `not_found`: the tenant or the camera doesn't exist."
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    TenantOrCameraGroupingNotFound:
-      description: "Code `not_found`: the tenant or the camera grouping doesn't exist."
+    NotFound:
+      description: "Code `not_found`: the tenant or the resource in the path doesn't exist."
       content:
         application/json:
           schema:
@@ -992,15 +1006,24 @@ components:
 
     UpdateCameraRequest:
       type: object
-      description: Send `record`, `credentials` or both.
+      description: Send at least one field.
       anyOf:
         - required: [record]
         - required: [credentials]
+        - required: [camera_grouping_ids]
       properties:
         record:
           $ref: "#/components/schemas/CameraSettingsUpdate"
         credentials:
           $ref: "#/components/schemas/CameraCredentials"
+        camera_grouping_ids:
+          type: array
+          description: |
+            Every grouping the camera should be in. The list replaces the camera's current groupings,
+            so an empty one takes it out of all of them.
+          items:
+            type: integer
+            minimum: 1
 
     CameraSettingsUpdate:
       type: object

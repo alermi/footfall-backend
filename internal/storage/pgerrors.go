@@ -10,9 +10,10 @@ import (
 // PostgreSQL SQLSTATE codes we act on rather than merely report.
 // See https://www.postgresql.org/docs/current/errcodes-appendix.html
 const (
-	pgCodeDuplicateSchema   = "42P06"
-	pgCodeInvalidSchemaName = "3F000"
-	pgCodeUniqueViolation   = "23505"
+	pgCodeDuplicateSchema     = "42P06"
+	pgCodeForeignKeyViolation = "23503"
+	pgCodeInvalidSchemaName   = "3F000"
+	pgCodeUniqueViolation     = "23505"
 )
 
 // isPgErrorCode reports whether err is a PostgreSQL server error carrying one of the given codes.
@@ -24,4 +25,11 @@ func isPgErrorCode(err error, codes ...string) bool {
 		return false
 	}
 	return slices.Contains(codes, pgErr.Code)
+}
+
+// violatesForeignKey reports whether err is a violation of the foreign key with this name. The code
+// alone doesn't say which of a table's foreign keys was violated.
+func violatesForeignKey(err error, name string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == pgCodeForeignKeyViolation && pgErr.ConstraintName == name
 }

@@ -160,9 +160,16 @@ func (tr *TenantRepository) CameraByID(tx TenantTx, cameraID uint) (*models.Came
 	return &camera, nil
 }
 
+// orderByID is for Preload, which runs its own query and doesn't use the outer query's order.
+// Without an order, Postgres can return a row in a different place once it's updated, so a renamed
+// grouping would jump within the list.
+func orderByID(db *gorm.DB) *gorm.DB {
+	return db.Order("id")
+}
+
 func (tr *TenantRepository) CameraByIDIncludingGroupingsForUpdate(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
-	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Preload("CameraGroupings", orderByID).Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}
@@ -173,7 +180,7 @@ func (tr *TenantRepository) CameraByIDIncludingGroupingsForUpdate(tx TenantTx, c
 
 func (tr *TenantRepository) CameraByIDIncludingGroupings(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
-	if err := tx.Gorm().Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
+	if err := tx.Gorm().Preload("CameraGroupings", orderByID).Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}
@@ -192,7 +199,7 @@ func (tr *TenantRepository) Cameras(tx TenantTx) ([]models.Camera, error) {
 
 func (tr *TenantRepository) CamerasIncludingGroupings(tx TenantTx) ([]models.Camera, error) {
 	var cameras []models.Camera
-	if err := tx.Gorm().Preload("CameraGroupings").Order("id").Find(&cameras).Error; err != nil {
+	if err := tx.Gorm().Preload("CameraGroupings", orderByID).Order("id").Find(&cameras).Error; err != nil {
 		return nil, err
 	}
 	return cameras, nil
@@ -200,7 +207,7 @@ func (tr *TenantRepository) CamerasIncludingGroupings(tx TenantTx) ([]models.Cam
 
 func (tr *TenantRepository) CameraGroups(tx TenantTx) ([]models.CameraGrouping, error) {
 	var cameraGroupings []models.CameraGrouping
-	if err := tx.Gorm().Preload("Cameras").Find(&cameraGroupings).Error; err != nil {
+	if err := tx.Gorm().Preload("Cameras", orderByID).Order("id").Find(&cameraGroupings).Error; err != nil {
 		return nil, err
 	}
 	return cameraGroupings, nil

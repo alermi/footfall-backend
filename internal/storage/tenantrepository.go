@@ -26,26 +26,22 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 	return tx.Gorm().Create(cameraGrouping).Error
 }
 
-func (tr *TenantRepository) AddCameraToGrouping(tx TenantTx, cameraID uint, cameraGroupingID uint) error {
-	// Both sides are checked first, because the join table's foreign keys accept a soft-deleted
-	// camera and turn a missing grouping into a generic database error. Callers create or lock the
-	// camera in the same transaction, so only the grouping can be deleted during these checks, and
-	// then the insert fails.
-	if err := tx.Gorm().Where("id = ?", cameraID).First(&models.Camera{}).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
-		}
-		return err
+// SetCameraGroupings puts the camera in exactly these groupings. It doesn't fail for a soft-deleted
+// camera, because the join table's foreign key accepts one.
+func (tr *TenantRepository) SetCameraGroupings(tx TenantTx, cameraID uint, groupingIDs []uint) error {
+	groupings := make([]models.CameraGrouping, len(groupingIDs))
+	for i, groupingID := range groupingIDs {
+		groupings[i].ID = groupingID
 	}
-	if err := checkCameraGroupingExists(tx, cameraGroupingID); err != nil {
-		return err
+	// Link to the groupings only. Without Omit, GORM would first try to insert them as new ones.
+	err := tx.Gorm().Model(&models.Camera{ID: cameraID}).
+		Omit("CameraGroupings.*").
+		Association("CameraGroupings").
+		Replace(groupings)
+	if violatesForeignKey(err, "fk_camera_camera_grouping_camera_grouping") {
+		return fmt.Errorf("%w: one of ids %v: %w", ErrCameraGroupingNotFound, groupingIDs, err)
 	}
-	cameraCameraGrouping := models.CameraCameraGrouping{CameraID: cameraID, CameraGroupingID: cameraGroupingID}
-	return tx.Gorm().Create(&cameraCameraGrouping).Error
-}
-
-func (tr *TenantRepository) RemoveCameraFromAllGroupings(tx TenantTx, cameraID uint) error {
-	return tx.Gorm().Where(models.ColCameraCameraGroupingCameraID+" = ?", cameraID).Delete(&models.CameraCameraGrouping{}).Error
+	return err
 }
 
 func checkCameraGroupingExists(tx TenantTx, cameraGroupingID uint) error {
@@ -153,9 +149,9 @@ func (tr *TenantRepository) CameraByID(tx TenantTx, cameraID uint) (*models.Came
 	return &camera, nil
 }
 
-func (tr *TenantRepository) CameraByIDForUpdate(tx TenantTx, cameraID uint) (*models.Camera, error) {
+func (tr *TenantRepository) CameraByIDIncludingGroupingsForUpdate(tx TenantTx, cameraID uint) (*models.Camera, error) {
 	var camera models.Camera
-	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", cameraID).First(&camera).Error; err != nil {
+	if err := tx.Gorm().Clauses(clause.Locking{Strength: "UPDATE"}).Preload("CameraGroupings").Where("id = ?", cameraID).First(&camera).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("%w: id %d", ErrCameraNotFound, cameraID)
 		}

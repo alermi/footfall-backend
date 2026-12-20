@@ -314,6 +314,35 @@ paths:
     parameters:
       - $ref: "#/components/parameters/TenantID"
       - $ref: "#/components/parameters/CameraGroupingID"
+    patch:
+      tags: [Camera groupings]
+      operationId: updateCameraGrouping
+      summary: Rename a camera grouping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCameraGroupingRequest"
+      responses:
+        "200":
+          description: The grouping was renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/NotTenantMember"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/BodyTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
     delete:
       tags: [Camera groupings]
       operationId: deleteCameraGrouping
@@ -1048,6 +1077,14 @@ components:
           $ref: "#/components/schemas/DetectionType"
 
     CreateCameraGroupingRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+
+    UpdateCameraGroupingRequest:
       type: object
       required: [name]
       properties:

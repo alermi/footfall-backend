@@ -26,6 +26,17 @@ func (tr *TenantRepository) InsertCameraGrouping(tx TenantTx, cameraGrouping *mo
 	return tx.Gorm().Create(cameraGrouping).Error
 }
 
+func (tr *TenantRepository) RenameCameraGrouping(tx TenantTx, cameraGroupingID uint, name string) error {
+	result := tx.Gorm().Model(&models.CameraGrouping{}).Where("id = ?", cameraGroupingID).Update(models.ColCameraGroupingName, name)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("%w: id %d", ErrCameraGroupingNotFound, cameraGroupingID)
+	}
+	return nil
+}
+
 // SetCameraGroupings puts the camera in exactly these groupings. It doesn't fail for a soft-deleted
 // camera, because the join table's foreign key accepts one.
 func (tr *TenantRepository) SetCameraGroupings(tx TenantTx, cameraID uint, groupingIDs []uint) error {

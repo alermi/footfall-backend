@@ -57,6 +57,7 @@ func addRoutes(mux *http.ServeMux, tenantManagementService *service.TenantManage
 	mux.Handle(http.MethodGet+" "+RouteCameraGroupings, tenantIDMiddleware(getCameraGroupingsHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+RouteCameraGroupings, tenantIDMiddleware(addCameraGroupingHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodDelete+" "+RouteCameraGrouping, tenantIDMiddleware(deleteCameraGroupingHandler(tenantServiceFactory)))
+	mux.Handle(http.MethodPatch+" "+RouteCameraGrouping, tenantIDMiddleware(renameCameraGroupingHandler(tenantServiceFactory)))
 	mux.Handle(http.MethodPost+" "+RouteCameraActivityBackfills, tenantIDMiddleware(fetchMissingCameraCCActivityHandler(tenantServiceFactory)))
 
 	// Non-tenant specific routes
@@ -283,6 +284,40 @@ func addCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory
 		}
 		slog.Info("Camera grouping added successfully", "name", cameraGroupingReq.Name, "tenant_id", tenantID)
 		return nil
+	}
+}
+
+func renameCameraGroupingHandler(tenantServiceFactory *service.TenantServiceFactory) routeHandler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		groupingID, err := parseIDPathValue(r, PathParamCameraGroupingID)
+		if err != nil {
+			return err
+		}
+
+		type RenameCameraGroupingRequest struct {
+			Name string `json:"name"`
+		}
+
+		var renameReq RenameCameraGroupingRequest
+		if err := decodeJSONBody(r, &renameReq); err != nil {
+			return err
+		}
+		if renameReq.Name == "" {
+			return badRequest("missing name parameter", nil)
+		}
+
+		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
+		if err != nil {
+			return err
+		}
+
+		if err := tenantService.RenameCameraGrouping(r.Context(), groupingID, renameReq.Name); err != nil {
+			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
+				return notFound("camera grouping not found", err)
+			}
+			return internalServerError("could not rename camera grouping", err)
+		}
+		return writeHTTPResponseMessage(w, "Camera grouping renamed successfully", http.StatusOK)
 	}
 }
 

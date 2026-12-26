@@ -64,13 +64,14 @@ Only `compose-prod.yaml` runs in production: Coolify deploys it to a Linux VPS. 
 | `compose-it.yaml` | Integration tests against throwaway Postgres and Infisical, published on localhost only. | Developer machines. Also CI. | `make test` and the other `test*` targets |
 | `compose-setup.yaml` | Writes `.env.generated.infisical-server`, the local Infisical's keys and admin login, if it's missing. | Developer machines. Also CI. | `make setup` and the `test*` targets |
 | `compose.debug.yaml` | Delve overlay for `compose-it.yaml`. | Developer machines | `make debug-test` |
+| `compose.prod-sim.yaml` | Port overlay for `compose-prod.yaml`, which publishes no port. Publishes the app on localhost only. | Developer machines. Also CI. | `make prod-sim` |
 | `prod-sim.env` | Local addresses and settings for the variables `compose-prod.yaml` requires. The addresses are the infra's service names, since prod-sim runs in the infra's Compose project. | Developer machines. Also CI. | `make prod-sim` |
 
 The passwords in the local files are throwaway credentials for containers that only exist on a developer machine or a CI runner. Real secrets live in `.env`, which is untracked, and in Coolify for production. The local Infisical's keys and logins are generated into untracked files instead; [Env files](#env-files) lists them.
 
 ## Production rehearsal
 
-`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, unchanged against the local infra, in the same Compose project. It builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. It also needs the Clerk values and `make setup`, as in the README's [Run the dev server](../README.md#run-the-dev-server). `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
+`make prod-sim` runs `compose-prod.yaml`, the file Coolify deploys, against the local infra, in the same Compose project. Production publishes no port, so `compose.prod-sim.yaml` adds one, and the app answers at http://localhost:3001. The run builds the production image, which includes the camera SDK, so it needs access to `ghcr.io/alermi/rssdk`. It also needs the Clerk values and `make setup`, as in the README's [Run the dev server](../README.md#run-the-dev-server). `make prod-sim-up` starts it without following the logs, and `make prod-sim-down` stops it.
 
 - Dev and prod-sim run one at a time: starting either replaces the other's app. They also share the local Postgres and Infisical, and dev clears the app's data from both every time it starts, so starting dev deletes every tenant, tenant schema and Infisical folder that prod-sim created.
 - `make test` and starting over also remove prod-sim, along with the infra it runs on.

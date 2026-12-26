@@ -1,4 +1,6 @@
 services:
+    # Publishes no port on purpose: Docker would open it to the internet over plain HTTP, past Coolify's proxy.
+    # The frontend reaches it by service name, over Coolify's predefined network.
     footfall-backend:
         build:
             context: .
@@ -30,8 +32,6 @@ services:
         depends_on:
             db-migrate:
                 condition: service_completed_successfully
-        ports:
-            - 3001:3001
         healthcheck:
             test:
                 [

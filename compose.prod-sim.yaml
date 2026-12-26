@@ -1,0 +1,8 @@
+# Local additions to compose-prod.yaml, used only by make prod-sim.
+# prod-sim runs compose-prod.yaml itself, to rehearse exactly what Coolify deploys. Never change that file for
+# local purposes, because the change would reach production too. Put what only a local run needs here instead.
+# That's just the port: production publishes none, but the host needs one to reach the app.
+services:
+    footfall-backend:
+        ports:
+            - "127.0.0.1:3001:3001"

@@ -108,8 +108,8 @@ debug-test: .env .env.generated.infisical-server test-down
 debug-down:
 	$(DEBUG_COMPOSE) down
 
-# Both files in one command, so prod-sim runs in the infra's Compose project and reaches its services by name
-PROD_SIM_COMPOSE := docker compose --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-infra.yaml -f compose-prod.yaml
+# All three files in one command, so prod-sim runs in the infra's Compose project and reaches its services by name
+PROD_SIM_COMPOSE := docker compose --env-file .env --env-file .env.generated.infisical-client --env-file prod-sim.env -f compose-infra.yaml -f compose-prod.yaml -f compose.prod-sim.yaml
 
 prod-sim: prod-sim-up
 	$(PROD_SIM_COMPOSE) logs -f footfall-backend

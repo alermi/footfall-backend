@@ -26,6 +26,9 @@ services:
             TENANT_MANAGEMENT_SCHEMA_NAME: ${TENANT_MANAGEMENT_SCHEMA_NAME:?}
             CLERK_INVITE_REDIRECT_URL: ${CLERK_INVITE_REDIRECT_URL:-}
         command: ./camera_listen
+        # Only names the port the app listens on, so a reverse proxy can find it. Unlike `ports`, it opens nothing.
+        expose:
+            - "3001"
         restart: always
         stop_grace_period: 10s
         # Fail-closed on purpose: a failed migration leaves nothing serving.

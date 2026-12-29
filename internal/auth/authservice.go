@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
@@ -19,6 +20,11 @@ import (
 // ErrUnauthenticated means the request has no valid session or its user no longer exists. Any other error from loading
 // the user means the load itself failed, which says nothing about the caller.
 var ErrUnauthenticated = errors.New("unauthenticated")
+
+var (
+	ErrEmailAlreadyRegistered = errors.New("email address already has an account")
+	ErrEmailAlreadyInvited    = errors.New("email address already has a pending invitation")
+)
 
 // Service defines the interface for authentication and authorization operations
 type Service interface {
@@ -185,9 +191,21 @@ func (c *ClerkService) SendOrgCreationInvite(ctx context.Context, emailAddress s
 
 	inv, err := invitation.Create(ctx, params)
 	if err != nil {
+		// These two leave out Clerk's error, because its text can quote the address, which must stay out of the logs.
+		if hasClerkErrorCode(err, "form_identifier_exists") {
+			return "", ErrEmailAlreadyRegistered
+		}
+		if hasClerkErrorCode(err, "duplicate_record") {
+			return "", ErrEmailAlreadyInvited
+		}
 		return "", fmt.Errorf("error creating user invitation: %w", err)
 	}
 	return inv.ID, nil
+}
+
+func hasClerkErrorCode(err error, code string) bool {
+	var clerkErr *clerk.APIErrorResponse
+	return errors.As(err, &clerkErr) && slices.ContainsFunc(clerkErr.Errors, func(e clerk.Error) bool { return e.Code == code })
 }
 
 func (c *ClerkService) RevokeInvite(ctx context.Context, invitationID string) error {

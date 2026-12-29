@@ -6,17 +6,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/google/uuid"
 )
 
 // The SDK keeps its backend in a package-level variable, so tests that call this can't run in parallel.
-func useFakeClerkAPI(t *testing.T, getUser http.HandlerFunc, listMemberships http.HandlerFunc) {
+func useFakeClerkAPI(t *testing.T, handlers map[string]http.HandlerFunc) {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /users/{id}", getUser)
-	mux.HandleFunc("GET /users/{id}/organization_memberships", listMemberships)
+	for pattern, handler := range handlers {
+		mux.HandleFunc(pattern, handler)
+	}
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
@@ -84,7 +87,10 @@ func TestBuildUserAuthInformationFromRequestContext(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			useFakeClerkAPI(t, tc.getUser, tc.listMemberships)
+			useFakeClerkAPI(t, map[string]http.HandlerFunc{
+				"GET /users/{id}":                          tc.getUser,
+				"GET /users/{id}/organization_memberships": tc.listMemberships,
+			})
 			ctx := t.Context()
 			if !tc.noSession {
 				ctx = clerk.ContextWithSessionClaims(ctx, &clerk.SessionClaims{RegisteredClaims: clerk.RegisteredClaims{Subject: "user_1"}})
@@ -105,6 +111,52 @@ func TestBuildUserAuthInformationFromRequestContext(t *testing.T) {
 			}
 			if info.ClerkUserID != "user_1" || !slices.Equal(info.ClerkOrganizationIDs, []string{"org_1"}) {
 				t.Errorf("Expected user_1 in org_1, got %+v", info)
+			}
+		})
+	}
+}
+
+func TestSendOrgCreationInviteErrors(t *testing.T) {
+	const email = "first.user@example.com"
+	tests := []struct {
+		name             string
+		createInvitation http.HandlerFunc
+		wantSentinel     error // nil when the error should match neither
+	}{
+		{
+			name:             "address has an account",
+			createInvitation: clerkResponse(http.StatusUnprocessableEntity, `{"errors": [{"code": "form_identifier_exists", "message": "That email address is taken. Please try another."}]}`),
+			wantSentinel:     ErrEmailAlreadyRegistered,
+		},
+		{
+			name:             "address has a pending invitation",
+			createInvitation: clerkResponse(http.StatusBadRequest, `{"errors": [{"code": "duplicate_record", "message": "duplicate invitation", "long_message": "There are already pending invitations for the following email addresses: `+email+`"}]}`),
+			wantSentinel:     ErrEmailAlreadyInvited,
+		},
+		{
+			name:             "another error with status 422",
+			createInvitation: clerkResponse(http.StatusUnprocessableEntity, `{"errors": [{"code": "form_param_format_invalid", "message": "is invalid"}]}`),
+		},
+		{
+			name:             "another error with status 400",
+			createInvitation: clerkResponse(http.StatusBadRequest, `{"errors": [{"code": "invitations_not_supported", "message": "Invitations are only supported on instances that accept email addresses."}]}`),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			useFakeClerkAPI(t, map[string]http.HandlerFunc{"POST /invitations": tc.createInvitation})
+
+			_, err := (&ClerkService{}).SendOrgCreationInvite(t.Context(), email, uuid.New())
+			if err == nil {
+				t.Fatal("Expected an error, got none")
+			}
+			for _, sentinel := range []error{ErrEmailAlreadyRegistered, ErrEmailAlreadyInvited} {
+				if got, want := errors.Is(err, sentinel), sentinel == tc.wantSentinel; got != want {
+					t.Errorf("Expected errors.Is(err, %q) to be %t, got error: %v", sentinel, want, err)
+				}
+			}
+			if tc.wantSentinel != nil && strings.Contains(err.Error(), email) {
+				t.Errorf("Expected the error to leave out the address, because it gets logged, got: %v", err)
 			}
 		})
 	}

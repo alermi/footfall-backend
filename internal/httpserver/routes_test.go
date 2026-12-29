@@ -1190,6 +1190,49 @@ func TestSecondInitialInvitation(t *testing.T) {
 	}
 }
 
+func TestRefusedInitialInvitation(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})
+
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "address has an account", err: auth.ErrEmailAlreadyRegistered, wantStatus: http.StatusConflict, wantCode: "email_already_registered"},
+		{name: "address has a pending invitation", err: auth.ErrEmailAlreadyInvited, wantStatus: http.StatusConflict, wantCode: "email_already_invited"},
+		{name: "any other failure", err: errors.New("clerk is down"), wantStatus: http.StatusInternalServerError, wantCode: "internal"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tenantServer.authService.SendOrgCreationInviteFunc = func(ctx context.Context, emailAddress string, tenantID uuid.UUID) (string, error) {
+				if emailAddress == "refused@example.com" {
+					return "", tc.err
+				}
+				return "inv_" + uuid.NewString(), nil
+			}
+			tenantID := createTestTenant(t, tenantServer, "Invited tenant")
+			path := fmt.Sprintf("/tenants/%s/initial-invitation", tenantID)
+
+			status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "refused@example.com"}`)
+			if status != tc.wantStatus {
+				t.Fatalf("Expected status %d from POST %s, got %d: %s", tc.wantStatus, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != tc.wantCode {
+				t.Errorf("Expected error code %q, got %s", tc.wantCode, body)
+			}
+			if got := listTestTenants(t, tenantServer)[tenantID].InitialInvitationID; got != nil {
+				t.Errorf("Expected the tenant to have no initial invitation, got %q", *got)
+			}
+
+			if status, body := sendRequest(t, tenantServer, http.MethodPost, path, `{"email": "first.user@example.com"}`); status != http.StatusCreated {
+				t.Errorf("Expected status %d from POST %s for another address, got %d: %s", http.StatusCreated, path, status, body)
+			}
+		})
+	}
+}
+
 func TestRevokeMissingInitialInvitation(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	tenantServer.setCaller(&auth.UserAuthInformation{IsSystemAdmin: true})

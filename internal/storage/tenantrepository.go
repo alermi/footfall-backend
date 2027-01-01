@@ -70,9 +70,9 @@ func (tr *TenantRepository) InsertCamera(tx TenantTx, camera *models.Camera) err
 		return errors.New("camera cannot be nil")
 	}
 	if err := tx.Gorm().Create(camera).Error; err != nil {
-		// A new camera can only clash on p2p_id, because the database assigns its ID.
+		// A new camera can only clash on p2p_id or serial_number, because the database assigns its ID.
 		if isPgErrorCode(err, pgCodeUniqueViolation) {
-			return fmt.Errorf("%w: p2p_id %s: %w", ErrCameraAlreadyExists, camera.P2PID, err)
+			return fmt.Errorf("%w: %w", ErrCameraAlreadyExists, err)
 		}
 		return err
 	}

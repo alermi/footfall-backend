@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -160,9 +161,10 @@ func sendRequestWithTenantHeader(t *testing.T, tenantServer tenantTestServer, me
 	return resp.StatusCode, respBody
 }
 
-func addCameraRequestBody(t *testing.T, p2pID string, groupingIDs []uint) string {
+func addRaySharpCameraRequestBody(t *testing.T, p2pID string, groupingIDs []uint) string {
 	t.Helper()
 	request := map[string]any{
+		"type":     "raysharp",
 		"p2p_id":   p2pID,
 		"port":     8080,
 		"p2p_type": "tutk",
@@ -171,6 +173,19 @@ func addCameraRequestBody(t *testing.T, p2pID string, groupingIDs []uint) string
 		"username": "test-user",
 		"password": "test-password",
 	}
+	if groupingIDs != nil {
+		request["camera_grouping_ids"] = groupingIDs
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatalf("Failed to encode the request body: %v", err)
+	}
+	return string(body)
+}
+
+func addDahuaCameraRequestBody(t *testing.T, serialNumber string, groupingIDs []uint) string {
+	t.Helper()
+	request := map[string]any{"type": "dahua", "serial_number": serialNumber}
 	if groupingIDs != nil {
 		request["camera_grouping_ids"] = groupingIDs
 	}
@@ -221,11 +236,21 @@ func deleteTestGrouping(t *testing.T, tenantServer tenantTestServer, groupingID 
 	}
 }
 
-func createTestCamera(t *testing.T, tenantServer tenantTestServer, p2pID string, groupingIDs []uint) uint {
+func createTestRaySharpCamera(t *testing.T, tenantServer tenantTestServer, p2pID string, groupingIDs []uint) uint {
 	t.Helper()
-	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, p2pID, groupingIDs))
+	return postTestCamera(t, tenantServer, addRaySharpCameraRequestBody(t, p2pID, groupingIDs))
+}
+
+func createTestDahuaCamera(t *testing.T, tenantServer tenantTestServer, serialNumber string, groupingIDs []uint) uint {
+	t.Helper()
+	return postTestCamera(t, tenantServer, addDahuaCameraRequestBody(t, serialNumber, groupingIDs))
+}
+
+func postTestCamera(t *testing.T, tenantServer tenantTestServer, requestBody string) uint {
+	t.Helper()
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, requestBody)
 	if status != http.StatusCreated {
-		t.Fatalf("Failed to create camera %s: status %d: %s", p2pID, status, body)
+		t.Fatalf("Failed to create camera %s: status %d: %s", requestBody, status, body)
 	}
 	var camera cameraJSON
 	if err := json.Unmarshal(body, &camera); err != nil {
@@ -326,6 +351,19 @@ func sortedByID(cameras []cameraJSON) []cameraJSON {
 	return sorted
 }
 
+// sameJSON compares every field, so a field that shouldn't be there makes a difference too.
+func sameJSON(t *testing.T, got []byte, want string) bool {
+	t.Helper()
+	var gotValue, wantValue any
+	if err := json.Unmarshal(got, &gotValue); err != nil {
+		t.Fatalf("Failed to decode %s: %v", got, err)
+	}
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("Failed to decode %s: %v", want, err)
+	}
+	return reflect.DeepEqual(gotValue, wantValue)
+}
+
 // Tests check an error's code rather than its message, because clients switch on the code and the
 // message can be reworded.
 func codeFromErrorBody(t *testing.T, body []byte) string {
@@ -380,7 +418,7 @@ func TestPatchCameraGrouping(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	groupingID := createTestGrouping(t, tenantServer, "Biulding 1")
 	otherGroupingID := createTestGrouping(t, tenantServer, "Building 2")
-	cameraID := createTestCamera(t, tenantServer, "camera-1", []uint{groupingID, otherGroupingID})
+	cameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", []uint{groupingID, otherGroupingID})
 
 	path := fmt.Sprintf("/camera-groupings/%d", groupingID)
 	if status, body := sendRequest(t, tenantServer, http.MethodPatch, path, `{"name": "Building 1"}`); status != http.StatusOK {
@@ -484,7 +522,7 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 			// No grouping has an ID above the highest one created, so this one is unknown.
 			idsByName["Unknown"] = slices.Max(slices.Collect(maps.Values(idsByName))) + 1
 
-			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, "test-p2p", groupingIDsFor(idsByName, tc.groupings)))
+			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addRaySharpCameraRequestBody(t, "test-p2p", groupingIDsFor(idsByName, tc.groupings)))
 			if status != tc.wantStatus {
 				t.Fatalf("Expected status %d, got %d: %s", tc.wantStatus, status, body)
 			}
@@ -518,12 +556,94 @@ func TestPostCamerasWithGroupings(t *testing.T) {
 	}
 }
 
+func TestPostCameraOfEachType(t *testing.T) {
+	raySharpFields := `"p2p_id": "camera-1", "port": 8080, "ddns_id_server_addr": "ddns.example.com", "p2p_type": "tutk", "oem_type": "default", "protocol": "https"`
+	credentials := `"username": "test-user", "password": "test-password"`
+	tests := []struct {
+		testName      string
+		requestFields string
+		wantFields    string
+	}{
+		{
+			testName:      "raysharp",
+			requestFields: `"type": "raysharp", ` + raySharpFields + `, ` + credentials,
+			wantFields:    `"type": "raysharp", ` + raySharpFields,
+		},
+		{
+			testName:      "dahua",
+			requestFields: `"type": "dahua", "serial_number": "serial-1"`,
+			wantFields:    `"type": "dahua", "serial_number": "serial-1"`,
+		},
+		{
+			testName:      "dahua with raysharp fields",
+			requestFields: `"type": "dahua", "serial_number": "serial-1", ` + raySharpFields + `, ` + credentials,
+			wantFields:    `"type": "dahua", "serial_number": "serial-1"`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			tenantServer := newTenantTestServer(t)
+			groupingID := createTestGrouping(t, tenantServer, "Building 1")
+
+			requestBody := fmt.Sprintf(`{%s, "camera_grouping_ids": [%d]}`, tc.requestFields, groupingID)
+			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, requestBody)
+			if status != http.StatusCreated {
+				t.Fatalf("Expected status %d, got %d: %s", http.StatusCreated, status, body)
+			}
+			var created cameraJSON
+			if err := json.Unmarshal(body, &created); err != nil {
+				t.Fatalf("Failed to decode the created camera %s: %v", body, err)
+			}
+
+			want := fmt.Sprintf(`{"id": %d, %s, "camera_groupings": [{"id": %d, "name": "Building 1"}]}`, created.ID, tc.wantFields, groupingID)
+			if !sameJSON(t, body, want) {
+				t.Errorf("Expected the created camera %s, got %s", want, body)
+			}
+			if _, listBody := listTestCameras(t, tenantServer); !sameJSON(t, listBody, "["+want+"]") {
+				t.Errorf("Expected GET %s to list only %s, got %s", RouteCameras, want, listBody)
+			}
+		})
+	}
+}
+
+func TestPostInvalidCamera(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	// Every field that either type needs, so only the type is wrong in the cases that use them.
+	fields := `"serial_number": "serial-1", "p2p_id": "camera-1", "port": 8080, "p2p_type": "tutk", "oem_type": "default", "protocol": "https", "username": "test-user", "password": "test-password"`
+	tests := []struct {
+		testName string
+		body     string
+	}{
+		{testName: "missing type", body: `{` + fields + `}`},
+		{testName: "unknown type", body: `{"type": "unknown", ` + fields + `}`},
+		{testName: "missing serial_number", body: `{"type": "dahua"}`},
+		{testName: "empty serial_number", body: `{"type": "dahua", "serial_number": ""}`},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.testName, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, tc.body)
+			if status != http.StatusBadRequest {
+				t.Fatalf("Expected status %d, got %d: %s", http.StatusBadRequest, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+		})
+	}
+
+	if cameras, body := listTestCameras(t, tenantServer); len(cameras) != 0 {
+		t.Errorf("Expected no camera after the rejected requests, got %s", body)
+	}
+}
+
 func TestPostCameraWithDuplicateP2PID(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
-	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	cameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", nil)
 	wantCameras, _ := listTestCameras(t, tenantServer)
 
-	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addCameraRequestBody(t, "camera-1", nil))
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addRaySharpCameraRequestBody(t, "camera-1", nil))
 	if status != http.StatusConflict {
 		t.Fatalf("Expected status %d, got %d: %s", http.StatusConflict, status, body)
 	}
@@ -538,7 +658,62 @@ func TestPostCameraWithDuplicateP2PID(t *testing.T) {
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraID), ""); status != http.StatusOK {
 		t.Fatalf("Failed to delete camera %d: status %d: %s", cameraID, status, body)
 	}
-	createTestCamera(t, tenantServer, "camera-1", nil)
+	createTestRaySharpCamera(t, tenantServer, "camera-1", nil)
+}
+
+func TestPostCameraWithDuplicateSerialNumber(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	groupingID := createTestGrouping(t, tenantServer, "Building 1")
+	cameraID := createTestDahuaCamera(t, tenantServer, "serial-1", []uint{groupingID})
+	_, wantCameras := listTestCameras(t, tenantServer)
+
+	status, body := sendRequest(t, tenantServer, http.MethodPost, RouteCameras, addDahuaCameraRequestBody(t, "serial-1", nil))
+	if status != http.StatusConflict {
+		t.Fatalf("Expected status %d, got %d: %s", http.StatusConflict, status, body)
+	}
+	if got := codeFromErrorBody(t, body); got != "camera_already_exists" {
+		t.Errorf("Expected error code %q, got %s", "camera_already_exists", body)
+	}
+	if _, cameras := listTestCameras(t, tenantServer); !bytes.Equal(cameras, wantCameras) {
+		t.Errorf("Expected the cameras to stay %s after a rejected request, got %s", wantCameras, cameras)
+	}
+
+	// Removing the camera frees its serial number. Adding it again makes a new camera, which doesn't
+	// take over the removed one's groupings.
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraID), ""); status != http.StatusOK {
+		t.Fatalf("Failed to delete camera %d: status %d: %s", cameraID, status, body)
+	}
+	newCameraID := createTestDahuaCamera(t, tenantServer, "serial-1", nil)
+	if newCameraID == cameraID {
+		t.Errorf("Expected a new camera ID, got the removed camera's %d", cameraID)
+	}
+	want := fmt.Sprintf(`[{"id": %d, "type": "dahua", "serial_number": "serial-1", "camera_groupings": []}]`, newCameraID)
+	if _, cameras := listTestCameras(t, tenantServer); !sameJSON(t, cameras, want) {
+		t.Errorf("Expected the cameras %s, got %s", want, cameras)
+	}
+}
+
+func TestDeleteDahuaCamera(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	groupingID := createTestGrouping(t, tenantServer, "Building 1")
+	cameraID := createTestDahuaCamera(t, tenantServer, "serial-1", []uint{groupingID})
+
+	path := fmt.Sprintf("/cameras/%d", cameraID)
+	if status, body := sendRequest(t, tenantServer, http.MethodDelete, path, ""); status != http.StatusOK {
+		t.Fatalf("Expected status %d from DELETE %s, got %d: %s", http.StatusOK, path, status, body)
+	}
+
+	wantBodies := map[string]string{
+		RouteCameras:         `[]`,
+		RouteCameraGroupings: fmt.Sprintf(`[{"id": %d, "name": "Building 1", "cameras": []}]`, groupingID),
+		RouteCamerasStatus:   `{}`,
+	}
+	for route, want := range wantBodies {
+		status, body := sendRequest(t, tenantServer, http.MethodGet, route, "")
+		if status != http.StatusOK || !sameJSON(t, body, want) {
+			t.Errorf("Expected GET %s to return %s, got status %d: %s", route, want, status, body)
+		}
+	}
 }
 
 func TestGetCameras(t *testing.T) {
@@ -590,7 +765,7 @@ func TestGetCameras(t *testing.T) {
 			}
 			cameraIDs := map[string]uint{}
 			for _, camera := range tc.cameras {
-				cameraIDs[camera.p2pID] = createTestCamera(t, tenantServer, camera.p2pID, groupingIDsFor(idsByName, camera.groupings))
+				cameraIDs[camera.p2pID] = createTestRaySharpCamera(t, tenantServer, camera.p2pID, groupingIDsFor(idsByName, camera.groupings))
 			}
 			for _, p2pID := range tc.deletedP2PIDs {
 				if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", cameraIDs[p2pID]), ""); status != http.StatusOK {
@@ -612,9 +787,51 @@ func TestGetCameras(t *testing.T) {
 	}
 }
 
+func TestListsWithBothCameraTypes(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	groupingID := createTestGrouping(t, tenantServer, "Building 1")
+	raySharpID := createTestRaySharpCamera(t, tenantServer, "camera-1", []uint{groupingID})
+	dahuaID := createTestDahuaCamera(t, tenantServer, "serial-1", []uint{groupingID})
+
+	_, camerasBody := listTestCameras(t, tenantServer)
+	var cameras []json.RawMessage
+	if err := json.Unmarshal(camerasBody, &cameras); err != nil {
+		t.Fatalf("Failed to decode the cameras %s: %v", camerasBody, err)
+	}
+	status, groupingsBody := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
+	if status != http.StatusOK {
+		t.Fatalf("Expected status %d from GET %s, got %d: %s", http.StatusOK, RouteCameraGroupings, status, groupingsBody)
+	}
+	var groupings []cameraGroupingJSON
+	if err := json.Unmarshal(groupingsBody, &groupings); err != nil {
+		t.Fatalf("Failed to decode the groupings %s: %v", groupingsBody, err)
+	}
+	if len(cameras) != 2 || len(groupings) != 1 || len(groupings[0].Cameras) != 2 {
+		t.Fatalf("Expected 2 cameras and one grouping with both, got %s and %s", camerasBody, groupingsBody)
+	}
+
+	for _, fields := range []string{
+		fmt.Sprintf(`"id": %d, "type": "raysharp", "p2p_id": "camera-1", "port": 8080, "ddns_id_server_addr": "", "p2p_type": "tutk", "oem_type": "default", "protocol": "https"`, raySharpID),
+		fmt.Sprintf(`"id": %d, "type": "dahua", "serial_number": "serial-1"`, dahuaID),
+	} {
+		// Each camera can be anywhere in the lists, because their order isn't part of the contract.
+		want := fmt.Sprintf(`{%s, "camera_groupings": [{"id": %d, "name": "Building 1"}]}`, fields, groupingID)
+		if !slices.ContainsFunc(cameras, func(camera json.RawMessage) bool { return sameJSON(t, camera, want) }) {
+			t.Errorf("Expected GET %s to list %s, got %s", RouteCameras, want, camerasBody)
+		}
+		wantInGrouping := "{" + fields + "}"
+		if !slices.ContainsFunc(groupings[0].Cameras, func(camera json.RawMessage) bool { return sameJSON(t, camera, wantInGrouping) }) {
+			t.Errorf("Expected GET %s to list %s, got %s", RouteCameraGroupings, wantInGrouping, groupingsBody)
+		}
+	}
+}
+
 func TestGetCamerasStatus(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
-	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	cameraIDs := []uint{
+		createTestRaySharpCamera(t, tenantServer, "camera-1", nil),
+		createTestDahuaCamera(t, tenantServer, "serial-1", nil),
+	}
 
 	status, body := sendRequest(t, tenantServer, http.MethodGet, RouteCamerasStatus, "")
 	if status != http.StatusOK {
@@ -625,23 +842,25 @@ func TestGetCamerasStatus(t *testing.T) {
 	if err := json.Unmarshal(body, &statuses); err != nil {
 		t.Fatalf("Failed to decode the statuses %s: %v", body, err)
 	}
-	cameraStatus := statuses[cameraID]
-	if got := cameraStatus["camera_id"]; got != float64(cameraID) {
-		t.Errorf("Expected camera_id %d, got %s", cameraID, body)
-	}
-	if got := cameraStatus["state"]; got != "unknown" {
-		t.Errorf("Expected a camera without a fetch to have the state %q, got %s", "unknown", body)
-	}
-	lastUpdated, _ := cameraStatus["last_updated"].(string)
-	if _, err := time.Parse(time.RFC3339, lastUpdated); err != nil {
-		t.Errorf("Expected last_updated to be a timestamp, got %s", body)
+	for _, cameraID := range cameraIDs {
+		cameraStatus := statuses[cameraID]
+		if got := cameraStatus["camera_id"]; got != float64(cameraID) {
+			t.Errorf("Expected camera_id %d, got %s", cameraID, body)
+		}
+		if got := cameraStatus["state"]; got != "unknown" {
+			t.Errorf("Expected a camera without a fetch to have the state %q, got %s", "unknown", body)
+		}
+		lastUpdated, _ := cameraStatus["last_updated"].(string)
+		if _, err := time.Parse(time.RFC3339, lastUpdated); err != nil {
+			t.Errorf("Expected last_updated to be a timestamp, got %s", body)
+		}
 	}
 }
 
 func TestPatchCamera(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
-	cameraID := createTestCamera(t, tenantServer, "camera-1", nil)
-	otherCameraID := createTestCamera(t, tenantServer, "camera-2", nil)
+	cameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", nil)
+	otherCameraID := createTestRaySharpCamera(t, tenantServer, "camera-2", nil)
 
 	path := fmt.Sprintf("/cameras/%d", cameraID)
 	if status, body := sendRequest(t, tenantServer, http.MethodPatch, path, `{"record": {"port": 9090}}`); status != http.StatusOK {
@@ -651,6 +870,28 @@ func TestPatchCamera(t *testing.T) {
 	wantPorts := map[uint]int{cameraID: 9090, otherCameraID: 8080}
 	if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
 		t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+	}
+}
+
+func TestPatchCameraWithEmptyRequiredSetting(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	path := fmt.Sprintf("/cameras/%d", createTestRaySharpCamera(t, tenantServer, "camera-1", nil))
+	_, wantCameras := listTestCameras(t, tenantServer)
+
+	for _, setting := range []string{"p2p_type", "oem_type", "protocol"} {
+		t.Run(setting, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, http.MethodPatch, path, fmt.Sprintf(`{"record": {"port": 9090, %q: ""}}`, setting))
+			if status != http.StatusBadRequest {
+				t.Fatalf("Expected status %d from PATCH %s, got %d: %s", http.StatusBadRequest, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+		})
+	}
+
+	if _, cameras := listTestCameras(t, tenantServer); !bytes.Equal(cameras, wantCameras) {
+		t.Errorf("Expected cameras %s, got %s", wantCameras, cameras)
 	}
 }
 
@@ -666,7 +907,7 @@ func TestPatchCameraWithGroupings(t *testing.T) {
 
 	// Every case changes a new camera that starts on port 8080 in these groupings.
 	startGroupingIDs := []uint{building1, building2}
-	createTestCamera(t, tenantServer, "other-camera", startGroupingIDs)
+	createTestRaySharpCamera(t, tenantServer, "other-camera", startGroupingIDs)
 
 	tests := []struct {
 		testName        string
@@ -690,7 +931,7 @@ func TestPatchCameraWithGroupings(t *testing.T) {
 
 	for i, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
-			cameraID := createTestCamera(t, tenantServer, fmt.Sprintf("camera-%d", i), startGroupingIDs)
+			cameraID := createTestRaySharpCamera(t, tenantServer, fmt.Sprintf("camera-%d", i), startGroupingIDs)
 			// The tenant's other cameras have to stay as they were.
 			wantGroupingIDs := listTestCameraGroupingIDs(t, tenantServer)
 			wantGroupingIDs[cameraID] = tc.wantGroupingIDs
@@ -729,7 +970,7 @@ func TestCameraPortRange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(fmt.Sprintf("POST port %d", tc.port), func(t *testing.T) {
 			tenantServer := newTenantTestServer(t)
-			requestBody := fmt.Sprintf(`{"p2p_id": "test-p2p", "port": %d, "p2p_type": "tutk", "oem_type": "default", "protocol": "https", "username": "test-user", "password": "test-password"}`, tc.port)
+			requestBody := fmt.Sprintf(`{"type": "raysharp", "p2p_id": "test-p2p", "port": %d, "p2p_type": "tutk", "oem_type": "default", "protocol": "https", "username": "test-user", "password": "test-password"}`, tc.port)
 			wantStatus := http.StatusBadRequest
 			var wantPorts []int
 			if tc.valid {
@@ -750,7 +991,7 @@ func TestCameraPortRange(t *testing.T) {
 
 		t.Run(fmt.Sprintf("PATCH port %d", tc.port), func(t *testing.T) {
 			tenantServer := newTenantTestServer(t)
-			cameraID := createTestCamera(t, tenantServer, "test-p2p", nil)
+			cameraID := createTestRaySharpCamera(t, tenantServer, "test-p2p", nil)
 			wantStatus := http.StatusBadRequest
 			wantPorts := listTestCameraPorts(t, tenantServer)
 			if tc.valid {
@@ -792,7 +1033,7 @@ func TestPostCameraActivityBackfills(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantServer := newTenantTestServerWithFetcher(t, cameraOutcomeFetcher{outcome: tc.outcome})
-			path := fmt.Sprintf("/cameras/%d/activity-backfills", createTestCamera(t, tenantServer, "test-p2p", nil))
+			path := fmt.Sprintf("/cameras/%d/activity-backfills", createTestRaySharpCamera(t, tenantServer, "test-p2p", nil))
 
 			status, body := sendRequest(t, tenantServer, http.MethodPost, path, backfillBody)
 			if status != tc.wantStatus {
@@ -859,10 +1100,10 @@ func TestDeleteCameraGrouping(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	keptGroupingID := createTestGrouping(t, tenantServer, "Building 1")
 	deletedGroupingID := createTestGrouping(t, tenantServer, "Demolished")
-	sharedCameraID := createTestCamera(t, tenantServer, "camera-1", []uint{keptGroupingID, deletedGroupingID})
-	otherCameraID := createTestCamera(t, tenantServer, "camera-2", []uint{deletedGroupingID})
+	sharedCameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", []uint{keptGroupingID, deletedGroupingID})
+	otherCameraID := createTestRaySharpCamera(t, tenantServer, "camera-2", []uint{deletedGroupingID})
 	// A deleted camera keeps its rows in camera_camera_grouping, and they mustn't block the delete.
-	deletedCameraID := createTestCamera(t, tenantServer, "camera-3", []uint{deletedGroupingID})
+	deletedCameraID := createTestRaySharpCamera(t, tenantServer, "camera-3", []uint{deletedGroupingID})
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
 		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
 	}
@@ -987,7 +1228,7 @@ func TestCameraRoutesRejectInvalidPathIDs(t *testing.T) {
 
 func TestCameraRoutesReturnNotFoundForMissingCameras(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
-	deletedCameraID := createTestCamera(t, tenantServer, "camera-1", nil)
+	deletedCameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", nil)
 	if status, body := sendRequest(t, tenantServer, http.MethodDelete, fmt.Sprintf("/cameras/%d", deletedCameraID), ""); status != http.StatusOK {
 		t.Fatalf("Failed to delete camera %d: status %d: %s", deletedCameraID, status, body)
 	}
@@ -1336,7 +1577,7 @@ func TestTenantRoutesReturnNotFoundForUnknownTenants(t *testing.T) {
 func TestTenantRoutesRefuseMembersOfOtherTenants(t *testing.T) {
 	tenantServer := newTenantTestServer(t)
 	groupingID := createTestGrouping(t, tenantServer, "Building 1")
-	cameraID := createTestCamera(t, tenantServer, "camera-1", []uint{groupingID})
+	cameraID := createTestRaySharpCamera(t, tenantServer, "camera-1", []uint{groupingID})
 	_, camerasBefore := listTestCameras(t, tenantServer)
 	groupingsStatus, groupingsBefore := sendRequest(t, tenantServer, http.MethodGet, RouteCameraGroupings, "")
 	if groupingsStatus != http.StatusOK {
@@ -1363,7 +1604,7 @@ func TestTenantRoutesRefuseMembersOfOtherTenants(t *testing.T) {
 		body   string
 	}{
 		{method: http.MethodGet, path: RouteCameras},
-		{method: http.MethodPost, path: RouteCameras, body: addCameraRequestBody(t, "camera-2", []uint{groupingID})},
+		{method: http.MethodPost, path: RouteCameras, body: addRaySharpCameraRequestBody(t, "camera-2", []uint{groupingID})},
 		{method: http.MethodPatch, path: cameraPath, body: `{"record": {"port": 9090}}`},
 		{method: http.MethodDelete, path: cameraPath},
 		{method: http.MethodGet, path: RouteCamerasStatus},

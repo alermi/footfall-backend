@@ -22,9 +22,16 @@ func InsertCameras(t *testing.T, store TenantTxRunner, tenantID uuid.UUID, camer
 	runTenantTx(t, store, tenantID, "insert the test cameras", func(tx storage.TenantTx) error {
 		for _, cameraID := range cameraIDs {
 			camera := models.Camera{
-				ID: cameraID,
-				// Camera.BeforeCreate rejects an empty p2p_id, and the column is unique.
-				CameraConnectionConfig: models.CameraConnectionConfig{P2PID: fmt.Sprintf("test-p2p-%d", cameraID)},
+				ID:   cameraID,
+				Type: models.CameraTypeRaySharp,
+				// The table refuses empty required fields, and p2p_id is unique.
+				RaySharp: &models.RaySharpDetails{
+					P2PID:    fmt.Sprintf("test-p2p-%d", cameraID),
+					Port:     8080,
+					P2PType:  "tutk",
+					OEMType:  "default",
+					Protocol: "https",
+				},
 			}
 			if err := tx.Gorm().Create(&camera).Error; err != nil {
 				return err

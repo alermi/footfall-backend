@@ -332,15 +332,21 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 	return func(w http.ResponseWriter, r *http.Request) error {
 		// Parse JSON request body
 		type AddCameraRequest struct {
-			P2PID             string `json:"p2p_id"`
-			Port              int    `json:"port"`
-			CameraGroupingIDs []uint `json:"camera_grouping_ids"`
-			DDNSIDServerAddr  string `json:"ddns_id_server_addr"`
-			P2PType           string `json:"p2p_type"`
-			OEMType           string `json:"oem_type"`
-			Protocol          string `json:"protocol"`
-			Username          string `json:"username"`
-			Password          string `json:"password"`
+			Type              models.CameraType `json:"type"`
+			CameraGroupingIDs []uint            `json:"camera_grouping_ids"`
+
+			// RaySharp cameras
+			P2PID            string `json:"p2p_id"`
+			Port             int    `json:"port"`
+			DDNSIDServerAddr string `json:"ddns_id_server_addr"`
+			P2PType          string `json:"p2p_type"`
+			OEMType          string `json:"oem_type"`
+			Protocol         string `json:"protocol"`
+			Username         string `json:"username"`
+			Password         string `json:"password"`
+
+			// Dahua cameras
+			SerialNumber string `json:"serial_number"`
 		}
 
 		var cameraReq AddCameraRequest
@@ -348,67 +354,80 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return err
 		}
 
-		// Validate required fields
-		if cameraReq.P2PID == "" {
-			return badRequest("missing p2p_id parameter", nil)
-		}
-
-		if cameraReq.Port == 0 {
-			return badRequest("missing port parameter", nil)
-		}
-		if err := validateCameraPort(cameraReq.Port); err != nil {
-			return err
-		}
-
-		if cameraReq.P2PType == "" {
-			return badRequest("missing p2p_type parameter", nil)
-		}
-
-		if cameraReq.OEMType == "" {
-			return badRequest("missing oem_type parameter", nil)
-		}
-
-		if cameraReq.Protocol == "" {
-			return badRequest("missing protocol parameter", nil)
-		}
-
-		if cameraReq.Username == "" {
-			return badRequest("missing username parameter", nil)
-		}
-
-		if cameraReq.Password == "" {
-			return badRequest("missing password parameter", nil)
-		}
 		tenantID, err := TenantIDFromRequestContext(r)
 		if err != nil {
 			return err
 		}
-
-		credentials := models.CameraCredentials{
-			Username: cameraReq.Username,
-			Password: cameraReq.Password,
-		}
-		cameraConfig := models.CameraConnectionConfig{
-			P2PID:            cameraReq.P2PID,
-			Port:             cameraReq.Port,
-			DDNSIDServerAddr: cameraReq.DDNSIDServerAddr,
-			P2PType:          cameraReq.P2PType,
-			OEMType:          cameraReq.OEMType,
-			Protocol:         cameraReq.Protocol,
-		}
-
 		tenantService, err := tenantServiceForRequest(r, tenantServiceFactory)
 		if err != nil {
 			return err
 		}
 
-		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
+		var camera *models.Camera
+		switch cameraReq.Type {
+		case models.CameraTypeRaySharp:
+			if cameraReq.P2PID == "" {
+				return badRequest("missing p2p_id parameter", nil)
+			}
+
+			if cameraReq.Port == 0 {
+				return badRequest("missing port parameter", nil)
+			}
+			if err := validateCameraPort(cameraReq.Port); err != nil {
+				return err
+			}
+
+			if cameraReq.P2PType == "" {
+				return badRequest("missing p2p_type parameter", nil)
+			}
+
+			if cameraReq.OEMType == "" {
+				return badRequest("missing oem_type parameter", nil)
+			}
+
+			if cameraReq.Protocol == "" {
+				return badRequest("missing protocol parameter", nil)
+			}
+
+			if cameraReq.Username == "" {
+				return badRequest("missing username parameter", nil)
+			}
+
+			if cameraReq.Password == "" {
+				return badRequest("missing password parameter", nil)
+			}
+
+			credentials := models.CameraCredentials{
+				Username: cameraReq.Username,
+				Password: cameraReq.Password,
+			}
+			details := models.RaySharpDetails{
+				P2PID:            cameraReq.P2PID,
+				Port:             cameraReq.Port,
+				DDNSIDServerAddr: cameraReq.DDNSIDServerAddr,
+				P2PType:          cameraReq.P2PType,
+				OEMType:          cameraReq.OEMType,
+				Protocol:         cameraReq.Protocol,
+			}
+			camera, err = tenantService.CreateRaySharpCamera(r.Context(), credentials, details, cameraReq.CameraGroupingIDs)
+		case models.CameraTypeDahua:
+			if cameraReq.SerialNumber == "" {
+				return badRequest("missing serial_number parameter", nil)
+			}
+
+			details := models.DahuaDetails{SerialNumber: cameraReq.SerialNumber}
+			camera, err = tenantService.CreateDahuaCamera(r.Context(), details, cameraReq.CameraGroupingIDs)
+		case "":
+			return badRequest("missing type parameter", nil)
+		default:
+			return badRequest("invalid type", nil)
+		}
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
 				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
 			}
 			if errors.Is(err, storage.ErrCameraAlreadyExists) {
-				return newHTTPError(http.StatusConflict, codeCameraAlreadyExists, "a camera with this p2p_id already exists", err)
+				return newHTTPError(http.StatusConflict, codeCameraAlreadyExists, "a camera with this p2p_id or serial_number already exists", err)
 			}
 			return internalServerError("could not create camera", err)
 		}
@@ -416,7 +435,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 		if err := encodeJSONResponse(w, camera, http.StatusCreated); err != nil {
 			return err
 		}
-		slog.Info("Camera added successfully", "p2p_id", cameraReq.P2PID, "tenant_id", tenantID)
+		slog.Info("Camera added successfully", "camera_id", camera.ID, "camera_type", camera.Type, "tenant_id", tenantID)
 		return nil
 	}
 }
@@ -525,6 +544,15 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 				if err := validateCameraPort(*cameraPatchReq.Record.Port); err != nil {
 					return err
 				}
+			}
+			if cameraPatchReq.Record.P2PType != nil && *cameraPatchReq.Record.P2PType == "" {
+				return badRequest("p2p_type must not be empty", nil)
+			}
+			if cameraPatchReq.Record.OEMType != nil && *cameraPatchReq.Record.OEMType == "" {
+				return badRequest("oem_type must not be empty", nil)
+			}
+			if cameraPatchReq.Record.Protocol != nil && *cameraPatchReq.Record.Protocol == "" {
+				return badRequest("protocol must not be empty", nil)
 			}
 		}
 		// TODO: Validate the record's other values too: the allowed p2p_type, oem_type and protocol values.

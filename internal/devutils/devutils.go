@@ -75,10 +75,10 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 		slog.Warn(fmt.Sprintf("Skipping camera seed for tenant %[1]d: TEST_P2P_ID_%[1]d, TEST_USERNAME_%[1]d, TEST_PASSWORD_%[1]d, TEST_PORT_%[1]d not set", number))
 		return &SeededTenant{Tenant: tenant}, nil
 	}
-	camera, err := tenantService.CreateCamera(ctx, models.CameraCredentials{
+	camera, err := tenantService.CreateRaySharpCamera(ctx, models.CameraCredentials{
 		Username: tenantSeed.Camera.Username,
 		Password: tenantSeed.Camera.Password,
-	}, models.CameraConnectionConfig{
+	}, models.RaySharpDetails{
 		P2PID:            tenantSeed.Camera.P2PID,
 		Port:             tenantSeed.Camera.Port,
 		DDNSIDServerAddr: "",

@@ -1,5 +1,12 @@
 package models
 
+type CameraType string
+
+const (
+	CameraTypeRaySharp CameraType = "raysharp"
+	CameraTypeDahua    CameraType = "dahua"
+)
+
 type DetectionType string
 
 const (

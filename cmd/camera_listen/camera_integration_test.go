@@ -18,7 +18,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
-	cameraConnectionConfig := models.CameraConnectionConfig{
+	details := models.RaySharpDetails{
 		P2PID:            fixture.P2PID,
 		Port:             fixture.Port,
 		OEMType:          "default",
@@ -27,7 +27,7 @@ func TestSingleDeviceConnectAndDisconnect(t *testing.T) {
 		P2PType:          "tutk",
 	}
 	ctx := context.Background()
-	cameraClient, err := cameraclient.New(ctx, deviceCommunicator, cameraConnectionConfig)
+	cameraClient, err := cameraclient.New(ctx, deviceCommunicator, details)
 	if err != nil {
 		t.Fatalf("could not create a new camera client: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
-	camera1 := models.CameraConnectionConfig{
+	camera1 := models.RaySharpDetails{
 		P2PID:            fixture1.P2PID,
 		Port:             fixture1.Port,
 		OEMType:          "default",
@@ -66,7 +66,7 @@ func TestConcurrentDeviceConnectAndDisconnect(t *testing.T) {
 		DDNSIDServerAddr: "",
 		P2PType:          "tutk",
 	}
-	camera2 := models.CameraConnectionConfig{
+	camera2 := models.RaySharpDetails{
 		P2PID:            fixture2.P2PID,
 		Port:             fixture2.Port,
 		OEMType:          "default",

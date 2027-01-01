@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -36,26 +37,39 @@ type CameraCredentials struct {
 type Camera struct {
 	gorm.Model      `json:"-"`
 	ID              uint             `gorm:"primaryKey" json:"id"`
+	Type            CameraType       `gorm:"column:type;not null;check:chk_camera_type,type IN ('raysharp', 'dahua')" json:"type"`
 	CameraGroupings []CameraGrouping `gorm:"many2many:camera_camera_grouping;" json:"camera_groupings,omitzero"`
-	CameraConnectionConfig
+	// Only the details of the camera's own type are set, and the other pointer is nil. MarshalJSON
+	// adds their fields to the camera's.
+	RaySharp *RaySharpDetails `gorm:"embedded" json:"-"`
+	Dahua    *DahuaDetails    `gorm:"embedded" json:"-"`
 }
 
-type CameraConnectionConfig struct {
-	P2PID string `gorm:"column:p2p_id;not null;index:idx_camera_p2p_id_active,unique,where:deleted_at IS NULL" json:"p2p_id"`
+type RaySharpDetails struct {
+	P2PID string `gorm:"column:p2p_id;index:idx_camera_p2p_id_active,unique,where:deleted_at IS NULL;check:chk_camera_raysharp,p2p_id <> '' AND num_nonnulls(p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol) = CASE WHEN type = 'raysharp' THEN 6 ELSE 0 END" json:"p2p_id"`
 	//TODO: Consider uint16 port
-	Port int `gorm:"column:port;not null" json:"port"`
+	Port int `gorm:"column:port;check:chk_camera_port,port > 0" json:"port"`
 	//TODO: Add detect type?
-	DDNSIDServerAddr string `gorm:"column:ddns_id_server_addr;not null" json:"ddns_id_server_addr"`
-	P2PType          string `gorm:"column:p2p_type;not null" json:"p2p_type"`
-	OEMType          string `gorm:"column:oem_type;not null" json:"oem_type"`
-	Protocol         string `gorm:"column:protocol;not null" json:"protocol"`
+	DDNSIDServerAddr string `gorm:"column:ddns_id_server_addr" json:"ddns_id_server_addr"`
+	P2PType          string `gorm:"column:p2p_type;check:chk_camera_p2p_type,p2p_type <> ''" json:"p2p_type"`
+	OEMType          string `gorm:"column:oem_type;check:chk_camera_oem_type,oem_type <> ''" json:"oem_type"`
+	Protocol         string `gorm:"column:protocol;check:chk_camera_protocol,protocol <> ''" json:"protocol"`
 }
 
-func (c *Camera) BeforeCreate(tx *gorm.DB) (err error) {
-	if c.P2PID == "" {
-		return errors.New("p2p_id is required")
-	}
-	return
+type DahuaDetails struct {
+	SerialNumber string `gorm:"column:serial_number;index:idx_camera_serial_number_active,unique,where:deleted_at IS NULL;check:chk_camera_dahua,serial_number <> '' AND (serial_number IS NOT NULL) = (type = 'dahua')" json:"serial_number"`
+}
+
+// MarshalJSON puts the details of the camera's type next to its other fields, so that clients get
+// one flat object.
+func (c Camera) MarshalJSON() ([]byte, error) {
+	// alias has the same fields but no methods, so json.Marshal doesn't call this method again.
+	type alias Camera
+	return json.Marshal(struct {
+		alias
+		*RaySharpDetails // a nil one is left out
+		*DahuaDetails
+	}{alias(c), c.RaySharp, c.Dahua})
 }
 
 const (

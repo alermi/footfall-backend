@@ -43,8 +43,8 @@ func initSDK() (*rssdkwrapper.SDKAdapter, func()) {
 }
 
 func newActivityFetcher(deviceCommunicator *rssdkwrapper.SDKAdapter) *cameraproxy.CameraProxy {
-	return cameraproxy.NewActivityFetcher(func(ctx context.Context, config models.CameraConnectionConfig) (cameraproxy.CameraActivityClient, error) {
-		return cameraclient.New(ctx, deviceCommunicator, config)
+	return cameraproxy.NewActivityFetcher(func(ctx context.Context, details models.RaySharpDetails) (cameraproxy.CameraActivityClient, error) {
+		return cameraclient.New(ctx, deviceCommunicator, details)
 	})
 }
 

@@ -27,16 +27,16 @@ const (
 )
 
 type CameraClient struct {
-	cameraConnectionConfig models.CameraConnectionConfig
-	communicator           DeviceCommunicator
-	deviceID               uintptr
-	connectionInfo         *ConnectionCallbackInfo
-	channelName            string
-	httpClient             *http.Client
+	details        models.RaySharpDetails
+	communicator   DeviceCommunicator
+	deviceID       uintptr
+	connectionInfo *ConnectionCallbackInfo
+	channelName    string
+	httpClient     *http.Client
 }
 
 // TODO: Probably move the create device outside the constructor
-func New(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConnectionConfig models.CameraConnectionConfig) (*CameraClient, error) {
+func New(ctx context.Context, deviceCommunicator DeviceCommunicator, details models.RaySharpDetails) (*CameraClient, error) {
 	if deviceCommunicator == nil {
 		return nil, errors.New("communicator is nil")
 	}
@@ -50,7 +50,7 @@ func New(ctx context.Context, deviceCommunicator DeviceCommunicator, cameraConne
 	httpClient := &http.Client{
 		Timeout: constants.HTTPClientTimeout,
 	}
-	return &CameraClient{cameraConnectionConfig: cameraConnectionConfig, communicator: deviceCommunicator, deviceID: deviceID, channelName: "", httpClient: httpClient}, nil
+	return &CameraClient{details: details, communicator: deviceCommunicator, deviceID: deviceID, channelName: "", httpClient: httpClient}, nil
 }
 
 func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
@@ -65,16 +65,12 @@ func (ch *CameraClient) DestroyDevice(ctx context.Context) error {
 	return nil
 }
 
-func (ch *CameraClient) CameraConnectionConfig() models.CameraConnectionConfig {
-	return ch.cameraConnectionConfig
-}
-
 func (ch *CameraClient) Connect(ctx context.Context, username string, password string) error {
 	timeoutContext, cancel := context.WithTimeout(ctx, constants.ClientConnectTimeout)
 	defer cancel()
 	loginChannel := make(chan LoginResponse, 1)
 	connectionCallbackFunc := createConnectionCallbackFunc(loginChannel)
-	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceID, connectionCallbackFunc, ch.cameraConnectionConfig.P2PID, ch.cameraConnectionConfig.Port, username, password, ch.cameraConnectionConfig.DDNSIDServerAddr, ch.cameraConnectionConfig.P2PType, ch.cameraConnectionConfig.OEMType, ch.cameraConnectionConfig.Protocol)
+	err := ch.communicator.DeviceLogin(timeoutContext, ch.deviceID, connectionCallbackFunc, ch.details.P2PID, ch.details.Port, username, password, ch.details.DDNSIDServerAddr, ch.details.P2PType, ch.details.OEMType, ch.details.Protocol)
 	if err != nil {
 		slog.Error("Error on DeviceLogin", "error", err)
 		return err

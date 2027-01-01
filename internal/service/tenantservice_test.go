@@ -300,7 +300,8 @@ func TestRemoveCameraDuringFetch(t *testing.T) {
 	ctx := t.Context()
 
 	credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-	camera, err := tenantService.CreateCamera(ctx, credentials, models.CameraConnectionConfig{P2PID: "test-p2p"}, nil)
+	details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
+	camera, err := tenantService.CreateCamera(ctx, credentials, details, nil)
 	if err != nil {
 		t.Fatalf("Failed to create the camera: %v", err)
 	}
@@ -370,7 +371,8 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2"})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-			camera, err := tenantService.CreateCamera(t.Context(), credentials, models.CameraConnectionConfig{P2PID: "test-p2p"}, tc.groupingIDs)
+			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
+			camera, err := tenantService.CreateCamera(t.Context(), credentials, details, tc.groupingIDs)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
 			}
@@ -435,8 +437,8 @@ func TestFailedModifyCameraChangesNothing(t *testing.T) {
 			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-			config := models.CameraConnectionConfig{P2PID: "test-p2p", Port: 8080, DDNSIDServerAddr: "ddns.example.com", P2PType: "tutk", OEMType: "default", Protocol: "https"}
-			camera, err := tenantService.CreateCamera(ctx, credentials, config, []uint{1, 2})
+			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, DDNSIDServerAddr: "ddns.example.com", P2PType: "tutk", OEMType: "default", Protocol: "https"}
+			camera, err := tenantService.CreateCamera(ctx, credentials, details, []uint{1, 2})
 			if err != nil {
 				t.Fatalf("Failed to create the camera: %v", err)
 			}
@@ -467,13 +469,13 @@ func TestFailedModifyCameraChangesNothing(t *testing.T) {
 			if len(cameras) != 1 {
 				t.Fatalf("Expected 1 camera, got %d", len(cameras))
 			}
-			if got := cameras[0].CameraConnectionConfig; got != config {
-				t.Errorf("Expected the settings to stay %+v, got %+v", config, got)
+			if got := cameras[0].RaySharp; got == nil || *got != details {
+				t.Errorf("Expected the settings to stay %+v, got %+v", details, got)
 			}
 			if got, want := cameraGroupingIDs(cameras[0]), []uint{1, 2}; !slices.Equal(got, want) {
 				t.Errorf("Expected the camera to stay in groupings %v, got %v", want, got)
 			}
-			gotCredentials, err := tenantService.tenantSecrets.CameraCredentials(config.P2PID)
+			gotCredentials, err := tenantService.tenantSecrets.CameraCredentials(details.P2PID)
 			if err != nil {
 				t.Fatalf("Failed to get the credentials: %v", err)
 			}
@@ -518,7 +520,8 @@ func TestFailedModifyCameraKeepsLaterChanges(t *testing.T) {
 			testutils.InsertGroupings(t, store, tenantID, map[uint]string{1: "Building 1", 2: "Building 2", 3: "Building 3"})
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
-			camera, err := tenantService.CreateCamera(ctx, credentials, models.CameraConnectionConfig{P2PID: "test-p2p", Port: 8080}, []uint{1})
+			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
+			camera, err := tenantService.CreateCamera(ctx, credentials, details, []uint{1})
 			if err != nil {
 				t.Fatalf("Failed to create the camera: %v", err)
 			}
@@ -546,7 +549,7 @@ func TestFailedModifyCameraKeepsLaterChanges(t *testing.T) {
 			if len(cameras) != 1 {
 				t.Fatalf("Expected 1 camera, got %d", len(cameras))
 			}
-			if got := cameras[0].Port; got != tc.wantPort {
+			if got := cameras[0].RaySharp.Port; got != tc.wantPort {
 				t.Errorf("Expected port %d, got %d", tc.wantPort, got)
 			}
 			if got := cameraGroupingIDs(cameras[0]); !slices.Equal(got, tc.wantGroupingIDs) {

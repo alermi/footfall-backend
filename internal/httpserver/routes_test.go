@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -651,6 +652,28 @@ func TestPatchCamera(t *testing.T) {
 	wantPorts := map[uint]int{cameraID: 9090, otherCameraID: 8080}
 	if gotPorts := listTestCameraPorts(t, tenantServer); !maps.Equal(gotPorts, wantPorts) {
 		t.Errorf("Expected ports by camera ID %v, got %v", wantPorts, gotPorts)
+	}
+}
+
+func TestPatchCameraWithEmptyRequiredSetting(t *testing.T) {
+	tenantServer := newTenantTestServer(t)
+	path := fmt.Sprintf("/cameras/%d", createTestCamera(t, tenantServer, "camera-1", nil))
+	_, wantCameras := listTestCameras(t, tenantServer)
+
+	for _, setting := range []string{"p2p_type", "oem_type", "protocol"} {
+		t.Run(setting, func(t *testing.T) {
+			status, body := sendRequest(t, tenantServer, http.MethodPatch, path, fmt.Sprintf(`{"record": {"port": 9090, %q: ""}}`, setting))
+			if status != http.StatusBadRequest {
+				t.Fatalf("Expected status %d from PATCH %s, got %d: %s", http.StatusBadRequest, path, status, body)
+			}
+			if got := codeFromErrorBody(t, body); got != "bad_request" {
+				t.Errorf("Expected error code %q, got %s", "bad_request", body)
+			}
+		})
+	}
+
+	if _, cameras := listTestCameras(t, tenantServer); !bytes.Equal(cameras, wantCameras) {
+		t.Errorf("Expected cameras %s, got %s", wantCameras, cameras)
 	}
 }
 

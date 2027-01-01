@@ -388,7 +388,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			Username: cameraReq.Username,
 			Password: cameraReq.Password,
 		}
-		cameraConfig := models.CameraConnectionConfig{
+		details := models.RaySharpDetails{
 			P2PID:            cameraReq.P2PID,
 			Port:             cameraReq.Port,
 			DDNSIDServerAddr: cameraReq.DDNSIDServerAddr,
@@ -402,7 +402,7 @@ func addCameraHandler(tenantServiceFactory *service.TenantServiceFactory) routeH
 			return err
 		}
 
-		camera, err := tenantService.CreateCamera(r.Context(), credentials, cameraConfig, cameraReq.CameraGroupingIDs)
+		camera, err := tenantService.CreateCamera(r.Context(), credentials, details, cameraReq.CameraGroupingIDs)
 		if err != nil {
 			if errors.Is(err, storage.ErrCameraGroupingNotFound) {
 				return newHTTPError(http.StatusBadRequest, codeCameraGroupingNotFound, "camera grouping not found", err)
@@ -525,6 +525,15 @@ func modifyCameraHandler(tenantServiceFactory *service.TenantServiceFactory) rou
 				if err := validateCameraPort(*cameraPatchReq.Record.Port); err != nil {
 					return err
 				}
+			}
+			if cameraPatchReq.Record.P2PType != nil && *cameraPatchReq.Record.P2PType == "" {
+				return badRequest("p2p_type must not be empty", nil)
+			}
+			if cameraPatchReq.Record.OEMType != nil && *cameraPatchReq.Record.OEMType == "" {
+				return badRequest("oem_type must not be empty", nil)
+			}
+			if cameraPatchReq.Record.Protocol != nil && *cameraPatchReq.Record.Protocol == "" {
+				return badRequest("protocol must not be empty", nil)
 			}
 		}
 		// TODO: Validate the record's other values too: the allowed p2p_type, oem_type and protocol values.

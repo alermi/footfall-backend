@@ -203,7 +203,7 @@ func (ts *TenantService) RenameCameraGrouping(ctx context.Context, cameraGroupin
 	})
 }
 
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, config models.CameraConnectionConfig, groupingIDs []uint) (*models.Camera, error) {
+func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, details models.RaySharpDetails, groupingIDs []uint) (*models.Camera, error) {
 	comp := compensator.New(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
@@ -211,7 +211,8 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 		}
 	}()
 	camera := &models.Camera{
-		CameraConnectionConfig: config,
+		Type:     models.CameraTypeRaySharp,
+		RaySharp: &details,
 	}
 
 	var createdCamera *models.Camera
@@ -249,14 +250,14 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	})
 
 	//TODO: Probably insert or OVERWRITE the credentials if it already exists
-	err = ts.tenantSecrets.StoreCameraCredentials(config.P2PID, credentials)
+	err = ts.tenantSecrets.StoreCameraCredentials(details.P2PID, credentials)
 	if err != nil {
 		slog.Error("Error storing camera credentials", "error", err)
 		return nil, err
 	}
 	comp.AddRollback(func(rollbackCtx context.Context) error {
 		//TODO: Make this take in a context
-		return ts.tenantSecrets.DeleteCameraCredentials(config.P2PID)
+		return ts.tenantSecrets.DeleteCameraCredentials(details.P2PID)
 	})
 
 	comp.SetSuccess()
@@ -322,11 +323,11 @@ func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modify
 
 			if modifyCameraReq.Record != nil {
 				if err := ts.tenantRepository.ModifyCamera(tx, cameraID, storage.ModifyCameraRepositoryRequest{
-					Port:             &originalCamera.Port,
-					DDNSIDServerAddr: &originalCamera.DDNSIDServerAddr,
-					P2PType:          &originalCamera.P2PType,
-					OEMType:          &originalCamera.OEMType,
-					Protocol:         &originalCamera.Protocol,
+					Port:             &originalCamera.RaySharp.Port,
+					DDNSIDServerAddr: &originalCamera.RaySharp.DDNSIDServerAddr,
+					P2PType:          &originalCamera.RaySharp.P2PType,
+					OEMType:          &originalCamera.RaySharp.OEMType,
+					Protocol:         &originalCamera.RaySharp.Protocol,
 				}); err != nil {
 					return err
 				}
@@ -341,17 +342,17 @@ func (ts *TenantService) ModifyCamera(ctx context.Context, cameraID uint, modify
 	})
 
 	if modifyCameraReq.Credentials != nil {
-		originalCredentials, err := ts.tenantSecrets.CameraCredentials(originalCamera.P2PID)
+		originalCredentials, err := ts.tenantSecrets.CameraCredentials(originalCamera.RaySharp.P2PID)
 		if err != nil {
 			return fmt.Errorf("error getting camera credentials while modifying: %w", err)
 		}
 
-		if err = ts.tenantSecrets.UpdateCameraCredentials(originalCamera.P2PID, *modifyCameraReq.Credentials); err != nil {
+		if err = ts.tenantSecrets.UpdateCameraCredentials(originalCamera.RaySharp.P2PID, *modifyCameraReq.Credentials); err != nil {
 			return fmt.Errorf("error while modifying camera credentials: %w", err)
 		}
 
 		comp.AddRollback(func(rollbackCtx context.Context) error {
-			return ts.tenantSecrets.UpdateCameraCredentials(originalCamera.P2PID, originalCredentials)
+			return ts.tenantSecrets.UpdateCameraCredentials(originalCamera.RaySharp.P2PID, originalCredentials)
 		})
 
 	}
@@ -371,17 +372,17 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 		return fmt.Errorf("error getting camera while removing: %w", err)
 	}
 
-	credentials, err := ts.tenantSecrets.CameraCredentials(camera.P2PID)
+	credentials, err := ts.tenantSecrets.CameraCredentials(camera.RaySharp.P2PID)
 	if err != nil {
 		return fmt.Errorf("error getting camera credentials while removing: %w", err)
 	}
 
-	if err := ts.tenantSecrets.DeleteCameraCredentials(camera.P2PID); err != nil {
+	if err := ts.tenantSecrets.DeleteCameraCredentials(camera.RaySharp.P2PID); err != nil {
 		return fmt.Errorf("error while removing camera credentials: %w", err)
 	}
 
 	comp.AddRollback(func(ctx context.Context) error {
-		return ts.tenantSecrets.StoreCameraCredentials(camera.P2PID, credentials)
+		return ts.tenantSecrets.StoreCameraCredentials(camera.RaySharp.P2PID, credentials)
 	})
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
@@ -511,16 +512,16 @@ func (ts *TenantService) BuildUniformActivityFetchParams(
 				})
 			}
 		}
-		credentials, err := ts.tenantSecrets.CameraCredentials(camera.P2PID)
+		credentials, err := ts.tenantSecrets.CameraCredentials(camera.RaySharp.P2PID)
 		if err != nil {
-			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials for camera %d (p2p_id: %s): %w", camera.ID, camera.P2PID, err)
+			return ActivityFetchParams{}, fmt.Errorf("error getting camera credentials for camera %d (p2p_id: %s): %w", camera.ID, camera.RaySharp.P2PID, err)
 		}
 		cameraFetchCriterias = append(cameraFetchCriterias, CameraFetchCriteria{
-			CameraID:         camera.ID,
-			Username:         credentials.Username,
-			Password:         credentials.Password,
-			ConnectionConfig: camera.CameraConnectionConfig,
-			FetchCriterias:   fetchCriterias,
+			CameraID:       camera.ID,
+			Username:       credentials.Username,
+			Password:       credentials.Password,
+			Details:        *camera.RaySharp,
+			FetchCriterias: fetchCriterias,
 		})
 	}
 

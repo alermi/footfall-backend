@@ -78,7 +78,7 @@ func seedTenant(ctx context.Context, tenantManagementService *service.TenantMana
 	camera, err := tenantService.CreateCamera(ctx, models.CameraCredentials{
 		Username: tenantSeed.Camera.Username,
 		Password: tenantSeed.Camera.Password,
-	}, models.CameraConnectionConfig{
+	}, models.RaySharpDetails{
 		P2PID:            tenantSeed.Camera.P2PID,
 		Port:             tenantSeed.Camera.Port,
 		DDNSIDServerAddr: "",

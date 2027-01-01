@@ -108,6 +108,16 @@ No two of a tenant's current cameras SHALL have the same `serial_number`. A remo
 - **THEN** the API answers 400 with the code `bad_request`
 - **AND** the camera keeps its serial number
 
+### Requirement: Required settings can't be emptied
+
+When the `record` of a `PATCH /cameras/{camera_id}` has an empty `p2p_type`, `oem_type` or `protocol`, the API SHALL answer 400 with the code `bad_request` and change nothing.
+
+#### Scenario: Emptying a required setting
+
+- **WHEN** a client sends `PATCH /cameras/{camera_id}` for a RaySharp camera with a new `port` and an empty `protocol` in `record`
+- **THEN** the API answers 400 with the code `bad_request`
+- **AND** the camera keeps its port and its protocol
+
 ### Requirement: Removing a Dahua camera
 
 `DELETE /cameras/{camera_id}` SHALL remove a Dahua camera from the lists of cameras, groupings and statuses.

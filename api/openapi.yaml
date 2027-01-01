@@ -1043,10 +1043,13 @@ components:
           type: string
         p2p_type:
           type: string
+          minLength: 1
         oem_type:
           type: string
+          minLength: 1
         protocol:
           type: string
+          minLength: 1
 
     CameraCredentials:
       type: object

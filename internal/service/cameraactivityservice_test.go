@@ -148,8 +148,9 @@ func TestFetchingAllDetectionTypes(t *testing.T) {
 
 	testCameraID := uint(1)
 	camera := models.Camera{
-		ID: testCameraID,
-		CameraConnectionConfig: models.CameraConnectionConfig{
+		ID:   testCameraID,
+		Type: models.CameraTypeRaySharp,
+		RaySharp: &models.RaySharpDetails{
 			P2PID:            fixture.P2PID,
 			Port:             fixture.Port,
 			OEMType:          "default",
@@ -241,8 +242,9 @@ func TestLargeDateRangeFetch(t *testing.T) {
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
-		ID: testCameraID,
-		CameraConnectionConfig: models.CameraConnectionConfig{
+		ID:   testCameraID,
+		Type: models.CameraTypeRaySharp,
+		RaySharp: &models.RaySharpDetails{
 			P2PID:            fixture.P2PID,
 			Port:             fixture.Port,
 			OEMType:          "default",
@@ -324,10 +326,10 @@ type mockClientFactory struct {
 	createdClientMutex sync.Mutex
 }
 
-func (c *mockClientFactory) NewCameraClient(ctx context.Context, cameraConnectionConfig models.CameraConnectionConfig) (cameraproxy.CameraActivityClient, error) {
+func (c *mockClientFactory) NewCameraClient(ctx context.Context, details models.RaySharpDetails) (cameraproxy.CameraActivityClient, error) {
 	c.createdClientMutex.Lock()
 	defer c.createdClientMutex.Unlock()
-	client := &mockClient{camera: cameraConnectionConfig, failOn: c.failOn}
+	client := &mockClient{failOn: c.failOn}
 	c.createdClients = append(c.createdClients, client)
 	return client, nil
 }
@@ -355,14 +357,12 @@ var mockInitialData = []int32{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 
 // mock camera handler that can simulate EOF for a specific date once, then succeed
 type mockClient struct {
-	camera     models.CameraConnectionConfig
 	failOn     civil.Date
 	failed     bool
 	fetchCount int
 	mu         sync.Mutex
 }
 
-func (m *mockClient) CameraConnectionConfig() models.CameraConnectionConfig        { return m.camera }
 func (m *mockClient) Connect(ctx context.Context, username, password string) error { return nil }
 func (m *mockClient) Disconnect(ctx context.Context) error                         { return nil }
 func (m *mockClient) FetchCrossCountingDailyStat(ctx context.Context, date civil.Date, det models.DetectionType, cross models.CrossType, _ time.Duration) ([]int32, error) {
@@ -388,13 +388,14 @@ func TestFetchWithEOFRetry(t *testing.T) {
 	mockTenantStore := &mockTenantStore{}
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
-	cameraConfig := models.CameraConnectionConfig{P2PID: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
+	details := models.RaySharpDetails{P2PID: "p2p", Port: 0}
+	_ = mockSecretsStore.StoreCameraCredentials(details.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
-		CameraConnectionConfig: cameraConfig,
-		ID:                     testCameraID,
+		ID:       testCameraID,
+		Type:     models.CameraTypeRaySharp,
+		RaySharp: &details,
 	}
 
 	clientFactory := mockClientFactory{
@@ -481,13 +482,14 @@ func TestFetchingFinalizedCounts(t *testing.T) {
 	mockTenantStore := &mockTenantStore{}
 	activityService := NewCameraActivityService(uuid.New(), mockTenantStore, mockActivityRepository, mockSecretsStore)
 
-	cameraConfig := models.CameraConnectionConfig{P2PID: "p2p", Port: 0}
-	_ = mockSecretsStore.StoreCameraCredentials(cameraConfig.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
+	details := models.RaySharpDetails{P2PID: "p2p", Port: 0}
+	_ = mockSecretsStore.StoreCameraCredentials(details.P2PID, models.CameraCredentials{Username: "u", Password: "p"})
 	testDetectionType := models.DetectionTypePerson
 	testCameraID := uint(1)
 	camera := models.Camera{
-		ID:                     testCameraID,
-		CameraConnectionConfig: cameraConfig,
+		ID:       testCameraID,
+		Type:     models.CameraTypeRaySharp,
+		RaySharp: &details,
 	}
 	clientFactory := mockClientFactory{}
 	activityFetcher := cameraproxy.NewActivityFetcher(clientFactory.NewCameraClient)

@@ -4,9 +4,10 @@ The decisions named here are in [design.md](design.md), and the quoted requireme
 
 ## 1. Table and model
 
-- [ ] 1.1 Rename `CameraConnectionConfig` to `RaySharpDetails`, and the fields, parameters and variables named after it to `Details` or `details` (decision 2). Nothing calls the method `CameraConnectionConfig()`, so delete it. Verify: `make check` passes, and no name in the Go code contains `ConnectionConfig`.
-- [ ] 1.2 Create the migration `internal/migrator/tenant/00005_add_dahua_cameras.sql` with `goose -s create add_dahua_cameras sql`: the columns `type` and `serial_number`, the six RaySharp columns made nullable, the three checks and the unique index (decision 1). Verify: after migrating a schema that already has a camera in it, that camera is a `raysharp` one and its other fields are unchanged.
-- [ ] 1.3 Give `models.Camera` the fields `Type`, `RaySharp` and `Dahua`, with a new `DahuaDetails` struct for the serial number, GORM tags for the checks and the index, and `MarshalJSON` (decisions 2 and 5). `BeforeCreate` requires the P2P ID or the serial number, depending on the type. Update the code, test fixtures and tests that read RaySharp fields from a camera, which the compiler lists. Verify: `TestSchemaDrift` and the existing service and route tests pass.
+- [x] 1.1 Rename `CameraConnectionConfig` to `RaySharpDetails`, and the fields, parameters and variables named after it to `Details` or `details` (decision 2). Nothing calls the method `CameraConnectionConfig()`, so delete it. Verify: `make check` passes, and no name in the Go code contains `ConnectionConfig`.
+- [x] 1.2 Create the migration `internal/migrator/tenant/00005_add_dahua_cameras.sql` with `goose -s create add_dahua_cameras sql`: the columns `type` and `serial_number`, the six RaySharp columns made nullable, the first three checks and the unique index (decision 1). Verify: after migrating a schema that already has a camera in it, that camera is a `raysharp` one and its other fields are unchanged.
+- [x] 1.3 Give `models.Camera` the fields `Type`, `RaySharp` and `Dahua`, with a new `DahuaDetails` struct for the serial number, GORM tags for the checks and the index, and `MarshalJSON` (decisions 2 and 5). Update the code, test fixtures and tests that read RaySharp fields from a camera, which the compiler lists. Verify: `TestSchemaDrift` and the existing service and route tests pass.
+- [x] 1.4 Refuse empty required fields: add a condition for each to the checks in the migration and the model, and remove `Camera.BeforeCreate` (decision 1). Make `modifyCameraHandler` answer 400 for an empty `p2p_type`, `oem_type` or `protocol`, and give the three a `minLength` in `api/openapi.yaml`. Fill in the required fields that test cameras lack. Verify: a new route test covers the scenario of "Required settings can't be emptied", the existing tests pass, and an OpenAPI 3.1 linter accepts the file.
 
 ## 2. Adding, listing and removing Dahua cameras
 
@@ -29,3 +30,4 @@ The decisions named here are in [design.md](design.md), and the quoted requireme
 ## Workflow follow-up
 
 - Before this change is released, the website has to send `type: "raysharp"` when it adds a camera (see "Migration Plan" in design.md).
+- Also before the release, check that no camera in production has an empty required field (see "Risks / Trade-offs" in design.md).

@@ -7,7 +7,7 @@
 - A camera is one row in its tenant's `camera` table. The six RaySharp fields are `NOT NULL` columns, and `models.Camera` embeds them as `CameraConnectionConfig`, so the code reads `camera.P2PID` directly.
 - A RaySharp camera's username and password are in Infisical, stored under its P2P ID.
 - The scheduler builds one fetch request for all of a tenant's cameras. If it can't get the login of one of them, the whole request fails. A panic there would stop the API, because only the HTTP handlers recover from panics.
-- Migrations have to be additive, because a rollback runs the previous release on the new schema.
+- Migrations are normally additive, because a rollback runs the previous release on the new schema. This release won't be rolled back, so its migration doesn't have to be.
 - `camera_proxy_worker` gets `CameraConnectionConfig` as JSON, so the JSON names of its fields have to stay.
 
 ## Goals / Non-Goals
@@ -25,18 +25,24 @@
 
 ### 1. One table, with a check for each type
 
-`camera` gets the columns `type` and `serial_number`, and its six RaySharp columns become nullable. Three checks and an index replace what `NOT NULL` ensured, so every row has the fields of its own type and no others:
+`camera` gets the columns `type` and `serial_number`, and its six RaySharp columns become nullable. The first three checks and the index replace what `NOT NULL` ensured, so every row has the fields of its own type and no others. The checks also refuse empty required fields:
 
 ```sql
 CHECK (type IN ('raysharp', 'dahua'))
-CHECK (num_nonnulls(p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol) = CASE WHEN type = 'raysharp' THEN 6 ELSE 0 END)
-CHECK ((serial_number IS NOT NULL) = (type = 'dahua'))
+CHECK (p2p_id <> '' AND num_nonnulls(p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol) = CASE WHEN type = 'raysharp' THEN 6 ELSE 0 END)
+CHECK (serial_number <> '' AND (serial_number IS NOT NULL) = (type = 'dahua'))
+CHECK (port > 0)
+CHECK (p2p_type <> '')
+CHECK (oem_type <> '')
+CHECK (protocol <> '')
 UNIQUE INDEX ON camera (serial_number) WHERE deleted_at IS NULL
 ```
 
-- `type` is `NOT NULL DEFAULT 'raysharp'`. The default fills the existing rows. It also lets the previous release, which doesn't know the column, add cameras after a rollback.
+- `type` is `NOT NULL` without a default, so an insert that leaves it out fails. The migration fills the existing rows with `raysharp`.
+- Go code that forgets a field writes an empty string or a 0, not NULL, so every required field has a condition of its own against that. The other type's fields are NULL, which passes. `ddns_id_server_addr` has no such condition, because it may be empty.
+- These conditions replace `Camera.BeforeCreate`, which covers only the P2P ID, and only when a camera is added. Clients get a 400 from the handlers, before the table has to refuse anything.
 - The unique index skips removed cameras, the way the one on `p2p_id` does.
-- The GORM tags describe the same checks and index, because `TestSchemaDrift` compares the models with the migrations.
+- The GORM tags describe the same checks and index, because `TestSchemaDrift` compares the models with the migrations. GORM allows only one check per field, so the conditions for `p2p_id` and `serial_number` are part of their type's check.
 
 Alternative: a table for each type next to a shared one. Every read would need a join.
 
@@ -71,12 +77,13 @@ Alternative: one method with a general input and optional credentials. It would 
 
 ```go
 func (c Camera) MarshalJSON() ([]byte, error) {
-	type camera Camera // drops this method, which would otherwise call itself
+	// alias has the same fields but no methods, so json.Marshal doesn't call this method again.
+	type alias Camera
 	return json.Marshal(struct {
-		camera
+		alias
 		*RaySharpDetails // a nil one is left out
 		*DahuaDetails
-	}{camera(c), c.RaySharp, c.Dahua})
+	}{alias(c), c.RaySharp, c.Dahua})
 }
 ```
 
@@ -99,7 +106,8 @@ With a default of `raysharp`, a client that forgets the `type` of a Dahua camera
 
 - [Once `type` is required, a website that doesn't send it can't add cameras] → The website sends `type` first. Today's API ignores the field.
 - [The website can't show a camera list that has a Dahua camera in it] → Nobody adds a Dahua camera until the website supports them. The API doesn't enforce this.
-- [After a rollback, one Dahua camera stops the previous release's fetches for its whole tenant] → Remove the Dahua cameras before rolling back. They can be added again later with the same serial numbers.
+- [The previous release doesn't fully work on the new schema: it can't add cameras, because it doesn't set `type`, and a Dahua camera stops its fetches for that whole tenant] → Accepted, because this release won't be rolled back.
+- [A camera that already has an empty required field makes the migration fail, and then the API doesn't start. Until now, `PATCH` could empty `p2p_type`, `oem_type` and `protocol`] → Before the release, look for such cameras in production, removed ones included.
 - [A Dahua camera shows as `idle` 20 minutes after it was added, or after the API started] → Accepted until reports can be taken in. That change sets a status rule that fits hourly reports.
 - [Two tenants can have a camera with the same serial number] → Accepted, as with P2P IDs. If the report intake is going to find a report's tenant by serial number, that change has to rule it out.
 - [A field that both structs have, such as `port`, gets lost without an error: the JSON leaves it out for both types, and if both map to the same column, GORM stores a Dahua camera's value as NULL] → This matters once Dahua cameras get a field that RaySharp has too. It then needs a column of its own, and `MarshalJSON` has to embed only the struct of the camera's type.
@@ -107,7 +115,7 @@ With a default of `raysharp`, a client that forgets the `type` of a Dahua camera
 ## Migration Plan
 
 1. Website: send `type: "raysharp"` when adding a camera, and release that.
-2. Backend: release this change. `db-migrate` updates the tenant schemas before the API starts.
+2. Backend: check that no camera in production has an empty required field, then release this change. `db-migrate` updates the tenant schemas before the API starts.
 3. Website: support Dahua cameras. After that, the first one can be added.
 
-Rollback: remove any Dahua cameras, then redeploy the previous commit. It runs on the new schema.
+Rollback: none. See the risk about the previous release.

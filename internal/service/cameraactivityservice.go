@@ -172,11 +172,11 @@ func (am *CameraActivityService) FetchMissingActivity(
 
 		}
 		cameraFetchGroups = append(cameraFetchGroups, cameraproxy.CameraFetchGroup{
-			CameraID:         cameraFetchCriteria.CameraID,
-			FetchGroups:      fetchGroups,
-			Username:         cameraFetchCriteria.Username,
-			Password:         cameraFetchCriteria.Password,
-			ConnectionConfig: cameraFetchCriteria.ConnectionConfig,
+			CameraID:    cameraFetchCriteria.CameraID,
+			FetchGroups: fetchGroups,
+			Username:    cameraFetchCriteria.Username,
+			Password:    cameraFetchCriteria.Password,
+			Details:     cameraFetchCriteria.Details,
 		})
 	}
 	//TODO: Pull out the hard coded options
@@ -216,11 +216,11 @@ func (am *CameraActivityService) StoreFetchedActivity(
 }
 
 type CameraFetchCriteria struct {
-	CameraID         uint
-	FetchCriterias   []FetchCriteria
-	Username         string
-	Password         string
-	ConnectionConfig models.CameraConnectionConfig
+	CameraID       uint
+	FetchCriterias []FetchCriteria
+	Username       string
+	Password       string
+	Details        models.RaySharpDetails
 }
 type FetchCriteria struct {
 	StartDate     civil.Date

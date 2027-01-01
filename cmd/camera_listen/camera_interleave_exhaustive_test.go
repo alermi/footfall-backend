@@ -28,7 +28,7 @@ const NumberOfLifecycleTransitions = NumberOfLifecycleStates - 1
 type LifecycleState int
 
 type CameraLifecycle struct {
-	camera             models.CameraConnectionConfig
+	camera             models.RaySharpDetails
 	deviceCommunicator cameraclient.DeviceCommunicator
 	lifecycleState     LifecycleState
 	cameraClient       *cameraclient.CameraClient
@@ -38,7 +38,7 @@ type CameraLifecycle struct {
 	t                  *testing.T
 }
 
-func NewCameraLifecycle(camera models.CameraConnectionConfig, username string, password string, deviceCommunicator cameraclient.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraLifecycle {
+func NewCameraLifecycle(camera models.RaySharpDetails, username string, password string, deviceCommunicator cameraclient.DeviceCommunicator, ctx context.Context, t *testing.T) *CameraLifecycle {
 	return &CameraLifecycle{camera: camera, username: username, password: password, deviceCommunicator: deviceCommunicator, ctx: ctx, lifecycleState: InitialLifecycleState, t: t, cameraClient: nil}
 }
 
@@ -166,7 +166,7 @@ func TestInterleavedScenarios(t *testing.T) {
 	deviceCommunicator := &rssdkwrapper.SDKAdapter{}
 	deviceCommunicator.Init()
 
-	camera1 := models.CameraConnectionConfig{
+	camera1 := models.RaySharpDetails{
 		P2PID:            fixture1.P2PID,
 		Port:             fixture1.Port,
 		OEMType:          "default",
@@ -174,7 +174,7 @@ func TestInterleavedScenarios(t *testing.T) {
 		DDNSIDServerAddr: "",
 		P2PType:          "tutk",
 	}
-	camera2 := models.CameraConnectionConfig{
+	camera2 := models.RaySharpDetails{
 		P2PID:            fixture2.P2PID,
 		Port:             fixture2.Port,
 		OEMType:          "default",

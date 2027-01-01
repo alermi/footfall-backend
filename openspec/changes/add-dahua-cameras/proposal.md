@@ -12,6 +12,7 @@ The app can only store RaySharp cameras: every camera needs the six fields the R
 - **BREAKING**: `POST /cameras` requires `type`.
 - Responses list a camera's `type` next to that type's fields, in one flat object. RaySharp cameras keep every field they have today.
 - `PATCH /cameras/{camera_id}` can change only the groupings of a Dahua camera. It refuses `record` and `credentials` with a 400.
+- `PATCH /cameras/{camera_id}` refuses an empty `p2p_type`, `oem_type` or `protocol` with a 400. Today it stores them.
 - `POST /cameras/{camera_id}/activity-backfills` refuses Dahua cameras with a 400.
 - The scheduler polls only RaySharp cameras. Without this, a single Dahua camera would stop polling for its whole tenant.
 
@@ -33,7 +34,7 @@ None. The project has no specs yet.
 
 ## Impact
 
-- **Database:** one additive migration of the `camera` table in every tenant schema.
+- **Database:** one migration of the `camera` table in every tenant schema.
 - **Code:** `internal/models`, `internal/storage`, `internal/service` and `internal/httpserver`, plus the dev seed and the test fixtures, which build RaySharp cameras. A rename also touches the code that fetches from RaySharp cameras: `internal/cameraclient`, `internal/cameraproxy` and `cmd`.
 - **API:** `api/openapi.yaml` describes both types.
 - **Docs:** `README.md` and `docs/development.md` name RaySharp as the only camera vendor.

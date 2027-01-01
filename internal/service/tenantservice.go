@@ -203,37 +203,19 @@ func (ts *TenantService) RenameCameraGrouping(ctx context.Context, cameraGroupin
 	})
 }
 
-func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.CameraCredentials, details models.RaySharpDetails, groupingIDs []uint) (*models.Camera, error) {
+func (ts *TenantService) CreateRaySharpCamera(ctx context.Context, credentials models.CameraCredentials, details models.RaySharpDetails, groupingIDs []uint) (*models.Camera, error) {
 	comp := compensator.New(3)
 	defer func() {
 		if err := comp.ExecuteRollbacks(ctx); err != nil {
 			slog.Error("Error executing rollbacks", "error", err)
 		}
 	}()
-	camera := &models.Camera{
+
+	camera, err := ts.insertCamera(ctx, &models.Camera{
 		Type:     models.CameraTypeRaySharp,
 		RaySharp: &details,
-	}
-
-	var createdCamera *models.Camera
-	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
-		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
-			return fmt.Errorf(`could not insert camera: %w`, err)
-		}
-		if err := ts.tenantRepository.SetCameraGroupings(tx, camera.ID, groupingIDs); err != nil {
-			return fmt.Errorf(`could not set camera groupings: %w`, err)
-		}
-		// Read back because inserting the links doesn't load the groupings, and callers get the
-		// camera the way CamerasIncludingGroupings lists it.
-		var err error
-		createdCamera, err = ts.tenantRepository.CameraByIDIncludingGroupings(tx, camera.ID)
-		if err != nil {
-			return fmt.Errorf(`could not read back the created camera: %w`, err)
-		}
-		return nil
-	})
+	}, groupingIDs)
 	if err != nil {
-		slog.Error("Error inserting camera", "error", err)
 		return nil, err
 	}
 
@@ -261,6 +243,44 @@ func (ts *TenantService) CreateCamera(ctx context.Context, credentials models.Ca
 	})
 
 	comp.SetSuccess()
+	return camera, nil
+}
+
+func (ts *TenantService) CreateDahuaCamera(ctx context.Context, details models.DahuaDetails, groupingIDs []uint) (*models.Camera, error) {
+	camera, err := ts.insertCamera(ctx, &models.Camera{
+		Type:  models.CameraTypeDahua,
+		Dahua: &details,
+	}, groupingIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	ts.cameraStatusMap.Set(camera.ID, camerastatus.StatusUnknown)
+	return camera, nil
+}
+
+func (ts *TenantService) insertCamera(ctx context.Context, camera *models.Camera, groupingIDs []uint) (*models.Camera, error) {
+	var createdCamera *models.Camera
+	err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
+		if err := ts.tenantRepository.InsertCamera(tx, camera); err != nil {
+			return fmt.Errorf(`could not insert camera: %w`, err)
+		}
+		if err := ts.tenantRepository.SetCameraGroupings(tx, camera.ID, groupingIDs); err != nil {
+			return fmt.Errorf(`could not set camera groupings: %w`, err)
+		}
+		// Read back because inserting the links doesn't load the groupings, and callers get the
+		// camera the way CamerasIncludingGroupings lists it.
+		var err error
+		createdCamera, err = ts.tenantRepository.CameraByIDIncludingGroupings(tx, camera.ID)
+		if err != nil {
+			return fmt.Errorf(`could not read back the created camera: %w`, err)
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Error("Error inserting camera", "error", err)
+		return nil, err
+	}
 	return createdCamera, nil
 }
 
@@ -372,18 +392,21 @@ func (ts *TenantService) RemoveCamera(ctx context.Context, cameraID uint) error 
 		return fmt.Errorf("error getting camera while removing: %w", err)
 	}
 
-	credentials, err := ts.tenantSecrets.CameraCredentials(camera.RaySharp.P2PID)
-	if err != nil {
-		return fmt.Errorf("error getting camera credentials while removing: %w", err)
-	}
+	// Only RaySharp cameras have credentials.
+	if camera.RaySharp != nil {
+		credentials, err := ts.tenantSecrets.CameraCredentials(camera.RaySharp.P2PID)
+		if err != nil {
+			return fmt.Errorf("error getting camera credentials while removing: %w", err)
+		}
 
-	if err := ts.tenantSecrets.DeleteCameraCredentials(camera.RaySharp.P2PID); err != nil {
-		return fmt.Errorf("error while removing camera credentials: %w", err)
-	}
+		if err := ts.tenantSecrets.DeleteCameraCredentials(camera.RaySharp.P2PID); err != nil {
+			return fmt.Errorf("error while removing camera credentials: %w", err)
+		}
 
-	comp.AddRollback(func(ctx context.Context) error {
-		return ts.tenantSecrets.StoreCameraCredentials(camera.RaySharp.P2PID, credentials)
-	})
+		comp.AddRollback(func(ctx context.Context) error {
+			return ts.tenantSecrets.StoreCameraCredentials(camera.RaySharp.P2PID, credentials)
+		})
+	}
 
 	if err := ts.tenantStore.WithTenantTx(ctx, ts.tenantID, func(tx storage.TenantTx) error {
 		return ts.tenantRepository.DeleteCamera(tx, cameraID)

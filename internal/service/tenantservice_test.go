@@ -79,8 +79,8 @@ func TestInitialization(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
 			tenantService := newTestTenantService(t)
-			// Cameras exist as rows when the server starts. CreateCamera would also put them in the
-			// status map, which is Initialize's job here.
+			// Cameras exist as rows when the server starts. CreateRaySharpCamera would also put them in
+			// the status map, which is Initialize's job here.
 			testutils.InsertCameras(t, tenantService.tenantStore, tenantService.tenantID, tc.cameraIDs)
 
 			initializeStartTimestamp := time.Now()
@@ -301,7 +301,7 @@ func TestRemoveCameraDuringFetch(t *testing.T) {
 
 	credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
 	details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
-	camera, err := tenantService.CreateCamera(ctx, credentials, details, nil)
+	camera, err := tenantService.CreateRaySharpCamera(ctx, credentials, details, nil)
 	if err != nil {
 		t.Fatalf("Failed to create the camera: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestCreateCameraWithGroupings(t *testing.T) {
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
 			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
-			camera, err := tenantService.CreateCamera(t.Context(), credentials, details, tc.groupingIDs)
+			camera, err := tenantService.CreateRaySharpCamera(t.Context(), credentials, details, tc.groupingIDs)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Expected error %v, got: %v", tc.wantErr, err)
 			}
@@ -438,7 +438,7 @@ func TestFailedModifyCameraChangesNothing(t *testing.T) {
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
 			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, DDNSIDServerAddr: "ddns.example.com", P2PType: "tutk", OEMType: "default", Protocol: "https"}
-			camera, err := tenantService.CreateCamera(ctx, credentials, details, []uint{1, 2})
+			camera, err := tenantService.CreateRaySharpCamera(ctx, credentials, details, []uint{1, 2})
 			if err != nil {
 				t.Fatalf("Failed to create the camera: %v", err)
 			}
@@ -521,7 +521,7 @@ func TestFailedModifyCameraKeepsLaterChanges(t *testing.T) {
 
 			credentials := models.CameraCredentials{Username: "test-user", Password: "test-password"}
 			details := models.RaySharpDetails{P2PID: "test-p2p", Port: 8080, P2PType: "tutk", OEMType: "default", Protocol: "https"}
-			camera, err := tenantService.CreateCamera(ctx, credentials, details, []uint{1})
+			camera, err := tenantService.CreateRaySharpCamera(ctx, credentials, details, []uint{1})
 			if err != nil {
 				t.Fatalf("Failed to create the camera: %v", err)
 			}

@@ -107,7 +107,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "Code `camera_already_exists`: another of the tenant's cameras has this `p2p_id`."
+          description: "Code `camera_already_exists`: another of the tenant's cameras has this `p2p_id` or `serial_number`."
           content:
             application/json:
               schema:
@@ -752,8 +752,18 @@ components:
       enum: [Cross In, Cross Out]
 
     CameraFields:
-      type: object
       description: A camera without its groupings, as a camera grouping lists it.
+      oneOf:
+        - $ref: "#/components/schemas/RaySharpCameraFields"
+        - $ref: "#/components/schemas/DahuaCameraFields"
+      discriminator:
+        propertyName: type
+        mapping:
+          raysharp: "#/components/schemas/RaySharpCameraFields"
+          dahua: "#/components/schemas/DahuaCameraFields"
+
+    RaySharpCameraFields:
+      type: object
       required: [id, type, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
       properties:
         id:
@@ -779,6 +789,19 @@ components:
           type: string
           examples: [https]
 
+    DahuaCameraFields:
+      type: object
+      required: [id, type, serial_number]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [dahua]
+        serial_number:
+          type: string
+          description: The camera's serial number. No two of the tenant's cameras have the same one.
+
     Camera:
       description: A camera with its groupings, as `GET /cameras` lists it.
       allOf:
@@ -790,18 +813,24 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/GroupingInCamera"
-      example:
-        id: 1
-        type: raysharp
-        camera_groupings:
-          - id: 2
-            name: Main entrance
-        p2p_id: RSV1A2B3C4D5E6F
-        port: 8080
-        ddns_id_server_addr: ""
-        p2p_type: tutk
-        oem_type: default
-        protocol: https
+      examples:
+        - id: 1
+          type: raysharp
+          camera_groupings:
+            - id: 2
+              name: Main entrance
+          p2p_id: RSV1A2B3C4D5E6F
+          port: 8080
+          ddns_id_server_addr: ""
+          p2p_type: tutk
+          oem_type: default
+          protocol: https
+        - id: 4
+          type: dahua
+          camera_groupings:
+            - id: 2
+              name: Main entrance
+          serial_number: DHV1A2B3C4D5E6F
 
     GroupingInCamera:
       type: object
@@ -838,6 +867,9 @@ components:
             p2p_type: tutk
             oem_type: default
             protocol: https
+          - id: 4
+            type: dahua
+            serial_number: DHV1A2B3C4D5E6F
 
     CameraStatuses:
       type: object
@@ -970,9 +1002,22 @@ components:
         clerk_organization_id: org_2pQ8hK3mVx7RtY1sLc9dN4wB6eZ
 
     CreateCameraRequest:
+      oneOf:
+        - $ref: "#/components/schemas/CreateRaySharpCameraRequest"
+        - $ref: "#/components/schemas/CreateDahuaCameraRequest"
+      discriminator:
+        propertyName: type
+        mapping:
+          raysharp: "#/components/schemas/CreateRaySharpCameraRequest"
+          dahua: "#/components/schemas/CreateDahuaCameraRequest"
+
+    CreateRaySharpCameraRequest:
       type: object
-      required: [p2p_id, port, p2p_type, oem_type, protocol, username, password]
+      required: [type, p2p_id, port, p2p_type, oem_type, protocol, username, password]
       properties:
+        type:
+          type: string
+          enum: [raysharp]
         p2p_id:
           type: string
           minLength: 1
@@ -1002,6 +1047,24 @@ components:
           type: string
           minLength: 1
           format: password
+        camera_grouping_ids:
+          type: array
+          description: The groupings to add the camera to.
+          items:
+            type: integer
+            minimum: 1
+
+    CreateDahuaCameraRequest:
+      type: object
+      required: [type, serial_number]
+      properties:
+        type:
+          type: string
+          enum: [dahua]
+        serial_number:
+          type: string
+          minLength: 1
+          description: Must differ from the tenant's other cameras' serial numbers.
         camera_grouping_ids:
           type: array
           description: The groupings to add the camera to.

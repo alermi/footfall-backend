@@ -754,10 +754,13 @@ components:
     CameraFields:
       type: object
       description: A camera without its groupings, as a camera grouping lists it.
-      required: [id, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
+      required: [id, type, p2p_id, port, ddns_id_server_addr, p2p_type, oem_type, protocol]
       properties:
         id:
           type: integer
+        type:
+          type: string
+          enum: [raysharp]
         p2p_id:
           type: string
           description: The camera's P2P ID. No two of the tenant's cameras have the same one.
@@ -789,6 +792,7 @@ components:
                 $ref: "#/components/schemas/GroupingInCamera"
       example:
         id: 1
+        type: raysharp
         camera_groupings:
           - id: 2
             name: Main entrance
@@ -827,6 +831,7 @@ components:
         name: Main entrance
         cameras:
           - id: 1
+            type: raysharp
             p2p_id: RSV1A2B3C4D5E6F
             port: 8080
             ddns_id_server_addr: ""
